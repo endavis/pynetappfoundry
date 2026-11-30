@@ -352,7 +352,10 @@ def _fetch_live_groups(
 @click.option(
     "--raw",
     is_flag=True,
-    help="Output values only, no field names (single cluster only).",
+    help=(
+        "Output values only, no field names (single cluster only). "
+        "Wildcard [*] and filter-predicate fields print key<TAB>value lines."
+    ),
 )
 @csv_option()
 @click.option(

@@ -76,7 +76,7 @@ Events written to ems_output.csv
 Total events: 3
 ```
 
-`nf events get --help` shows `-o events.csv` in its examples. That is wrong: `-o` is the global `--output-dir` option. Use `--output` for the file.
+Use `--output` for the file. `-o` is the global `--output-dir` option.
 
 ### 4. Look for specific events
 

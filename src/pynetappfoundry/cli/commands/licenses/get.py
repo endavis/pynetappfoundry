@@ -55,8 +55,8 @@ def get(
     """Get license information from clusters.
 
     Retrieves and displays license packages from matching clusters.
-    Filters out licenses without expiry or with owner 'none'.
-    Flags clusters missing a Cloud ONTAP License.
+    Skips licenses with an empty owner or owner 'none'. A license without
+    an expiry date is shown as 'No expiry'.
     """
     all_rows: list[LicenseRow] = []
 
