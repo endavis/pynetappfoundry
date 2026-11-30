@@ -135,8 +135,8 @@ versions, raw `pytest` instead of `doit`, and mutable action tags this project's
 | Job | What it runs |
 | :--- | :--- |
 | `setup` | Builds the test matrix from `.github/python-versions.json` |
-| `test` | `pytest`, called directly, on each OS and Python version in the matrix. It does not measure coverage. Before the tests, `doit install_tools` installs SOPS and age on Linux and Windows (macOS uses Homebrew), so the SOPS tests run instead of skipping. On Windows it then also runs `doit format_check`, `doit security` and `doit cleanup`, on Git's default line-ending settings (see [Windows doit tasks](#windows-doit-tasks)). |
-| `coverage` | `pytest --cov` on the newest Python on `ubuntu-latest`, in parallel with `test`, plus the opt-in Codecov upload (the only job holding `id-token: write`). It logs which coverage core ran (`COVERAGE_DEBUG=core`; see [Coverage core](#coverage-core)), installs SOPS with `doit install_tools` like `test`, and is skipped on `full_matrix` runs, which test only the middle versions. |
+| `test` | `pytest`, called directly, on each OS and Python version in the matrix. It does not measure coverage. Before the tests, `doit install_tools` installs SOPS and age on Linux and Windows (macOS uses Homebrew), so the SOPS tests run instead of skipping. It prints the duration of each test over 0.05s (`--durations-min=0.05`), writes a JUnit report and uploads it as the `junit-test-<os>-<python>` artifact (see [Run diagnostics](#run-diagnostics)). On Windows it then also runs `doit format_check`, `doit security` and `doit cleanup`, on Git's default line-ending settings (see [Windows doit tasks](#windows-doit-tasks)). |
+| `coverage` | `pytest --cov` on the newest Python on `ubuntu-latest`, in parallel with `test`, plus the opt-in Codecov upload (the only job holding `id-token: write`). It logs which coverage core ran (`COVERAGE_DEBUG=core`; see [Coverage core](#coverage-core)), installs SOPS with `doit install_tools` like `test`, prints the duration of each test over 0.05s (`--durations-min=0.05`), uploads its JUnit report as the `junit-coverage` artifact, and is skipped on `full_matrix` runs, which test only the middle versions. |
 | `lint` | `doit env_check`, `doit format_check`, `doit lint`, `doit type_check`, `doit deadcode`, `doit security`, `doit spell_check`, `doit audit` and `doit wheel_check`, on `ubuntu-latest`. Each runs even when one before it failed, so CI reports every failing check at once. A failure in any of them fails CI. |
 | `docs` | `doit docs_build`, described below |
 | `console-models` | `doit console_models_check` and `doit console_client_check`, on `ubuntu-latest`: regenerates the Console models and the generated client operations (`tools/console_openapi/client_ops.toml`) from the committed spec, and fails on any modified, deleted or new file under `src/pynetappfoundry/models/console/` or `src/pynetappfoundry/clients/console/generated/`. Project-specific, not from the template. |
@@ -149,6 +149,17 @@ Every job that sets up Python also sets `UV_PYTHON` to that version and runs a `
 version` step after installing dependencies. `uv sync` builds the virtual environment from
 `.python-version` unless told otherwise, so without `UV_PYTHON` a job would run on that version
 and not the one `setup-python` installed ([#1068](https://github.com/endavis/pynetappfoundry/issues/1068)).
+
+#### Run diagnostics
+
+Each job sets `timeout-minutes` (5 for `setup` and `ci-complete`, 10 for `lint`, `docs`, `console-models` and `generated-models`, 20 for `test` and `coverage`), so a hung job fails in minutes instead of the 6-hour default (#1329).
+
+- `test` and `coverage` pass `--junitxml=tmp/junit.xml`. `tools/junit_summary.py` writes the failed tests and the 10 slowest to the run's step summary, and the report is uploaded as an artifact kept 14 days, even when the job fails. In `test` both steps run before the Windows doit steps, because `doit cleanup` empties `tmp/`.
+- Each job that installs dependencies logs `uv cache hit: true|false|unknown` after `setup-uv`, so a slow install can be told from a cold cache.
+
+`doit ci_timings --run=<id> [--compare=<id>] [--tests]` turns a run's jobs and these JUnit artifacts into step and test duration tables, and the `ci-triage` skill uses it to triage a failure or a slowdown.
+
+`tests/test_ci_workflow.py` (`TestRunDiagnostics`) guards these steps.
 
 #### Windows doit tasks
 
