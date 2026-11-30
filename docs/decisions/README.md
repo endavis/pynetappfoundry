@@ -118,6 +118,7 @@ The Issue contains the full discussion; the ADR summarizes the outcome.
 | [9024](9024-one-implement-issue-skill-takes-an-issue-to-a-green-pr.md) | One implement-issue skill takes an issue to a green PR | Accepted |
 | [9025](9025-delegated-agents-receive-github-data-from-the-host-and-run-without-network.md) | Delegated agents receive GitHub data from the host and run without network | Accepted |
 | [9031](9031-a-project-adds-rebuildable-names-for-worktree-removal-in-pyprojecttoml.md) | A project adds rebuildable names for worktree removal in pyproject.toml | Accepted |
+| [9032](9032-doit-test-divides-xdist-workers-among-the-users-live-test-runs.md) | doit test divides xdist workers among the user's live test runs | Accepted |
 
 ### Project-level ADRs (0001+)
 
