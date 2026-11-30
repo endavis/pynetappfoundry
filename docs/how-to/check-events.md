@@ -104,7 +104,7 @@ head -3 ems_output.csv
 | `Could not retrieve events for cluster1: Could not find user for type='clusters', object='cluster1'...` | No credentials for the cluster | [Add an ONTAP cluster and validate it](add-ontap-cluster.md), step 2. |
 | `Could not retrieve events for cluster1: ...` for another reason | The cluster is unreachable or rejected the request | Run `nf doctor`. |
 | `Error: Invalid value for '--severity' / '-s': 'bogus' is not one of ...` (exit 2) | The severity is not one of the six levels | Use a listed level. |
-| A cluster could not be read, yet the exit code is 0 | `nf events get` reports a per-cluster error and carries on | Read the output for `Could not retrieve events`, and do not rely on the exit code alone. |
+| `Could not retrieve events from 1 cluster(s): cluster1`, exit 1 | `nf events get` reads every selected cluster, writes the CSV for the ones it could read, then exits 1 if any could not be read | Fix the `Could not retrieve events for ...` error printed above it. |
 | Events are old | The default sort is oldest first | Add `--sort -time`. |
 
 ## Next

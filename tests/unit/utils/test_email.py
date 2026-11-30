@@ -247,3 +247,14 @@ class TestSendEmailWireFormat:
         _, server = smtp
         send_email(_config(), body="x", mailto="to@x.com", mailfrom="from@x.com")
         assert 'Content-Type: text/plain; charset="us-ascii"' in server.sendmail.call_args.args[2]
+
+
+def test_raise_on_error_reraises_after_logging(caplog: pytest.LogCaptureFixture) -> None:
+    """With raise_on_error a failed send is logged and re-raised."""
+    with (
+        patch("pynetappfoundry.utils.email.smtplib.SMTP", side_effect=OSError("refused")),
+        caplog.at_level(logging.ERROR),
+        pytest.raises(OSError, match="refused"),
+    ):
+        send_email(_config(), mailto="to@x.com", mailfrom="from@x.com", raise_on_error=True)
+    assert "Failed to send email" in caplog.text

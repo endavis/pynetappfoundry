@@ -8,6 +8,7 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
+from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.options import filter_option
 from pynetappfoundry.cli.utils import print_error, print_info, print_warning
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
@@ -37,22 +38,39 @@ def check(
     optionally sending email notifications.
     """
     license_issues: list[dict[str, Any]] = []
+    unreadable: list[str] = []
 
     for name, details in clusters.items():
         print_info(f"Checking {name}...")
-        issues = _check_cluster_licenses(name, details, config)
-        license_issues.extend(issues)
+        for issue in _check_cluster_licenses(name, details, config):
+            if issue.get("unreadable"):
+                unreadable.append(name)
+            else:
+                license_issues.append(issue)
 
-    if license_issues:
-        print_warning(f"Found {len(license_issues)} licensing issues:")
-        for issue in license_issues:
-            _print_issue(issue)
-        if send_email_flag:
-            _send_license_email(config, license_issues)
-    else:
-        print_info("No licensing issues found.")
-        if send_email_flag:
-            _send_no_issues_email(config)
+    email_error: Exception | None = None
+    try:
+        if license_issues:
+            print_warning(f"Found {len(license_issues)} licensing issues:")
+            for issue in license_issues:
+                _print_issue(issue)
+            if send_email_flag:
+                _send_license_email(config, license_issues)
+        elif not unreadable:
+            print_info("No licensing issues found.")
+            if send_email_flag:
+                _send_no_issues_email(config)
+    except Exception as e:
+        email_error = e
+        print_error(f"Could not send the notification email: {e}")
+
+    problems: list[str] = []
+    if unreadable:
+        problems.append(f"could not read {len(unreadable)} cluster(s): {', '.join(unreadable)}")
+    if email_error is not None:
+        problems.append("the notification email was not sent")
+    if problems:
+        raise CliError(f"License check incomplete: {'; '.join(problems)}", exc=email_error)
 
 
 def _check_cluster_licenses(
@@ -163,6 +181,7 @@ def _check_cluster_licenses(
             {
                 "cluster": name,
                 "error": str(e),
+                "unreadable": True,
             }
         )
 
@@ -267,6 +286,7 @@ def _send_license_email(
         mailfrom=licensing_settings.mailfrom,
         mailto=licensing_settings.mailto,
         high_priority=True,
+        raise_on_error=True,
     )
 
 
@@ -285,4 +305,5 @@ def _send_no_issues_email(config: Config) -> None:
         body_type="html",
         mailfrom=licensing_settings.mailfrom,
         mailto=licensing_settings.mailto,
+        raise_on_error=True,
     )

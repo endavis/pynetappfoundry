@@ -455,3 +455,88 @@ class TestPrintIssue:
         _print_issue({"cluster": "c1", "owner": "n", "days_checked": "Unknown"})
         mock_warn.assert_called_once_with("  c1 - n - expires in Unknown days")
         mock_err.assert_not_called()
+
+
+class TestCheckExitCode:
+    """`licenses check` exits non-zero on unreadable clusters or a failed email (#1214)."""
+
+    @staticmethod
+    def _invoke(
+        issues: list[dict[str, Any]],
+        args: list[str],
+        *,
+        email_error: Exception | None = None,
+    ) -> Any:
+        from click.testing import CliRunner
+
+        from pynetappfoundry.cli.commands.licenses.check import check
+
+        config = MagicMock()
+        config.get_clusters.return_value = {"c1": {"ip": "10.0.0.1"}}
+        with (
+            patch("pynetappfoundry.cli.decorators.Config", return_value=config),
+            patch("pynetappfoundry.cli.decorators.setup_logger"),
+            patch(f"{_CHECK}._check_cluster_licenses", return_value=issues),
+            patch(f"{_CHECK}._send_license_email", side_effect=email_error) as mock_lic,
+            patch(f"{_CHECK}._send_no_issues_email", side_effect=email_error) as mock_none,
+        ):
+            result = CliRunner().invoke(check, args, obj={})
+        result.mock_license_email = mock_lic  # type: ignore[attr-defined]
+        result.mock_no_issues_email = mock_none  # type: ignore[attr-defined]
+        return result
+
+    def test_unreadable_cluster_exits_nonzero(self) -> None:
+        """An unreadable cluster fails the run and is not reported as a license issue."""
+        result = self._invoke(
+            [{"cluster": "c1", "error": "boom", "unreadable": True}], ["--no-send-email"]
+        )
+        assert result.exit_code == 1
+        assert "c1" in result.output
+        assert "Found 1 licensing issues" not in result.output
+
+    def test_unreadable_cluster_sends_no_all_clear_email(self) -> None:
+        """No 'No licensing issues' email goes out when a cluster could not be read."""
+        result = self._invoke([{"cluster": "c1", "error": "boom", "unreadable": True}], [])
+        assert result.exit_code == 1
+        result.mock_no_issues_email.assert_not_called()
+
+    def test_clean_run_exits_zero(self) -> None:
+        """No issues and no failures exits 0."""
+        result = self._invoke([], ["--no-send-email"])
+        assert result.exit_code == 0
+
+    def test_license_issue_alone_exits_zero(self) -> None:
+        """A real license issue is reported but does not change the exit code."""
+        issue = {"cluster": "c1", "owner": "n1", "days_checked": 5, "serial_number": "S"}
+        result = self._invoke([issue], ["--no-send-email"])
+        assert result.exit_code == 0
+
+    def test_failed_license_email_exits_nonzero(self) -> None:
+        """A failed send is printed and exits non-zero."""
+        issue = {"cluster": "c1", "owner": "n1", "days_checked": 5, "serial_number": "S"}
+        result = self._invoke([issue], [], email_error=OSError("smtp down"))
+        assert result.exit_code == 1
+        assert "smtp down" in result.output
+
+    def test_failed_no_issues_email_exits_nonzero(self) -> None:
+        """A failed 'no issues' send also exits non-zero."""
+        result = self._invoke([], [], email_error=OSError("smtp down"))
+        assert result.exit_code == 1
+        assert "smtp down" in result.output
+
+
+class TestEmailRaises:
+    """The email helpers ask send_email to raise."""
+
+    @patch(f"{_CHECK}.send_email")
+    def test_helpers_pass_raise_on_error(
+        self, mock_send: MagicMock, mock_config: MagicMock
+    ) -> None:
+        """Both helpers set raise_on_error=True."""
+        licensing = MagicMock()
+        licensing.mailfrom = "a@b.c"
+        licensing.mailto = "d@e.f"
+        mock_config.get_licensing_settings.return_value = licensing
+        _send_license_email(mock_config, [])
+        _send_no_issues_email(mock_config)
+        assert all(c.kwargs["raise_on_error"] is True for c in mock_send.call_args_list)

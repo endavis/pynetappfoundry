@@ -23,6 +23,7 @@ def send_email(
     mailto: str | None = None,
     mailfrom: str | None = None,
     high_priority: bool = False,
+    raise_on_error: bool = False,
 ) -> None:
     """Send an email using SMTP settings from config.
 
@@ -34,6 +35,7 @@ def send_email(
         mailto: Recipient email address.
         mailfrom: Sender email address.
         high_priority: If True, mark email as high priority.
+        raise_on_error: If True, re-raise a failed send instead of only logging it.
     """
     # Email configuration
     smtp_settings = config.get_smtp_settings()
@@ -69,3 +71,5 @@ def send_email(
         server.quit()
     except Exception as e:
         logging.error(f"{_file_name} : Failed to send email: {smtp_server} {e}")
+        if raise_on_error:
+            raise
