@@ -47,7 +47,7 @@ The others are iSCSI, SnapRestore, SnapMirror, FlexClone, SnapVault, SnapLock, V
 What the command does with each license, as the code reads it:
 
 - It drops a license whose owner is empty or `none`.
-- It shows a license that has no expiry date with `No expiry`. It does not hide it, although `nf licenses get --help` says it filters out licenses without expiry.
+- It shows a license that has no expiry date with `No expiry`. It does not hide it.
 - `Expiration` is the raw expiry value the cluster reports.
 
 Add `--live` to read the licenses from the clusters instead of the cache. It is slower, because every field group is fetched over the network.

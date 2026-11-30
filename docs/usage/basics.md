@@ -285,8 +285,11 @@ nf reports space-usage -f '{"name":"CLUSTER-PROD-01"}'
 Step by step: [Check recent events by severity](../how-to/check-events.md).
 
 ```bash
-# Get recent events (most recent 100)
+# Get 100 events (oldest first, the default sort is time ascending)
 nf events get -l 100
+
+# Get the 100 most recent events
+nf events get --sort -time -l 100
 
 # Get events by severity
 nf events get -s error

@@ -397,3 +397,15 @@ class TestOutputOption:
         opt = next(p for p in get.params if p.name == "output")
         assert opt.opts == ["--output"]
         assert opt.secondary_opts == []
+
+
+class TestHelpText:
+    """The command help examples must use real options."""
+
+    def test_example_uses_output_not_short_o(self) -> None:
+        """-o is the global --output-dir, so the CSV example must use --output."""
+        from pynetappfoundry.cli.commands.events.get import get
+
+        doc = get.help or ""
+        assert "-o events.csv" not in doc
+        assert "--output events.csv" in doc

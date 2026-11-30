@@ -88,7 +88,7 @@ def get(
     Examples:
         nf events get -s error
         nf events get -n vsa.mlx.nic.detach -n vsa.mlx.nic.attach
-        nf events get -o events.csv --sort -time
+        nf events get --output events.csv --sort -time
     """
     all_events: list[dict[str, Any]] = []
     output_path = Path(output)

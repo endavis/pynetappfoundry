@@ -328,3 +328,14 @@ class TestOutputOption:
         opt = next(p for p in get.params if p.name == "output_file")
         assert opt.opts == ["--output"]
         assert opt.secondary_opts == []
+
+
+class TestHelpText:
+    """The command help must describe what the code does."""
+
+    def test_help_has_no_false_claims(self) -> None:
+        """Help does not claim to filter by expiry or flag missing Cloud ONTAP licenses."""
+        doc = " ".join((get.help or "").split())
+        assert "without expiry or" not in doc
+        assert "Flags clusters missing" not in doc
+        assert "No expiry" in doc
