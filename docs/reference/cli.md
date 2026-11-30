@@ -866,6 +866,8 @@ New fields will have empty/default values until the cluster is refreshed.
 | 1 | Error, including unexpected errors caught by the top-level handler, `ClickException` and aborted prompts. For `nf cache check` and `nf cache compliance`: matches or violations found |
 | 2 | Usage error (bad option or argument). For `nf cache check` and `nf cache compliance`: an error occurred |
 
+`nf licenses check` exits 1 when a selected cluster cannot be read or the notification email cannot be sent, and `nf events get` exits 1 when a selected cluster cannot be read. Both still finish the other clusters (and write the events CSV) first. A real licensing issue alone still exits 0.
+
 Commands report an error by raising `CliError`, which prints the red message
 and exits with the code above (1 by default, 2 for the grep-style commands).
 See [ADR-0022](../decisions/0022-one-cli-error-exit-convention-raise-clierror.md).

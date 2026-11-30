@@ -10,6 +10,7 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
+from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.options import filter_option
 from pynetappfoundry.cli.utils import print_error, print_info, print_success
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
@@ -92,6 +93,7 @@ def get(
     """
     all_events: list[dict[str, Any]] = []
     output_path = Path(output)
+    failed: list[str] = []
 
     for name, details in clusters.items():
         print_info(f"Getting events for {name}...")
@@ -104,13 +106,20 @@ def get(
             sort,
             limit,
         )
-        if events:
+        if events is None:
+            failed.append(name)
+        elif events:
             all_events.extend(events)
 
     if all_events:
         _write_csv(output_path, all_events)
         print_success(f"Events written to {output_path}")
         print_info(f"Total events: {len(all_events)}")
+
+    if failed:
+        raise CliError(
+            f"Could not retrieve events from {len(failed)} cluster(s): {', '.join(failed)}"
+        )
 
 
 def _get_cluster_events(
@@ -121,7 +130,7 @@ def _get_cluster_events(
     event_names: tuple[str, ...],
     sort: str,
     limit: int,
-) -> list[dict[str, Any]]:
+) -> list[dict[str, Any]] | None:
     """Get events from a single cluster.
 
     Args:
@@ -134,7 +143,7 @@ def _get_cluster_events(
         limit: Maximum events to retrieve.
 
     Returns:
-        List of event dictionaries.
+        List of event dictionaries, or None when the cluster could not be read.
     """
     from pynetappfoundry.models.ontap.support.ems.events import OntapEmsEventResponse
 
@@ -168,6 +177,7 @@ def _get_cluster_events(
 
     except Exception as e:
         print_error(f"Could not retrieve events for {name}: {e}")
+        return None
 
     return events
 

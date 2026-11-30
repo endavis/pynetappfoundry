@@ -125,9 +125,9 @@ What happens when the settings are missing, from runs against a scratch config:
 | :--- | :--- |
 | No `[licensing]` table | `Email settings not configured, skipping notification`, exit 0 |
 | `[licensing]` present, no `[SMTP]` table | `Unexpected error: Missing configuration key 'settings.SMTP'...`, exit 1 |
-| `[SMTP]` present but the server cannot be reached | Nothing is printed and the exit code is 0. The send error goes only to the log file |
+| `[SMTP]` present but the server cannot be reached | `Could not send the notification email: ...` and `License check incomplete: the notification email was not sent`, exit 1 |
 
-So a failed send does not show in the exit code. For a scheduled run, check the mailbox and the log, and see [Run nf unattended](run-unattended.md).
+So a failed send shows in the exit code. See [Run nf unattended](run-unattended.md).
 
 ## Check it worked
 
@@ -150,10 +150,10 @@ It ends with `No licensing issues found.`, or lists what to fix.
 | An empty `Cluster Licenses` table | No license has an owner other than `none`, or the cluster has no cached license data | Run `nf cache refresh cluster1`, then retry, or add `--live`. |
 | `Could not retrieve licenses for cluster1: ...` | The cluster is unreachable, or has no credentials | Run `nf doctor`. See [Add an ONTAP cluster and validate it](add-ontap-cluster.md). |
 | `Could not find user for type='clusters', object='cluster1'` | No credentials for the cluster | [Add an ONTAP cluster and validate it](add-ontap-cluster.md), step 2. |
-| `Found 1 licensing issues:` followed by `cluster1 - Unknown - expires in Unknown days` | The check could not read the cluster, so the issue has no license details. The cause is the `Could not retrieve licenses` line above it | Fix that error. The command still exits 0. |
+| `License check incomplete: could not read 1 cluster(s): cluster1`, exit 1 | The check could not read the cluster. The cause is the `Could not retrieve licenses` line above it. The cluster is not counted as a licensing issue, and no "No licensing issues" email is sent | Fix that error. |
 | `Email settings not configured, skipping notification` | No `[licensing]` table in `settings.toml` | Add it, or pass `--no-send-email`. |
 | `Missing configuration key 'settings.SMTP'` | `[licensing]` is set but `[SMTP]` is not | Add the `[SMTP]` table. |
-| The email never arrives, and nothing is printed | The SMTP server refused or could not be reached; the error is only logged | Read the log file under `data/licenses_check/logs/`. |
+| `Could not send the notification email: ...`, exit 1 | The SMTP server refused or could not be reached | Check the `[SMTP]` table. The error is also in the log file under `data/licenses_check/logs/`. |
 
 ## Next
 

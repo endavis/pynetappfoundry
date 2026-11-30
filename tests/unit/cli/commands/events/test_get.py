@@ -196,6 +196,7 @@ class TestGetClusterEvents:
             patch.object(QuerySet, "_all_via_data_source", autospec=True, side_effect=fake_all),
         ):
             result = _get_cluster_events("cluster1", details, config, **args)
+        assert result is not None
         return result, sent
 
     def test_returns_events_list_for_file_output(
@@ -321,9 +322,9 @@ class TestGetClusterEvents:
                 limit=50,
             )
 
-        # Should print error but not raise, and return an empty list
+        # Should print error but not raise; None marks the cluster as unreadable
         mock_print.assert_called()
-        assert result == []
+        assert result is None
 
     def test_limit_passed_to_api(
         self,
@@ -409,3 +410,53 @@ class TestHelpText:
         doc = get.help or ""
         assert "-o events.csv" not in doc
         assert "--output events.csv" in doc
+
+
+class TestGetExitCode:
+    """`events get` exits non-zero when a cluster cannot be read (#1214)."""
+
+    @staticmethod
+    def _invoke(per_cluster: dict[str, Any], tmp_path: Path) -> Any:
+        from click.testing import CliRunner
+
+        from pynetappfoundry.cli.commands.events.get import get
+
+        config = MagicMock()
+        config.get_clusters.return_value = {name: {"ip": "10.0.0.1"} for name in per_cluster}
+        out = tmp_path / "e.csv"
+        with (
+            patch("pynetappfoundry.cli.decorators.Config", return_value=config),
+            patch("pynetappfoundry.cli.decorators.setup_logger"),
+            patch(
+                f"{MODULE}._get_cluster_events",
+                side_effect=lambda name, *a, **k: per_cluster[name],
+            ),
+        ):
+            result = CliRunner().invoke(get, ["--output", str(out)], obj={})
+        return result, out
+
+    def test_unreadable_cluster_exits_nonzero(self, tmp_path: Path) -> None:
+        """An unreadable cluster fails the command and names the cluster."""
+        result, out = self._invoke({"bad": None}, tmp_path)
+        assert result.exit_code == 1
+        assert "bad" in result.output
+        assert not out.exists()
+
+    def test_partial_failure_still_writes_csv_and_exits_nonzero(self, tmp_path: Path) -> None:
+        """Events from readable clusters are written, yet the exit is non-zero."""
+        event = {
+            "cluster": "good",
+            "node": "n1",
+            "time": "t",
+            "name": "x",
+            "severity": "error",
+            "message": "m",
+        }
+        result, out = self._invoke({"good": [event], "bad": None}, tmp_path)
+        assert result.exit_code == 1
+        assert out.exists()
+
+    def test_no_events_is_success(self, tmp_path: Path) -> None:
+        """A readable cluster with no events still exits 0."""
+        result, _ = self._invoke({"good": []}, tmp_path)
+        assert result.exit_code == 0
