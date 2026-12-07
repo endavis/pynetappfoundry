@@ -1,11 +1,11 @@
 Refresh the spec with:
-  doit fetch_spec --api=aiqum      # downloads https://<aiqum>/docs/api/v2.yaml into all.json
-  doit convert_specs --api=aiqum   # converts all.json into openapi3.json
+  doit spec_fetch --api=aiqum      # downloads https://<aiqum>/docs/api/v2.yaml into all.json
+  doit spec_convert --api=aiqum   # converts all.json into openapi3.json
 
 Models: src/pynetappfoundry/models/aiqum and src/pynetappfoundry/cache/aiqum are
 generated from this spec with
-  doit generate_models --api=aiqum
-and are covered by the drift check (doit generate_models_check).
+  doit models_generate --api=aiqum
+and are covered by the drift check (doit models_generate_check).
 
 Provenance: all.json and openapi3.json were fetched from AIQUM 9.18 (lab) on
 2026-11-16 (issue #1043). info.version is v2 (the API version, not the AIQUM
@@ -13,7 +13,7 @@ release).
 
 Known gaps (checked against AIQUM 9.18):
   - AIQUM 9.18 serves /docs/api/v2.yaml only to a UI login session, not to Basic
-    auth. doit fetch_spec --api=aiqum now logs in through the UI session
+    auth. doit spec_fetch --api=aiqum now logs in through the UI session
     (POST /login), downloads the spec, then logs out.
   - The published spec omits /management-server/admin/options. Calls to it still
     work through AIQUMAPIClient, unvalidated, with a logged spec-lookup error.

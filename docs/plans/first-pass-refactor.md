@@ -210,8 +210,8 @@ Add comprehensive tests to enable safe refactoring:
 ## Verification Plan
 
 After each phase:
-1. Run `doit check` to ensure tests pass
-2. Run `doit lint` to ensure code quality
+1. Run `doit code_check` to ensure tests pass
+2. Run `doit code_lint` to ensure code quality
 3. Manual test: `nf --help` and basic commands still work
 
 ---

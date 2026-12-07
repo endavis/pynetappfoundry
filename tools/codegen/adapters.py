@@ -1,7 +1,7 @@
 """OpenAPI spec adapters for parsing endpoints and schemas.
 
 Parses OpenAPI 3.0 specs (all API specs are pre-converted to OpenAPI 3.0
-by the ``doit convert_specs`` task) and produces normalized
+by the ``doit spec_convert`` task) and produces normalized
 :class:`ParsedEndpoint` and :class:`ParsedField` dataclasses.
 """
 

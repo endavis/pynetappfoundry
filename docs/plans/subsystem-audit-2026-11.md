@@ -98,7 +98,7 @@ behaviour: #914, #924, #926, #931, #936 and #953.
 | `query/` | 1,280 | 98% | |
 | `utils/`, `db/`, `units/`, `compliance/`, `console/` | ~3,000 | 74–95% | |
 
-The coverage figures come from `uv run doit coverage`: 6,153 passed, 5 skipped, 78.92% total
+The coverage figures come from `uv run doit code_coverage`: 6,153 passed, 5 skipped, 78.92% total
 against a 75% gate. Vulture is clean at confidence 80. There are 269 `# noqa` in `src`.
 
 ## Libraries
@@ -296,7 +296,7 @@ can open two SSH sessions for one cluster. Hoist one locked helper into the base
 ## Codegen and model drift
 
 - `models/ontap/` and `models/dii/` have no "generated" header and no CI regeneration check. Only
-  `console_models_check` runs in CI. Add a header and a `generate_models` drift check, so that
+  `console_models_check` runs in CI. Add a header and a `models_generate` drift check, so that
   hand edits and generator drift are caught.
 - `tools/codegen/openapi_codegen.py` docstring still documents `--output …/cache/ontap/`. Per
   ADR-0008, models go under `models/`.

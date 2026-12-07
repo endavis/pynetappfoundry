@@ -1,4 +1,4 @@
-"""Tests for the ``generate_models_check`` drift task and the generated headers (#901)."""
+"""Tests for the ``models_generate_check`` drift task and the generated headers (#901)."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def test_drift_hint_names_each_api(repo: Path, capsys: pytest.CaptureFixture[str
 
     assert tasks._check_generated_models(_gen(edit), [MODELS], ("dii", "ontap")) is False
     err = capsys.readouterr().err
-    assert "'doit generate_models --api=dii' and 'doit generate_models --api=ontap'" in err
+    assert "'doit models_generate --api=dii' and 'doit models_generate --api=ontap'" in err
 
 
 def test_new_file_fails_and_is_removed(repo: Path) -> None:
@@ -145,10 +145,10 @@ def test_missing_spec_fails_the_check(repo: Path) -> None:
 
 
 def test_task_is_wired_and_explicit_about_apis() -> None:
-    task = tasks.task_generate_models_check()
+    task = tasks.task_models_generate_check()
     assert len(task["actions"]) == 1
     assert tasks._GENERATED_APIS == ("aiqum", "dii", "ontap")
-    assert "generate_models_check" not in tasks.task_generate_models_check.__module__
+    assert "generate_models_check" not in tasks.task_models_generate_check.__module__
 
 
 def test_generated_paths_cover_models_cache_and_index() -> None:

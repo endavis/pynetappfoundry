@@ -5,7 +5,7 @@ Covers:
 - Comment-line guard (B/C/D)
 - Multi-line paren-balanced config= suppression (C/D)
 - Allowlist behaviour and path normalisation
-- Output / flag semantics (_run_audit, render_json, task_audit_legacy)
+- Output / flag semantics (_run_audit, render_json, task_code_audit_legacy)
 - Live-tree regression anchor (scan_tree(_SRC_ROOT))
 
 Tests call the module functions directly — no subprocess.
@@ -30,7 +30,7 @@ from tools.doit.audit_legacy import (
     render_json,
     scan_file,
     scan_tree,
-    task_audit_legacy,
+    task_code_audit_legacy,
 )
 
 # ---------------------------------------------------------------------------
@@ -423,38 +423,38 @@ class TestRenderJson:
 
 
 # ---------------------------------------------------------------------------
-# task_audit_legacy structure
+# task_code_audit_legacy structure
 # ---------------------------------------------------------------------------
 
 
 class TestTaskAuditLegacy:
-    """task_audit_legacy must return the expected doit task dict shape."""
+    """task_code_audit_legacy must return the expected doit task dict shape."""
 
     def test_has_required_keys(self) -> None:
-        task = task_audit_legacy()
+        task = task_code_audit_legacy()
         assert "actions" in task
         assert "params" in task
         assert "verbosity" in task
 
     def test_params_has_strict_flag(self) -> None:
-        params = task_audit_legacy()["params"]
+        params = task_code_audit_legacy()["params"]
         names = [p["name"] for p in params]
         assert "strict" in names
 
     def test_params_has_json_flag(self) -> None:
-        params = task_audit_legacy()["params"]
+        params = task_code_audit_legacy()["params"]
         names = [p["name"] for p in params]
         assert "json_output" in names
 
     def test_params_strict_uses_long_flag(self) -> None:
-        params = task_audit_legacy()["params"]
+        params = task_code_audit_legacy()["params"]
         strict_param = next(p for p in params if p["name"] == "strict")
         assert strict_param["long"] == "strict"
         assert strict_param["type"] is bool
         assert strict_param["default"] is False
 
     def test_params_json_uses_long_flag(self) -> None:
-        params = task_audit_legacy()["params"]
+        params = task_code_audit_legacy()["params"]
         json_param = next(p for p in params if p["name"] == "json_output")
         assert json_param["long"] == "json"
         assert json_param["type"] is bool

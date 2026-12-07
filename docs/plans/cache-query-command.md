@@ -141,7 +141,7 @@ cache.add_command(query)
 
 ## Verification
 
-1. Run `doit check` to verify all tests pass
+1. Run `doit code_check` to verify all tests pass
 2. Manual testing:
    ```bash
    # Single cluster

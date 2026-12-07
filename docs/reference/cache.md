@@ -784,7 +784,7 @@ When modifying the cache schema, work through this checklist:
 10. **Run the full check suite**:
 
     ```bash
-    doit check
+    doit code_check
     ```
 
 ### Migration strategies

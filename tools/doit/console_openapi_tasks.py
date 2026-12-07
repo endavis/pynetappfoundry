@@ -46,7 +46,7 @@ def task_console_openapi_check() -> dict[str, Any]:
     """Verify the checked-in spec matches a fresh build.
 
     This task performs a network git-clone of the upstream docs repo and
-    a full rebuild, so it is **not** wired into ``doit check`` (which is
+    a full rebuild, so it is **not** wired into ``doit code_check`` (which is
     designed to run quickly and offline). Run it explicitly in CI.
     """
     out = Path("tools/console_openapi/generated/console_openapi.yaml")
@@ -144,7 +144,7 @@ def _generate_console_models() -> None:
 
     list_models.add_list_models(client_codegen.load_spec(_CONSOLE_SPEC), _CONSOLE_MODELS_DIR)
 
-    # Mirror the post-processing performed by ``doit generate_models``: format
+    # Mirror the post-processing performed by ``doit models_generate``: format
     # first, then auto-fix lint findings the formatter just made redundant
     # (E501 noqa headers, etc.). Run with ``check=False`` because ruff
     # returns non-zero when it has fixed things — that is the intended
@@ -183,7 +183,7 @@ def task_console_models_check() -> dict[str, Any]:
     Like ``console_openapi_check``, this task is the determinism guard for
     the generated tree: it regenerates the output and fails if git reports
     any change under it, whether a modified, deleted or new untracked file
-    (#825). It is **not** wired into ``doit check``, which stays fast; the
+    (#825). It is **not** wired into ``doit code_check``, which stays fast; the
     ``console-models`` job in CI runs it on every pull request.
     """
     return {
@@ -242,7 +242,7 @@ def task_console_client_check() -> dict[str, Any]:
     """Verify the checked-in Console client operations match a fresh codegen run.
 
     Regenerates the output and fails if git reports any change under it. Like
-    ``console_models_check`` it is not wired into ``doit check``; the
+    ``console_models_check`` it is not wired into ``doit code_check``; the
     ``console-models`` job in CI runs it on every pull request.
     """
 

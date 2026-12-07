@@ -7,8 +7,8 @@ ConsoleAgentClient, which uses the Console spec
 
 The files here (all.json, openapi3.json) only feed code generation. Refresh
 them with
-  doit fetch_spec --api=occm --host=<connector> --username=<email> --password=<password>
-  doit convert_specs --api=occm
-  doit generate_models --api=occm
+  doit spec_fetch --api=occm --host=<connector> --username=<email> --password=<password>
+  doit spec_convert --api=occm
+  doit models_generate --api=occm
 
 The username is the Console login email.

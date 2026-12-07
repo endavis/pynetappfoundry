@@ -11,8 +11,8 @@ DII (Data Infrastructure Insights) API setup. See docs/getting-started/configura
 
 3. Spec: copy all.json from this directory into <config>/apis/dii/, or refresh
    it with
-     doit fetch_spec --api=dii --host=<tenant> --api-key=<token>
-   doit fetch_spec sanitizes the spec; no manual edits are needed.
+     doit spec_fetch --api=dii --host=<tenant> --api-key=<token>
+   doit spec_fetch sanitizes the spec; no manual edits are needed.
 
 4. Check:
      nf config validate

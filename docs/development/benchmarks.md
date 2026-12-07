@@ -15,7 +15,7 @@ tags:
 
 The benchmark suite under `tests/benchmarks/` measures the runtime of hot paths in
 the cache and query layers using [pytest-benchmark](https://pytest-benchmark.readthedocs.io/).
-Benchmarks are **disabled by default** so they do not slow down `doit test` or CI; they
+Benchmarks are **disabled by default** so they do not slow down `doit code_test` or CI; they
 must be explicitly enabled when you want to run them.
 
 The suite is intended for two scenarios:
@@ -36,7 +36,7 @@ The suite is intended for two scenarios:
 Three `doit` tasks wrap the common invocations:
 
 ```bash
-doit benchmark           # one-shot run, prints results to stdout
+doit benchmark_run           # one-shot run, prints results to stdout
 doit benchmark_save      # run and save as baseline under tmp/benchmarks/
 doit benchmark_compare   # run and compare against the saved baseline 0001_baseline
 ```

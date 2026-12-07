@@ -81,7 +81,7 @@ repos:
         stages: [pre-commit]
 
       # Type checking (uses project's mypy version)
-      # Scope matches `doit type_check` and the template's own scope
+      # Scope matches `doit code_type_check` and the template's own scope
       # (src/ tools/ tests/), so the hook cannot pass code CI would reject (#829).
       - id: mypy
         name: mypy
@@ -248,6 +248,6 @@ repos:
       # types run before anyone has reviewed the branch just checked out, and
       # a hook of either type is config-from-the-branch, so it cannot be made
       # safe by changing what it does — only by not installing the type. The
-      # replacement reminder lives in `doit check` / `doit test`
+      # replacement reminder lives in `doit code_check` / `doit code_test`
       # (`tools/doit/base.py::warn_if_env_drifted`), which a developer runs on
       # purpose on a branch they have already decided to trust.
