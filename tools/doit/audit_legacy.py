@@ -5,9 +5,9 @@ Scans for five pattern categories and classifies each hit as either a
 
 Usage::
 
-    doit audit_legacy           # print Rich table (informational)
-    doit audit_legacy --strict  # non-zero exit when any candidate exists
-    doit audit_legacy --json    # machine-readable JSON
+    doit code_audit_legacy           # print Rich table (informational)
+    doit code_audit_legacy --strict  # non-zero exit when any candidate exists
+    doit code_audit_legacy --json    # machine-readable JSON
 
 """
 
@@ -341,7 +341,7 @@ def _run_audit(strict: bool = False, json_output: bool = False) -> bool:
     return not (strict and bool(candidates))
 
 
-def task_audit_legacy() -> dict[str, Any]:
+def task_code_audit_legacy() -> dict[str, Any]:
     """Scan source tree for legacy netapp_ontap / HostConnection call sites."""
     return {
         "actions": [_run_audit],

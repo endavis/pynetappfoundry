@@ -138,12 +138,12 @@ def _convert_all() -> None:
         raise RuntimeError(f"{failed} spec(s) failed to convert")
 
 
-def task_convert_specs() -> dict[str, Any]:
+def task_spec_convert() -> dict[str, Any]:
     """Convert API specs to OpenAPI 3.x format.
 
     Usage:
-        doit convert_specs              # Convert all specs
-        doit convert_specs --api=ontap  # Convert a single spec
+        doit spec_convert              # Convert all specs
+        doit spec_convert --api=ontap  # Convert a single spec
     """
 
     def run_convert(api: str) -> None:
@@ -252,14 +252,14 @@ def _fetch_spec(
     print(f"\nSpec written to {output}")
 
 
-def task_fetch_spec() -> dict[str, Any]:
+def task_spec_fetch() -> dict[str, Any]:
     """Fetch an API spec from a live endpoint.
 
     Usage:
-        doit fetch_spec --api=ontap --host=10.0.0.1 --username=admin --password=secret
-        doit fetch_spec --api=aiqum --host=aiqum.local --username=admin --password=secret
-        doit fetch_spec --api=dii --host=tenant.cloudinsights.netapp.com --api-key=TOKEN
-        doit fetch_spec --api=occm --host=connector.local --username=user@co.com --password=secret
+        doit spec_fetch --api=ontap --host=10.0.0.1 --username=admin --password=secret
+        doit spec_fetch --api=aiqum --host=aiqum.local --username=admin --password=secret
+        doit spec_fetch --api=dii --host=tenant.cloudinsights.netapp.com --api-key=TOKEN
+        doit spec_fetch --api=occm --host=connector.local --username=user@co.com --password=secret
     """
 
     def run_fetch(
@@ -406,7 +406,7 @@ def _generate_models(
         if not spec_path.exists():
             if strict:
                 raise FileNotFoundError(f"OpenAPI spec not found: {spec_path}")
-            print(f"SKIP: {spec_path} does not exist (run 'doit convert_specs' first)")
+            print(f"SKIP: {spec_path} does not exist (run 'doit spec_convert' first)")
             continue
 
         endpoint_filter = endpoints.split(",") if endpoints else None
@@ -456,7 +456,7 @@ def _generate_models(
 
 
 # APIs whose committed models the drift check regenerates (#901).  Explicit,
-# because a bare ``generate_models`` also covers occm.
+# because a bare ``models_generate`` also covers occm.
 _GENERATED_APIS: tuple[str, ...] = ("aiqum", "dii", "ontap")
 
 
@@ -496,7 +496,7 @@ def _check_generated_models(
     if before:
         print(
             "ERROR: generated paths have uncommitted changes; commit or discard them "
-            f"before running generate_models_check:\n{before}",
+            f"before running models_generate_check:\n{before}",
             file=sys.stderr,
         )
         return False
@@ -524,18 +524,18 @@ def _check_generated_models(
             print(drift, file=sys.stderr)
         for line in stale:
             print(f"stale (no longer generated): {line}", file=sys.stderr)
-        commands = " and ".join(f"'doit generate_models --api={api}'" for api in apis)
+        commands = " and ".join(f"'doit models_generate --api={api}'" for api in apis)
         print(f"Run {commands} and commit the result.", file=sys.stderr)
         return False
     print("Generated models match the generator output.")
     return True
 
 
-def task_generate_models_check() -> dict[str, Any]:
+def task_models_generate_check() -> dict[str, Any]:
     """Verify the committed aiqum, dii and ontap models match a fresh generator run.
 
     Regenerates in place, fails on any modified, deleted, new or stale file, then
-    restores the generated paths.  Not part of ``doit check``; CI runs it in the
+    restores the generated paths.  Not part of ``doit code_check``; CI runs it in the
     ``generated-models`` job (#901).
     """
 
@@ -547,13 +547,13 @@ def task_generate_models_check() -> dict[str, Any]:
     return {"actions": [run_check], "verbosity": 2}
 
 
-def task_generate_models() -> dict[str, Any]:
+def task_models_generate() -> dict[str, Any]:
     """Generate cache models and mappings from OpenAPI specs.
 
     Usage:
-        doit generate_models --api=ontap   # Generate from ONTAP spec
-        doit generate_models               # Generate from all specs
-        doit generate_models --dry-run     # Preview without writing
+        doit models_generate --api=ontap   # Generate from ONTAP spec
+        doit models_generate               # Generate from all specs
+        doit models_generate --dry-run     # Preview without writing
     """
 
     def run_generate(api: str, dry_run: bool, endpoints: str) -> None:

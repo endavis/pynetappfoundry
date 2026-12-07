@@ -143,7 +143,7 @@ This compares your project against the latest template and shows what's changed.
 
 **Production Release (PyPI):**
 ```bash
-doit release
+doit release_create
 ```
 This automated task will:
 1.  Calculate the next version based on conventional commits.
@@ -153,8 +153,8 @@ This automated task will:
 
 **Development/Pre-release (TestPyPI):**
 ```bash
-doit release_dev              # Defaults to alpha
-doit release_dev --type beta  # Specify type (alpha, beta, rc)
+doit release_create --prerelease=alpha  # Pre-release type: alpha, beta or rc
+doit release_create --prerelease=beta
 ```
 This automated task will:
 1.  Bump the version to the next pre-release (e.g., `v1.0.0-alpha.1`).
@@ -198,28 +198,28 @@ doit list
 
 ```bash
 # Testing
-doit test          # Run tests (parallel execution with pytest-xdist)
-doit coverage      # Run tests with coverage report
+doit code_test          # Run tests (parallel execution with pytest-xdist)
+doit code_coverage      # Run tests with coverage report
 
 # Code Quality
-doit format        # Format code with ruff
-doit lint          # Run linting
-doit type_check    # Run type checking with mypy
-doit check         # Run ALL checks (format, lint, type check, security, audit, spell, test)
+doit code_format        # Format code with ruff
+doit code_lint          # Run linting
+doit code_type_check    # Run type checking with mypy
+doit code_check         # Run ALL checks (format, lint, type check, security, audit, spell, test)
 
 # Security
-doit security      # Run security scan with bandit
-doit audit         # Run dependency vulnerability audit
-doit spell_check   # Check for typos with codespell
-doit licenses      # Check licenses of dependencies
+doit code_security      # Run security scan with bandit
+doit deps_audit         # Run dependency vulnerability audit
+doit code_spell_check   # Check for typos with codespell
+doit deps_licenses      # Check licenses of dependencies
 
 # Code Formatting
-doit fmt_pyproject # Format pyproject.toml with pyproject-fmt
+doit pyproject_format # Format pyproject.toml with pyproject-fmt
 
 # Version Management (Commitizen)
-doit commit        # Interactive commit with conventional format
-doit release       # Production release (commitizen-driven)
-doit release_dev   # Pre-release/TestPyPI (commitizen-driven)
+doit code_commit        # Interactive commit with conventional format
+doit release_create       # Production release (commitizen-driven)
+doit release_create --prerelease=alpha   # Pre-release/TestPyPI (commitizen-driven)
 
 # Documentation
 doit docs_serve    # Serve docs locally with live reload
@@ -227,8 +227,8 @@ doit docs_build    # Build documentation site
 doit docs_deploy   # Deploy docs to GitHub Pages
 
 # Maintenance
-doit cleanup       # Clean build artifacts and caches
-doit update_deps   # Update dependencies and run tests
+doit code_cleanup       # Clean build artifacts and caches
+doit deps_update   # Update dependencies and run tests
 ```
 
 See the [Usage Guide](docs/usage/basics.md) for comprehensive documentation of all development workflows.
@@ -237,10 +237,10 @@ See the [Usage Guide](docs/usage/basics.md) for comprehensive documentation of a
 
 ```bash
 # Run all tests (parallel execution - fast!)
-doit test
+doit code_test
 
 # Run with coverage
-doit coverage
+doit code_coverage
 
 # View coverage report
 open tmp/htmlcov/index.html
@@ -275,7 +275,7 @@ This project includes comprehensive tooling:
 Run all quality checks:
 
 ```bash
-doit check
+doit code_check
 ```
 
 ### Pre-commit Hooks
@@ -319,14 +319,14 @@ This template supports **Claude Code**, **GitHub Copilot CLI**, **Codex CLI**, a
 
 - **AGENTS.md** - Instructions and protocols for AI agents
 - **Dangerous command blocking** - Hooks prevent destructive operations (force push to main, branch deletion, etc.)
-- **Workflow automation** - `doit issue` and `doit pr` for GitHub operations
+- **Workflow automation** - `doit issue_create` and `doit pr_create` for GitHub operations
 
 See [AI Agent Setup](docs/development/AI_SETUP.md) and [AI Command Blocking](docs/development/ai/command-blocking.md) for details.
 
 ## Contributing
 
 See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for the development workflow (issue → branch → PR),
-commit message format and code standards. Run `doit check` before opening a pull request.
+commit message format and code standards. Run `doit code_check` before opening a pull request.
 
 See [CHANGELOG.md](CHANGELOG.md) for release history.
 

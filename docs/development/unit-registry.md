@@ -255,7 +255,7 @@ Update `test_exact_entry_count` to reflect the new total.
 ### Step 3: Run checks
 
 ```bash
-doit check
+doit code_check
 ```
 
 ## Adding a Registry for a New API Type

@@ -1,6 +1,6 @@
 ---
 title: "ADR-0016: PR-based release is the only supported flow"
-description: Make the PR-based release flow (`doit release` opens a release PR, `doit release_tag` tags `main` after merge) the only supported release path, removing the redundant direct-to-`main` release tasks.
+description: Make the PR-based release flow (`doit release_create` opens a release PR, `doit release_tag` tags `main` after merge) the only supported release path, removing the redundant direct-to-`main` release tasks.
 date: 2026-04-20
 audience:
   - contributors
@@ -17,7 +17,7 @@ Accepted
 ## Decision
 
 The PR-based release flow is the only supported release path in this
-project. `doit release [--prerelease=alpha|beta|rc]` creates a release
+project. `doit release_create [--prerelease=alpha|beta|rc]` creates a release
 branch, updates `CHANGELOG.md`, and opens a pull request. A reviewer merges
 the PR via the normal PR flow. Afterwards, `doit release_tag` tags `main`
 from the merged PR title and pushes the tag, which triggers the publish
@@ -49,15 +49,15 @@ canonical release story.
 
 ## Consequences
 
-- **Breaking CLI change.** `doit release` no longer commits to `main`; it
-  opens a PR. `doit release_dev` and `doit release_pr` are removed. The
+- **Breaking CLI change.** `doit release_create` no longer commits to `main`; it
+  opens a PR. The `release_dev` and `release_pr` tasks are removed. The
   migration is documented in the PR description and here:
 
   | Before | After |
   | --- | --- |
-  | `doit release` (direct-to-main) | `doit release` (opens release PR) → reviewer merges → `doit release_tag` |
-  | `doit release_dev --type=alpha` | `doit release --prerelease=alpha` → reviewer merges → `doit release_tag` |
-  | `doit release_pr` | `doit release` |
+  | `doit release_create` (direct-to-main) | `doit release_create` (opens release PR) → reviewer merges → `doit release_tag` |
+  | `release_dev --type=alpha` | `doit release_create --prerelease=alpha` → reviewer merges → `doit release_tag` |
+  | `release_pr` | `doit release_create` |
   | `doit release_tag` | `doit release_tag` (unchanged) |
 
 - **No direct-to-`main` path.** All releases — production and pre-release
@@ -85,6 +85,6 @@ canonical release story.
 
 ## Related Documentation
 
-- [Release Automation & Security](../development/release-and-automation.md) — full walk-through of the PR-based flow and the `doit release`/`doit release_tag` commands.
+- [Release Automation & Security](../development/release-and-automation.md) — full walk-through of the PR-based flow and the `doit release_create`/`doit release_tag` commands.
 - [Doit Tasks Reference — Release Tasks](../development/doit-tasks-reference.md#release-tasks) — task-level reference.
 - [CONTRIBUTING.md — Release Process](../../.github/CONTRIBUTING.md#release-process) — contributor-facing release checklist.

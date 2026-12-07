@@ -35,7 +35,10 @@ RUNTIME_SYNCS: dict[tuple[str, str], str] = {
     # project-owned and has no Dockerfile, so upstream's entry for it is dropped.
     # The compliance sample is a CI job that only runs `nf`.
     ("docs/usage/compliance-checks.md", "- run: uv sync"): "a CI job that only runs `nf`",
-    ("docs/development/doit-tasks-reference.md", "uv sync"): "the `install` task's equivalent",
+    (
+        "docs/development/doit-tasks-reference.md",
+        "uv sync",
+    ): "the `install_project` task's equivalent",
     ("docs/development/release-and-automation.md", "uv sync"): "the run-the-program-only option",
 }
 
@@ -115,7 +118,7 @@ def test_the_scanner_reads_only_fenced_commands(tmp_path: Path) -> None:
         "```bash\n"
         "# uv sync here is a comment\n"
         "uv sync  # removes the dev tools\n"
-        "uv sync --all-extras --dev && doit check\n"
+        "uv sync --all-extras --dev && doit code_check\n"
         "```\n"
         "uv sync outside a fence\n",
         encoding="utf-8",
@@ -128,7 +131,7 @@ def test_the_scanner_reads_only_fenced_commands(tmp_path: Path) -> None:
 
     assert found == [
         ("docs/setup.md", "uv sync  # removes the dev tools"),
-        ("docs/setup.md", "uv sync --all-extras --dev && doit check"),
+        ("docs/setup.md", "uv sync --all-extras --dev && doit code_check"),
     ]
     assert [_is_dev_sync(line) for _, line in found] == [False, True]
 

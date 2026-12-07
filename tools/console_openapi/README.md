@@ -215,7 +215,7 @@ The committed spec at `generated/console_openapi.yaml` is consumed by a
 second build-time pipeline that emits Pydantic v2 models under
 `src/pynetappfoundry/models/console/` (subdivided into `tenancy/`,
 `tenancyv4/`, `cvo/` and `dw/` packages). The pipeline uses `datamodel-code-generator`
-directly — it is intentionally **not** wired into `doit generate_models`,
+directly — it is intentionally **not** wired into `doit models_generate`,
 which is reserved for cache-coupled per-cluster API models. See
 [ADR-0008 §"Codegen integration for Console (Issue #699)"](../../docs/decisions/0008-openapi-codegen-for-model-generation.md)
 for the rationale.

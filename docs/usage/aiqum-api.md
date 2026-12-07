@@ -115,7 +115,7 @@ same = ds.query(AiqumVolume, cluster="aiqum1").filter({"key": volume_key}).first
 
 The key is percent-encoded. The item route is used only when the instance's spec has a GET operation for it. With any other filter, a non-string value, an empty, `.` or `..` value, or `path_params`, the request goes to the collection as before ([#1060](https://github.com/endavis/pynetappfoundry/issues/1060)).
 
-The models are generated with `doit generate_models --api=aiqum`.
+The models are generated with `doit models_generate --api=aiqum`.
 
 ## TLS
 
@@ -147,4 +147,4 @@ client.call_endpoint(
 )
 ```
 
-AIQUM 9.18 serves its spec only to a UI login session, not to Basic auth. `doit fetch_spec --api=aiqum` therefore logs in through the UI session (`POST /login`), downloads the spec, then logs out.
+AIQUM 9.18 serves its spec only to a UI login session, not to Basic auth. `doit spec_fetch --api=aiqum` therefore logs in through the UI session (`POST /login`), downloads the spec, then logs out.

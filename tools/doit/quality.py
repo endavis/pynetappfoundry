@@ -7,7 +7,7 @@ from doit.tools import title_with_actions
 from .base import optional_root_dirs, optional_root_files, success_message
 
 
-def task_lint() -> dict[str, Any]:
+def task_code_lint() -> dict[str, Any]:
     """Run ruff linting."""
     extras = optional_root_files("bootstrap.py") + optional_root_dirs("examples")
     return {
@@ -17,7 +17,7 @@ def task_lint() -> dict[str, Any]:
     }
 
 
-def task_format() -> dict[str, Any]:
+def task_code_format() -> dict[str, Any]:
     """Format code with ruff."""
     extras = optional_root_files("bootstrap.py") + optional_root_dirs("examples")
     return {
@@ -29,7 +29,7 @@ def task_format() -> dict[str, Any]:
     }
 
 
-def task_format_check() -> dict[str, Any]:
+def task_code_format_check() -> dict[str, Any]:
     """Check code formatting without modifying files."""
     extras = optional_root_files("bootstrap.py") + optional_root_dirs("examples")
     return {
@@ -39,7 +39,7 @@ def task_format_check() -> dict[str, Any]:
     }
 
 
-def task_type_check() -> dict[str, Any]:
+def task_code_type_check() -> dict[str, Any]:
     """Run mypy type checking (uses pyproject.toml configuration)."""
     # Matches the template's scope (upstream #700): src/, tools/ and tests/ are
     # all type-checked. #829 fixed the ~300 errors that widening to tools/ and
@@ -51,7 +51,7 @@ def task_type_check() -> dict[str, Any]:
     }
 
 
-def task_deadcode() -> dict[str, Any]:
+def task_code_deadcode() -> dict[str, Any]:
     """Detect dead code with vulture (uses pyproject.toml configuration)."""
     return {
         "actions": ["uv run vulture"],
@@ -59,7 +59,7 @@ def task_deadcode() -> dict[str, Any]:
     }
 
 
-def task_complexity() -> dict[str, Any]:
+def task_code_complexity() -> dict[str, Any]:
     """Analyze cyclomatic complexity with radon (A-F grades, A is best)."""
     return {
         "actions": ["uv run radon cc src/ -a -s"],
@@ -67,7 +67,7 @@ def task_complexity() -> dict[str, Any]:
     }
 
 
-def task_maintainability() -> dict[str, Any]:
+def task_code_maintainability() -> dict[str, Any]:
     """Analyze maintainability index with radon (A-F grades, A is best)."""
     return {
         "actions": ["uv run radon mi src/ -s"],
@@ -75,10 +75,10 @@ def task_maintainability() -> dict[str, Any]:
     }
 
 
-def task_check() -> dict[str, Any]:
+def task_code_check() -> dict[str, Any]:
     """Run all checks (format, lint, type, dead code, security, audit, spell, wheel, docs, test).
 
-    ``env_check`` runs first (#1033): it warns, without failing, when the
+    ``deps_check`` runs first (#1033): it warns, without failing, when the
     environment has drifted from ``uv.lock``, replacing the
     ``post-merge``/``post-checkout`` pre-commit hooks that used to auto-sync
     on checkout.
@@ -86,17 +86,17 @@ def task_check() -> dict[str, Any]:
     return {
         "actions": [success_message],
         "task_dep": [
-            "env_check",
-            "format_check",
-            "lint",
-            "type_check",
-            "deadcode",
-            "security",
-            "audit",
-            "spell_check",
-            "wheel_check",
+            "deps_check",
+            "code_format_check",
+            "code_lint",
+            "code_type_check",
+            "code_deadcode",
+            "code_security",
+            "deps_audit",
+            "code_spell_check",
+            "package_wheel_check",
             "docs_build",
-            "test",
+            "code_test",
         ],
         "title": title_with_actions,
     }

@@ -5,11 +5,11 @@ Spec:
   you installed has the spec that matches the generated models).
 
 Refresh the spec with:
-  doit fetch_spec --api=ontap --host=<cluster> --username=<user> --password=<password>
-  doit convert_specs --api=ontap     # converts all.json into openapi3.json
-  doit generate_models --api=ontap
+  doit spec_fetch --api=ontap --host=<cluster> --username=<user> --password=<password>
+  doit spec_convert --api=ontap     # converts all.json into openapi3.json
+  doit models_generate --api=ontap
 
-doit fetch_spec sanitizes the spec; no manual edits are needed.
+doit spec_fetch sanitizes the spec; no manual edits are needed.
 
 Auth is HTTP Basic: the client sends the cluster user and password in an
 Authorization header on every request.

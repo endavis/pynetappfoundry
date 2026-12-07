@@ -177,7 +177,7 @@ For a new API type with its own tree under `cache/<api>/`:
    `tests/unit/cache/test_registry_lazy.py` too.
 2. Run `uv run doit mapping_index` and commit the regenerated index.
 
-For a new mapping in an existing tree, only step 2 is needed (`doit generate_models` runs it for
+For a new mapping in an existing tree, only step 2 is needed (`doit models_generate` runs it for
 generated mappings). `uv run doit mapping_index --check` fails with a diff when the index is stale.
 A stale index does not break lookups: the first miss runs a one-time walk and logs
 `mapping index is stale ... run doit mapping_index`.
@@ -626,8 +626,8 @@ HAL `records` envelope that also caches three collections. **ADR:** [ADR-0026](.
 | Singletons | `response_shape="singleton"` uses `call_endpoint` and wraps the dict as `[response]` |
 | Placeholders | `supports_path_params = True`: caller `path_params` are validated and encoded by the shared `src/pynetappfoundry/data/_path_params.py` (also used by DII). Without `path_params`, a mapping with a `parent_mapping` is fetched once per parent through the shared `src/pynetappfoundry/data/_per_parent.py` `fetch_per_parent` (also used by DII; AIQUM adds `encode=True` and the `max_parent_requests` cap, [#1057](https://github.com/endavis/pynetappfoundry/issues/1057)); one without a parent raises `ValueError` before any client is built |
 
-The models and mappings are generated with `doit generate_models --api=aiqum` and covered by
-`doit generate_models_check`. User-facing usage is in [AIQUM API](../usage/aiqum-api.md#datasource).
+The models and mappings are generated with `doit models_generate --api=aiqum` and covered by
+`doit models_generate_check`. User-facing usage is in [AIQUM API](../usage/aiqum-api.md#datasource).
 
 ---
 

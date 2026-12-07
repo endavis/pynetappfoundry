@@ -186,7 +186,7 @@ aggr_giveback_complete TEXT
 
 ## Verification Plan
 
-1. **Run `doit check`** to ensure all tests pass
+1. **Run `doit code_check`** to ensure all tests pass
 2. **Run `save-azure`** on test clusters:
    - CLUSTER-PROD-01 (has CIFS clients)
    - CLUSTER-PROD-02 (has CIFS clients)

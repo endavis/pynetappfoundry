@@ -80,7 +80,7 @@ markdown_extensions:
 # `decisions/adr-template.md` is a scaffold, not a decision record: it carries
 # placeholder text and intentionally unresolvable links (`../path/to/doc.md`).
 # Listing it in the nav would present a fill-in-the-blanks form to readers as
-# though it were content, and `doit adr` is how an ADR is actually created. It
+# though it were content, and `doit adr_create` is how an ADR is actually created. It
 # is excluded deliberately rather than left to drift out of the nav unnoticed.
 # `plans/` holds internal working plans, not user documentation. They are still
 # built, so the ADRs that link to them resolve, but are kept out of the nav.
@@ -245,6 +245,7 @@ nav:
           - ADR-9030 Agent Roles: decisions/9030-cross-agent-roles-resolve-through-a-per-user-config.md
           - ADR-9031 Project Rebuildable Names: decisions/9031-a-project-adds-rebuildable-names-for-worktree-removal-in-pyprojecttoml.md
           - ADR-9032 Divided xdist Workers: decisions/9032-doit-test-divides-xdist-workers-among-the-users-live-test-runs.md
+          - ADR-9033 Task Names Lead with the Target: decisions/9033-doit-task-names-lead-with-the-target-they-act-on.md
   - Template:
       - Overview: template/index.md
       - New Project: template/new-project.md
