@@ -91,20 +91,20 @@ Narrow the run with these options:
 
 | Option | Use it to |
 | :--- | :--- |
-| `CLUSTER` | Check one cached cluster: `nf data compliance cluster1`. |
+| `-C CLUSTER` | Check a cached cluster. Repeat it for several: `nf data compliance -C cluster1`. |
 | `--all` | Check every cached cluster. |
 | `-f JSON` | Check the clusters that match a filter, such as `-f '{"env":"Prod"}'` or `-f '{"scope":"bu1"}'`. |
 | `-k RULE` | Run one rule. |
 | `-s LEVEL` | Show only results at this severity or above: `info`, `warning` or `error`. |
 
-One of `CLUSTER`, `--all` or `-f` is required. Without one, the command prints `Must specify CLUSTER, --all, or --filter/-f` and exits 2.
+Exactly one of `-C`, `--all` or `-f` is required. With none, the command prints `Select clusters with --cluster/-C, --filter/-f or --all/-a.` and exits 2; with two or more it prints `Use only one of --cluster/-C, --filter/-f and --all/-a.` and exits 2.
 
 ### 5. Read the matches
 
 The table counts the matches. To see which records matched, use `--json`. Each result carries the whole record in `matches`, which is long, so the output below keeps only the `name` of each match:
 
 ```bash
-nf data compliance cluster1 --json
+nf data compliance -C cluster1 --json
 ```
 
 ```json
@@ -178,7 +178,7 @@ nf data compliance --all -k node_down
 A cluster with no violation prints nothing and exits 0. `cluster2` is one:
 
 ```bash
-nf data compliance cluster2
+nf data compliance -C cluster2
 echo "exit $?"
 ```
 

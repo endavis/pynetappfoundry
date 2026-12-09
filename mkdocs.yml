@@ -214,6 +214,7 @@ nav:
       - ADR-0039 DII writes use a separate read-write key client and extend Mutation: decisions/0039-dii-writes-use-a-separate-read-write-key-client-and-extend-mutation.md
       - ADR-0040 Split cluster data commands out of nf cache into nf data: decisions/0040-split-cluster-data-commands-out-of-nf-cache-into-nf-data.md
       - ADR-0041 Group cluster cache commands under nf cache cluster: decisions/0041-group-cluster-cache-commands-under-nf-cache-cluster.md
+      - ADR-0042 One cluster selector for every multi-cluster command: decisions/0042-one-cluster-selector-for-every-multi-cluster-command.md
       - Template Decisions:
           - ADR-9001 uv Package Management: decisions/9001-use-uv-for-package-management.md
           - ADR-9002 doit Task Automation: decisions/9002-use-doit-for-task-automation.md

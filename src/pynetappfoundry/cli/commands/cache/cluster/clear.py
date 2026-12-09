@@ -9,8 +9,9 @@ from rich.console import Console
 from rich.markup import escape
 
 from pynetappfoundry.cache import ClusterMetadataDB
+from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import all_option
+from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_success, print_warning
 from pynetappfoundry.core.config import Config
 
@@ -18,27 +19,34 @@ console = Console()
 
 
 @click.command()
-@click.argument("cluster", required=False)
-@all_option(param_name="clear_all", help_text="Clear cache for all clusters.", short_flag=True)
+@cluster_selector(all_help="Clear cache for all cached clusters.")
 @click.option(
     "--force",
-    "-f",
+    "-y",
     is_flag=True,
     help="Skip confirmation prompt.",
 )
 @click.pass_context
-def clear(ctx: click.Context, cluster: str | None, clear_all: bool, force: bool) -> None:
+def clear(
+    ctx: click.Context,
+    cluster_names: tuple[str, ...],
+    filter_str: str | None,
+    select_all: bool,
+    force: bool,
+) -> None:
     """Clear the metadata cache.
 
-    If CLUSTER is specified, clear only that cluster's cache.
-    Use --all to clear all cached data.
+    Select the clusters with exactly one of --cluster/-C (repeatable),
+    --filter/-f or --all/-a.
 
     Examples:
 
-        nf cache cluster clear cluster1      # Clear single cluster
+        nf cache cluster clear -C cluster1   # Clear single cluster
+        nf cache cluster clear -f '{"env": "Dev"}'  # Clear matching clusters
         nf cache cluster clear --all         # Clear all cached data
-        nf cache cluster clear --all -f      # Clear all without confirmation
+        nf cache cluster clear --all -y      # Clear all without confirmation
     """
+    selection = ClusterSelection.from_params(cluster_names, filter_str, select_all)
     config_dir = ctx.obj.get("config_dir", "config")
 
     # Check if config directory exists
@@ -51,31 +59,45 @@ def clear(ctx: click.Context, cluster: str | None, clear_all: bool, force: bool)
     except Exception as e:
         raise CliError(f"Failed to load configuration: {e}", exc=e) from e
 
-    if not cluster and not clear_all:
-        raise CliError("Specify a cluster name or use --all to clear all cached data.")
-
     db = ClusterMetadataDB(config=config)
 
-    if cluster:
-        # Check if cluster exists in cache
-        cached = db.get(cluster)
-        if not cached:
-            print_warning(f"No cached data found for cluster '{cluster}'.")
+    if not selection.select_all:
+        # -C names are not checked against the config, so a cluster removed
+        # from it can still be cleared.
+        cached_names = [str(c["cluster_name"]) for c in db.list_clusters()]
+        targets = list(resolve_clusters(config, selection, cached_names=cached_names))
+        targets_cached: list[str] = []
+        for name in targets:
+            if db.get(name):
+                targets_cached.append(name)
+            else:
+                print_warning(f"No cached data found for cluster '{escape(name)}'.")
+        if not targets_cached:
+            if not targets:
+                print_warning("No clusters match the filter criteria.")
             db.close()
             ctx.exit(0)
 
-        if not force and not click.confirm(f"Clear cache for cluster '{cluster}'?"):
-            console.print("Cancelled.")
-            db.close()
-            ctx.exit(0)
+        if not force:
+            if len(targets_cached) == 1:
+                prompt = f"Clear cache for cluster '{targets_cached[0]}'?"
+            else:
+                console.print(f"This will clear cache for {len(targets_cached)} cluster(s):")
+                for name in targets_cached:
+                    console.print(f"  - {escape(name)}")
+                prompt = "Proceed?"
+            if not click.confirm(prompt):
+                console.print("Cancelled.")
+                db.close()
+                ctx.exit(0)
 
-        deleted = db.clear(cluster)
+        for name in targets_cached:
+            deleted = db.clear(name)
+            if deleted > 0:
+                print_success(f"Cleared cache for cluster '{escape(name)}'.")
+            else:
+                print_warning(f"No cache entry found for '{escape(name)}'.")
         db.close()
-
-        if deleted > 0:
-            print_success(f"Cleared cache for cluster '{cluster}'.")
-        else:
-            print_warning(f"No cache entry found for '{cluster}'.")
 
     else:
         # Clear all

@@ -188,7 +188,7 @@ def show(ctx: click.Context, cluster: str | None, section: str | None, output_js
     if not metadata:
         raise CliError(
             f"No cached data found for cluster '{cluster}'.",
-            hints=["Use 'nf cache cluster refresh {cluster}' to populate the cache."],
+            hints=[f"Use 'nf cache cluster refresh -C {escape(cluster)}' to populate the cache."],
         )
 
     rt = all_realtime_attrs()

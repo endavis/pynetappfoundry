@@ -55,6 +55,7 @@ Commands:
   reports   Report generation commands.
   utils     Utility commands.
 
+$ nf licenses get --all
 $ nf licenses get -f '{"env": "Prod"}'
 $ nf cache cluster status
 ```
@@ -116,8 +117,12 @@ in [ADR-9014: Use click for application CLI](../decisions/9014-use-click-for-app
   with `add_command()`.
 - **Registration is explicit.** `main.py` imports every group and calls
   `nf.add_command(<group>)`. Nothing is discovered automatically.
-- **`@with_config(action)`** builds a `Config` from the global options,
-  parses the command's `-f, --filter` JSON, and calls the command with
+- **`@cluster_selector()`** declares the cluster selector, `-C, --cluster`,
+  `-f, --filter` and `-a, --all`. Exactly one is required; with none, or with
+  more than one, the command exits 2
+  ([ADR-0042](../decisions/0042-one-cluster-selector-for-every-multi-cluster-command.md)).
+- **`@with_config(action)`** reads the selector, builds a `Config` from the
+  global options, and calls the command with
   `config` and `clusters` keyword arguments. Any exception becomes a
   `click.ClickException` prefixed with `action`.
 - **Commands are thin.** They parse options, read data through the data layer,
@@ -150,8 +155,9 @@ licenses.add_command(savings)
 To add a command to an existing group:
 
 1. **Create `src/pynetappfoundry/cli/commands/<group>/<command>.py`** with a
-   `@click.command()` function. Add `-f, --filter` and decorate it with
-   `@with_config("<action> failed")` if it acts on clusters.
+   `@click.command()` function. If it runs across a set of clusters, add
+   `@cluster_selector()` and `@with_config("<action> failed")`. A command that
+   reads one cluster's record takes a positional `CLUSTER` instead.
 2. **Register it** in `commands/<group>/__init__.py` with
    `<group>.add_command(<command>)`.
 3. **Keep business logic out of the command.** Read data through the data
@@ -177,12 +183,13 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
+from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_info
 from pynetappfoundry.core.config import Config
 
 
 @click.command()
-@click.option("--filter", "-f", "filter", help="JSON cluster filter.")
+@cluster_selector()
 @click.option("--days", default=30, show_default=True, help="Look-ahead window.")
 @with_config("License expiry check failed")
 def expiring(config: Config, clusters: dict[str, dict[str, Any]], days: int) -> None:
@@ -214,15 +221,15 @@ from pynetappfoundry.cli.main import nf
 
 
 def test_clear_no_args_shows_error(tmp_path: Path) -> None:
-    """clear without a cluster or --all is rejected."""
+    """clear without a cluster selector is rejected."""
     config_dir = tmp_path / "config"
     config_dir.mkdir()
     (config_dir / "settings.toml").write_text('[ontapapi.general]\nbase_api_path = "/api"\n')
 
-    result = CliRunner().invoke(nf, ["-c", str(config_dir), "cache", "clear"])
+    result = CliRunner().invoke(nf, ["-c", str(config_dir), "cache", "cluster", "clear"])
 
-    assert result.exit_code != 0
-    assert "Specify a cluster name or use --all" in result.output
+    assert result.exit_code == 2
+    assert "Select clusters with --cluster/-C, --filter/-f or --all/-a." in result.output
 ```
 
 Test helper functions (`_check_cluster_licenses`, `_matches_user`, ...)
@@ -233,9 +240,9 @@ What to cover for every new command:
 - **Happy path** with default arguments (exit code 0, expected output).
 - **Each option**, long form and short form.
 - **`-h` / `--help`**: exit code 0, and the two produce the same output.
-- **Error paths**: missing required arguments, invalid values, invalid
-  `--filter` JSON. Click returns a non-zero exit code and writes the
-  message to `result.output`.
+- **Error paths**: missing required arguments, invalid values, no cluster selector, and
+  invalid `--filter` JSON (both exit 2). Click writes the message to
+  `result.output`.
 
 ## See also
 

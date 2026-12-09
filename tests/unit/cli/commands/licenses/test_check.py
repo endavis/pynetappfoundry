@@ -480,7 +480,7 @@ class TestCheckExitCode:
             patch(f"{_CHECK}._send_license_email", side_effect=email_error) as mock_lic,
             patch(f"{_CHECK}._send_no_issues_email", side_effect=email_error) as mock_none,
         ):
-            result = CliRunner().invoke(check, args, obj={})
+            result = CliRunner().invoke(check, ["--all", *args], obj={})
         result.mock_license_email = mock_lic  # type: ignore[attr-defined]
         result.mock_no_issues_email = mock_none  # type: ignore[attr-defined]
         return result

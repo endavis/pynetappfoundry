@@ -19,7 +19,7 @@ from yattag import Doc, indent
 
 from pynetappfoundry.cli.commands.reports._cloud_source import ReportCloudSource
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import filter_option
+from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_debug, print_error, print_info, print_success
 from pynetappfoundry.data.source import DataSource
 from pynetappfoundry.utils.cloud import (
@@ -1405,7 +1405,7 @@ class ClusterData:
 
 
 @click.command()
-@filter_option()
+@cluster_selector()
 @with_config("HTML report generation failed")
 def html(
     config: Config,

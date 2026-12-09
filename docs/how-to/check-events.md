@@ -32,7 +32,7 @@ Events written to ems_output.csv
 Total events: 5
 ```
 
-- `-f` selects clusters by their inventory fields. Leave it out for every cluster.
+- `-f` selects clusters by their inventory fields. Use `-C NAME` for one cluster by name, or `--all` for every cluster. Give exactly one of the three; with none, the command exits 2.
 - `-s` (`--severity`) is one of `emergency`, `alert`, `error`, `notice`, `informational`, `debug`. It sends that level as the filter. Without `-s`, the filter is `*`, so events of every severity are returned.
 - `-l` (`--limit`) is the number of events to get. The default is 50, and the limit applies to each cluster separately.
 - `--sort -time` puts the newest first. The default is `--sort time`, oldest first.
@@ -83,7 +83,7 @@ Use `--output` for the file. `-o` is the global `--output-dir` option.
 `-n` (`--name`) takes an event name and can be repeated:
 
 ```bash
-nf events get -n vsa.mlx.nic.detach -n vsa.mlx.nic.attach
+nf events get --all -n vsa.mlx.nic.detach -n vsa.mlx.nic.attach
 ```
 
 Combine it with `-s` and `-l` to narrow further.

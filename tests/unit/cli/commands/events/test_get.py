@@ -432,7 +432,7 @@ class TestGetExitCode:
                 side_effect=lambda name, *a, **k: per_cluster[name],
             ),
         ):
-            result = CliRunner().invoke(get, ["--output", str(out)], obj={})
+            result = CliRunner().invoke(get, ["--all", "--output", str(out)], obj={})
         return result, out
 
     def test_unreadable_cluster_exits_nonzero(self, tmp_path: Path) -> None:

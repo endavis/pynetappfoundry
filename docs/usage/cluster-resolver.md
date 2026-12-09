@@ -70,6 +70,10 @@ Each part has `cached_at` and `is_stale` (older than `ttl_days`). Age is reporte
 
 A source that was never refreshed is absent. Refresh them with `nf cache cluster refresh`, `nf cache aiqum refresh` and `nf cache occm refresh`.
 
+## Pick clusters on the command line
+
+Every `nf` command that runs across a set of clusters takes one selector: `-C, --cluster NAME` (repeatable), `-f, --filter JSON` or `-a, --all`. Give exactly one; with none, or more than one, the command exits 2. The selector decides which clusters the command resolves. See [Cluster Selection](../reference/cli.md#cluster-selection).
+
 ## See also
 
 - [Cache reference: Cross-cache resolution](../reference/cache.md#cross-cache-resolution)

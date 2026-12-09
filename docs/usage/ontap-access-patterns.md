@@ -146,8 +146,8 @@ if metadata is not None:
 **CLI equivalent:**
 
 ```bash
-nf licenses get                # cache-first (default)
-nf licenses get --live         # bypass cache, fetch live for every cluster
+nf licenses get --all                # cache-first (default)
+nf licenses get --all --live         # bypass cache, fetch live for every cluster
 ```
 
 The `--live` flag is wired through `@with_config`, which constructs `Config(no_cache=True)` so that every `ClusterEntry` built from that `Config` inherits the bypass.

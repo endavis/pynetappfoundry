@@ -230,7 +230,7 @@ class TestLocksExitCode:
             ),
             patch("pynetappfoundry.cli.commands.reports.locks.ExcelWorkbook"),
         ):
-            return CliRunner().invoke(locks, [], obj={})
+            return CliRunner().invoke(locks, ["--all"], obj={})
 
     def test_all_clusters_fail_exits_nonzero(self) -> None:
         assert self._run([False, False]).exit_code != 0
@@ -268,7 +268,7 @@ class TestLocksReadBack:
             patch("pynetappfoundry.cli.commands.reports.locks.QuerySet") as qs,
         ):
             qs.return_value.all.return_value = locks_data
-            result = CliRunner().invoke(locks, [], obj={})
+            result = CliRunner().invoke(locks, ["--all"], obj={})
         assert result.exit_code == 0, result.output
         (path,) = tmp_path.glob("locks_*.xlsx")
         return path

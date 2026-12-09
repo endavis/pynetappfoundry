@@ -19,7 +19,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import filter_option
+from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import (
     console,
     print_exception,
@@ -300,7 +300,7 @@ def _write_csv(rows: list[SessionRow], path: Path) -> None:
 
 
 @click.command("session")
-@filter_option()
+@cluster_selector()
 @click.option(
     "--user",
     "-u",
@@ -353,13 +353,13 @@ def session(
     """List active CIFS/SMB sessions across in-scope clusters.
 
     Examples:
-        nf cifs session
-        nf cifs session -u 'DOMAIN\\jdoe'
+        nf cifs session --all
+        nf cifs session -C cluster1 -u 'DOMAIN\\jdoe'
         nf cifs session -u '*jdoe*' -f '{"env":"Prod"}'
-        nf cifs session -i 10.1.2.45
-        nf cifs session -i 10.1.2.0/24
-        nf cifs session -u jdoe -i 10.1.2.0/24 --case-sensitive
-        nf cifs session -u jdoe --csv ./jdoe-sessions.csv
+        nf cifs session --all -i 10.1.2.45
+        nf cifs session --all -i 10.1.2.0/24
+        nf cifs session --all -u jdoe -i 10.1.2.0/24 --case-sensitive
+        nf cifs session --all -u jdoe --csv ./jdoe-sessions.csv
 
     CIFS sessions are transient and never cached; every invocation
     queries each in-scope cluster live via the ONTAP REST API.

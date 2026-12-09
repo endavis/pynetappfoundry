@@ -16,7 +16,7 @@ import click
 
 from pynetappfoundry.cli.commands.reports._cloud_source import CloudDetails, ReportCloudSource
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import filter_option
+from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_info, print_success
 from pynetappfoundry.core.cluster_entry import ClusterEntry
 from pynetappfoundry.core.config import Config
@@ -463,7 +463,7 @@ class InventoryReport:
 
 
 @click.command()
-@filter_option()
+@cluster_selector()
 @with_config("Inventory report generation failed")
 def inventory(
     config: Config,

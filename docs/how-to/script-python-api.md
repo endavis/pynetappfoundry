@@ -186,7 +186,7 @@ The cache reads above (`source="cache"`, and `cluster.ontap` on a cached cluster
 | You see | Cause | Fix |
 | :--- | :--- | :--- |
 | `KeyError: 'cluster1'` from `config.data["clusters"]` | The cluster is not in the config you loaded | Check the directory `Config` reads, and the `[settings] type = "data"` marker. `nf config show -s clusters` lists what loads. |
-| A connection error, or a slow read | The cluster has no cache, so the read went live | `nf cache cluster refresh cluster1`, or `nf doctor --api ontap` if the cluster is unreachable. |
+| A connection error, or a slow read | The cluster has no cache, so the read went live | `nf cache cluster refresh -C cluster1`, or `nf doctor --api ontap` if the cluster is unreachable. |
 | `ValueError: where(): where-expressions are not supported with source='live'` | `.where()` on a live read | Use `source="cache"`, or `.filter()`. |
 | No rows from `ds.query(..., source="cache")` | The cluster name is not cached | `nf cache cluster status` lists the cached clusters. |
 | `ConfigurationError` from `Config()` | A config file does not load, for example a `scope.toml` whose `name` differs from its directory | `nf config validate` names the file. |

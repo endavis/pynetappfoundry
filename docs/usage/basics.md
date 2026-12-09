@@ -248,8 +248,8 @@ nf cache cluster show cluster1
 nf cache schema --flat
 
 # Query specific fields (useful for scripting)
-nf data query cluster1 cloud.provider cloud.region
-nf data query cluster1 cluster.version.full --raw
+nf data query -C cluster1 cloud.provider cloud.region
+nf data query -C cluster1 cluster.version.full --raw
 
 # Query all clusters at once
 nf data query --all cloud.instance_type
@@ -258,7 +258,7 @@ nf data query --all cloud.instance_type
 nf data query -f '{"env":"Prod"}' cluster.version.full
 
 # Bypass cache and fetch live data
-nf data query cluster1 cloud.provider --live
+nf data query -C cluster1 cloud.provider --live
 ```
 
 ### License Reporting
@@ -267,10 +267,10 @@ Step by step: [Find expiring licenses and export them to CSV](../how-to/check-li
 
 ```bash
 # Get license information for all clusters
-nf licenses get
+nf licenses get --all
 
 # Export licenses to CSV
-nf licenses get --csv --output licenses.csv
+nf licenses get --all --csv --output licenses.csv
 ```
 
 ### Reports
@@ -286,13 +286,13 @@ Step by step: [Check recent events by severity](../how-to/check-events.md).
 
 ```bash
 # Get 100 events (oldest first, the default sort is time ascending)
-nf events get -l 100
+nf events get --all -l 100
 
 # Get the 100 most recent events
-nf events get --sort -time -l 100
+nf events get --all --sort -time -l 100
 
 # Get events by severity
-nf events get -s error
+nf events get --all -s error
 ```
 
 ## Host identity (SSH host keys and TLS certificates)

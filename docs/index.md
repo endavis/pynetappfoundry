@@ -65,7 +65,7 @@ uv add pynetappfoundry
 nf --help
 
 # Optional: cache a cluster defined in ./config for fast reads
-nf cache cluster refresh cluster1
+nf cache cluster refresh -C cluster1
 ```
 
 ```python

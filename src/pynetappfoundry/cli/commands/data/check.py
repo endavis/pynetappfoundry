@@ -26,8 +26,9 @@ from rich.table import Table
 
 from pynetappfoundry.cache import ClusterMetadataDB
 from pynetappfoundry.cache.query_engine import parse_filter
+from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import all_option, csv_option, filter_option, json_option
+from pynetappfoundry.cli.options import ALL_HELP, cluster_selector, csv_option, json_option
 from pynetappfoundry.cli.utils import print_warning
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.data._routing import SourceMode
@@ -234,8 +235,7 @@ def _format_display(value: Any) -> str:
 
 
 @click.command()
-@click.argument("cluster", required=False)
-@click.argument("model", required=False)
+@click.argument("model")
 @click.option(
     "--where",
     "-w",
@@ -249,8 +249,7 @@ def _format_display(value: Any) -> str:
     "fields_str",
     help="Comma-separated field paths for projection.",
 )
-@all_option()
-@filter_option("filter_str")
+@cluster_selector(all_help=ALL_HELP)
 @json_option()
 @csv_option()
 @click.option(
@@ -271,12 +270,12 @@ def _format_display(value: Any) -> str:
 @click.pass_context
 def check(
     ctx: click.Context,
-    cluster: str | None,
-    model: str | None,
+    model: str,
     where_exprs: tuple[str, ...],
     fields_str: str | None,
-    query_all: bool,
+    cluster_names: tuple[str, ...],
     filter_str: str | None,
+    select_all: bool,
     output_json: bool,
     output_csv: bool,
     output_count: bool,
@@ -293,7 +292,7 @@ def check(
     \b
     Examples:
         # Find volumes where autosize mode is not grow_shrink
-        nf data check cluster1 storage.volumes \\
+        nf data check -C cluster1 storage.volumes \\
             -w "autosize.mode != 'grow_shrink'" \\
             -F name,svm.name,autosize.mode
 
@@ -317,6 +316,7 @@ def check(
         nf data check --all storage.volumes \\
             -w "state = 'online'" --csv
     """
+    selection = ClusterSelection.from_params(cluster_names, filter_str, select_all)
     config_dir = ctx.obj.get("config_dir", "config")
 
     # Check if config directory exists
@@ -332,29 +332,7 @@ def check(
             exit_code=2,
         )
 
-    # When --all or --filter is used, Click parses the first positional arg
-    # as 'cluster'. Treat it as the MODEL in that case.
-    effective_model: str
-    effective_cluster: str | None
-
-    if query_all or filter_str:
-        if cluster and model:
-            # Both positional args provided with --all/--filter; cluster is the model
-            effective_model = cluster
-            effective_cluster = None
-        elif cluster:
-            # Only first positional; it's the model
-            effective_model = cluster
-            effective_cluster = None
-        else:
-            raise CliError("Must specify MODEL argument", exit_code=2)
-    else:
-        if not cluster:
-            raise CliError("Must specify CLUSTER, --all, or --filter/-f", exit_code=2)
-        if not model:
-            raise CliError("Must specify MODEL argument", exit_code=2)
-        effective_model = model
-        effective_cluster = cluster
+    effective_model = model
 
     try:
         config = Config(config_dir=config_dir, script_name="cache-check")
@@ -364,29 +342,16 @@ def check(
     db = ClusterMetadataDB(config=config)
 
     # Determine which clusters to query
-    cluster_names: list[str] = []
-    if effective_cluster:
-        cluster_names = [effective_cluster]
-    elif query_all:
-        cached = db.list_clusters()
-        cluster_names = [c["cluster_name"] for c in cached]
-        if not cluster_names:
+    cached_names = [c["cluster_name"] for c in db.list_clusters()]
+    resolved = resolve_clusters(config, selection, cached_names=cached_names)
+    if not resolved:
+        if selection.select_all:
             print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
-            db.close()
-            ctx.exit(0)
-    elif filter_str:
-        try:
-            filter_dict = json.loads(filter_str)
-        except json.JSONDecodeError as e:
-            db.close()
-            raise CliError(f"Invalid filter JSON: {e}", exit_code=2) from e
-
-        filtered = config.get_clusters(filter_dict)
-        if not filtered:
+        else:
             print_warning("No clusters match the filter criteria.")
-            db.close()
-            ctx.exit(0)
-        cluster_names = list(filtered.keys())
+        db.close()
+        ctx.exit(0)
+    target_names = list(resolved)
 
     # Parse field list
     fields: list[str] | None = None
@@ -408,7 +373,7 @@ def check(
     all_rows: dict[str, list[dict[str, Any]]] = {}
     total_matches = 0
 
-    for name in cluster_names:
+    for name in target_names:
         try:
             builder = ds.query(model_class, cluster=name, source=source)
             if where_exprs:
@@ -456,7 +421,7 @@ def check(
 
     # Output
     if output_count:
-        for name in cluster_names:
+        for name in target_names:
             count = len(all_rows.get(name, []))
             console.print(f"{escape(name)}: {count}")
         ctx.exit(1 if total_matches > 0 else 0)

@@ -19,6 +19,8 @@ FILTER_HELP = 'JSON cluster filter, e.g. \'{"bu":"Business","env":"Prod"}\''
 JSON_HELP = "Output as JSON."
 CSV_HELP = "Output as CSV with header row."
 ALL_HELP = "Query all cached clusters."
+CLUSTER_HELP = "Cluster name. Repeat to select several clusters."
+ALL_CONFIGURED_HELP = "Select every configured cluster."
 
 
 def filter_option(param_name: str = "filter") -> Callable[[_FC], _FC]:
@@ -73,3 +75,29 @@ def all_option(
     """
     names = ["--all", "-a", param_name] if short_flag else ["--all", param_name]
     return click.option(*names, is_flag=True, help=help_text)
+
+
+def cluster_selector(all_help: str = ALL_CONFIGURED_HELP) -> Callable[[_FC], _FC]:
+    """Declare the cluster selector: ``--cluster/-C``, ``--filter/-f`` and ``--all/-a``.
+
+    Exactly one of the three must be given; see
+    ``pynetappfoundry.cli.cluster_selection.ClusterSelection``. The parameters
+    are ``cluster_names``, ``filter_str`` and ``select_all``.
+
+    Args:
+        all_help: Help text for ``--all``.
+
+    Returns:
+        A decorator adding the three options.
+    """
+
+    def decorator(func: _FC) -> _FC:
+        # Applied bottom-up, so --help lists --cluster, --filter, then --all.
+        func = all_option("select_all", all_help, short_flag=True)(func)
+        func = filter_option("filter_str")(func)
+        func = click.option("--cluster", "-C", "cluster_names", multiple=True, help=CLUSTER_HELP)(
+            func
+        )
+        return func
+
+    return decorator

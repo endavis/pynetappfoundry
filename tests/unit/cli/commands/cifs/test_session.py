@@ -301,7 +301,7 @@ class TestSessionCommand:
         cfg.output_dir = Path("/tmp")
         mock_config_cls.return_value = cfg
 
-        result = CliRunner().invoke(session, [], obj={})
+        result = CliRunner().invoke(session, ["--all"], obj={})
 
         assert result.exit_code == 0, result.output
         ds_cls.assert_not_called()
@@ -318,7 +318,7 @@ class TestSessionCommand:
         ds_cls.return_value.query.return_value = qb
 
         with patch("pynetappfoundry.cli.commands.cifs.session._render_table") as mock_render:
-            result = CliRunner().invoke(session, [], obj={})
+            result = CliRunner().invoke(session, ["--all"], obj={})
 
         assert result.exit_code == 0, result.output
         mock_render.assert_called_once()
@@ -339,7 +339,7 @@ class TestSessionCommand:
         qb = _make_qb([_make_session(user="alice")])
         ds_cls.return_value.query.return_value = qb
 
-        result = CliRunner().invoke(session, ["-u", "jdoe"], obj={})
+        result = CliRunner().invoke(session, ["--all", "-u", "jdoe"], obj={})
 
         assert result.exit_code == 0, result.output
         assert "No CIFS sessions matched" in result.output
@@ -367,7 +367,7 @@ class TestSessionCommand:
         ds_cls.return_value.query.side_effect = query_side_effect
 
         with patch("pynetappfoundry.cli.commands.cifs.session._render_table") as mock_render:
-            result = CliRunner().invoke(session, [], obj={})
+            result = CliRunner().invoke(session, ["--all"], obj={})
 
         assert result.exit_code == 0, result.output
         # Per-cluster error surfaced but scan continued.
@@ -403,7 +403,7 @@ class TestSessionCommand:
 
         out = tmp_path / "out.csv"
         with patch("pynetappfoundry.cli.commands.cifs.session._render_table") as mock_render:
-            result = CliRunner().invoke(session, ["--csv", str(out)], obj={})
+            result = CliRunner().invoke(session, ["--all", "--csv", str(out)], obj={})
 
         assert result.exit_code == 0, result.output
         # Table still rendered (CSV is additive, not a replacement).
@@ -439,7 +439,7 @@ class TestSessionCommand:
         qb = _make_qb([_make_session(user="jdoe")])
         ds_cls.return_value.query.return_value = qb
 
-        result = CliRunner().invoke(session, ["--csv", str(tmp_path)], obj={})
+        result = CliRunner().invoke(session, ["--all", "--csv", str(tmp_path)], obj={})
 
         assert result.exit_code == 0, result.output
         files = list(tmp_path.glob("cifs_sessions_*.csv"))
@@ -455,7 +455,7 @@ class TestSessionCommand:
         cfg.output_dir = Path("/tmp")
         mock_config_cls.return_value = cfg
 
-        result = CliRunner().invoke(session, ["--ip", "not-an-ip"], obj={})
+        result = CliRunner().invoke(session, ["--all", "--ip", "not-an-ip"], obj={})
 
         assert result.exit_code != 0
         assert "Invalid IP" in result.output or "Get CIFS sessions failed" in result.output
@@ -473,7 +473,7 @@ class TestSessionAllClustersFail:
         mock_config_cls.return_value = cfg
         ds_cls.return_value.query.side_effect = RuntimeError("boom")
 
-        result = CliRunner().invoke(session, [], obj={})
+        result = CliRunner().invoke(session, ["--all"], obj={})
 
         assert result.exit_code != 0
         assert "boom" in result.output

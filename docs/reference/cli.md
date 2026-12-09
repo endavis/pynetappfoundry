@@ -24,9 +24,38 @@ All commands support these global options:
 | `--debug / --no-debug` | Enable debug logging and print full tracebacks for unexpected errors |
 | `--help` | Show help and exit |
 
-### Cluster Filter Convention
+### Cluster Selection
 
-Most commands accept `-f, --filter` to narrow the set of clusters they act on.
+Every command that runs across a set of clusters takes the same three options.
+Give exactly one of them:
+
+| Option | Selects |
+|--------|---------|
+| `-C, --cluster NAME` | The named cluster. Repeat it to select several |
+| `-f, --filter JSON` | The clusters that match the filter |
+| `-a, --all` | Every cluster |
+
+With none of them, or with two or more, the command exits 2 with a usage error
+before it does any work. An invalid filter JSON also exits 2. A `--cluster` name
+that is not in the configuration exits 2 and lists the available clusters.
+
+The commands are `data query|check|compliance`, `cache cluster refresh|clear`,
+`reports html|inventory|locks|space-usage`, `licenses get|check|savings`,
+`events get|save-azure`, `cifs session`, `metrics dump-dii` and
+`utils run-cmd|validate`. `data query|check|compliance` and `cache cluster clear`
+read the cache, so `--all` means every cached cluster there, and `--cluster`
+names are not checked against the configuration.
+
+A command that reads one cluster's record keeps a positional `CLUSTER`:
+`cache cluster show`, `cache cluster inspect`, `cache cluster history list` and
+`cache cluster history snapshot`. `nf doctor` keeps its optional `-f, --filter`,
+which narrows the checks.
+
+```bash
+-C cluster1 -C cluster2
+-a
+```
+
 The filter is a JSON object matched against cluster metadata fields such as
 `bu` (business unit) and `env` (environment):
 
@@ -64,7 +93,9 @@ nf licenses [OPTIONS] COMMAND [ARGS]...
 
 | Option | Description |
 |--------|-------------|
+| `-C, --cluster NAME` | Select a cluster by name. Repeat to select several |
 | `-f, --filter TEXT` | JSON cluster filter, e.g. `'{"bu":"Business","env":"Prod"}'` |
+| `-a, --all` | Select every cluster |
 | `--csv` | Output to CSV file instead of console table |
 | `--output PATH` | CSV output file path (default: timestamped file in output dir) |
 | `--live` | Bypass the cache and fetch licenses live from each cluster |
@@ -80,14 +111,18 @@ nf licenses [OPTIONS] COMMAND [ARGS]...
 
 | Option | Description |
 |--------|-------------|
+| `-C, --cluster NAME` | Select a cluster by name. Repeat to select several |
 | `-f, --filter TEXT` | JSON cluster filter |
+| `-a, --all` | Select every cluster |
 | `--send-email / --no-send-email` | Send email notification (default: enabled) |
 
 **`licenses savings` options:**
 
 | Option | Description |
 |--------|-------------|
+| `-C, --cluster NAME` | Select a cluster by name. Repeat to select several |
 | `-f, --filter TEXT` | JSON cluster filter |
+| `-a, --all` | Select every cluster |
 
 ### reports
 
@@ -106,8 +141,8 @@ nf reports [OPTIONS] COMMAND [ARGS]...
 | `locks` | Generate client lock reports (Excel) |
 | `space-usage` | Generate space usage reports (Excel) |
 
-All `reports` subcommands accept `-f, --filter` to scope the report to a
-subset of clusters.
+All `reports` subcommands take the [cluster selector](#cluster-selection):
+`-C, --cluster`, `-f, --filter` or `-a, --all`.
 
 `inventory` and `html` read AWS cloud provider details from the OCCM cache first and fall back to
 the ONTAP CLI path per cluster (Azure and GCP always use the CLI path); see [Report Cloud Details](../usage/report-cloud-details.md).
@@ -131,7 +166,9 @@ nf events [OPTIONS] COMMAND [ARGS]...
 
 | Option | Description |
 |--------|-------------|
+| `-C, --cluster NAME` | Select a cluster by name. Repeat to select several |
 | `-f, --filter TEXT` | JSON cluster filter |
+| `-a, --all` | Select every cluster |
 | `-s, --severity` | Filter by severity: `emergency`, `alert`, `error`, `notice`, `informational`, `debug` |
 | `-n, --name TEXT` | Filter by event name (repeatable) |
 | `--output PATH` | Output to CSV file instead of console |
@@ -144,7 +181,9 @@ nf events [OPTIONS] COMMAND [ARGS]...
 
 | Option | Description |
 |--------|-------------|
+| `-C, --cluster NAME` | Select a cluster by name. Repeat to select several |
 | `-f, --filter TEXT` | JSON cluster filter |
+| `-a, --all` | Select every cluster |
 
 ### cifs
 
@@ -165,7 +204,9 @@ nf cifs [OPTIONS] COMMAND [ARGS]...
 
 | Option | Description |
 |--------|-------------|
+| `-C, --cluster NAME` | Select a cluster by name. Repeat to select several |
 | `-f, --filter TEXT` | JSON cluster filter |
+| `-a, --all` | Select every cluster |
 | `-u, --user TEXT` | Match `user` or `mapped_unix_user`. Substring by default; glob when `*`, `?`, or `[` is present |
 | `-i, --ip TEXT` | Match `client_ip`. Exact IP, glob (`10.1.2.*`), or CIDR (`10.1.2.0/24`) |
 | `--case-sensitive / --case-insensitive` | Match the `--user` pattern case-sensitively (default: case-insensitive) |
@@ -191,7 +232,9 @@ nf metrics [OPTIONS] COMMAND [ARGS]...
 
 | Option | Description |
 |--------|-------------|
+| `-C, --cluster NAME` | Select a cluster by name. Repeat to select several |
 | `-f, --filter TEXT` | JSON cluster filter |
+| `-a, --all` | Select every cluster |
 | `-d, --date TEXT` | **Required.** Anchor date in `YYYY-MM-DD` format. The query window is centered on this date in UTC (see `--window-days`) |
 | `--interval TEXT` | Aggregation interval forwarded to DII (default: `60s`; accepts e.g. `5m`, `1h`) |
 | `--window-days INTEGER` | Total UTC days in the query window centered on `--date` (default: `3`, yielding `(date - 1 day)` through `(date + 2 days)`) |
@@ -219,10 +262,10 @@ nf cache [OPTIONS] COMMAND [ARGS]...
 
 | Command | Description |
 |---------|-------------|
-| `refresh` | Refresh the metadata cache for cluster(s) |
+| `refresh` | Refresh the metadata cache for the selected clusters (`-C`, `-f` or `-a`) |
 | `show` | Display cached metadata for a cluster |
 | `status` | Show cache status for all clusters |
-| `clear` | Clear the metadata cache |
+| `clear` | Clear the metadata cache for the selected clusters (`-C`, `-f` or `-a`; `-y, --force` skips the prompt) |
 | `history` | View cache change history (see below) |
 | `inspect` | Inspect cache, CLI, and API data for a single object |
 
@@ -253,13 +296,13 @@ nf cache cluster history snapshot cluster1 -d 2024-06-01
 | `refresh [--scope NAME]` | Discover the Console agents and refresh the OCCM cache; `--scope` limits it to one configured Console account scope and leaves the other scopes' cache untouched. Exits 1 if any agent failed (the cache is still written) |
 | `status [--ttl DAYS]` | Per-agent table: discovery status, mappings, records, oldest `cached_at`, age and Fresh, Stale or Not collected |
 | `agents [PUBLIC_ID]` | The agents that manage a working environment, or every working environment and its agents |
-| `clear [AGENT_ID] [--all] [--force]` | Clear one agent's cached rows, or everything with `--all`; asks for confirmation unless `--force` |
+| `clear [AGENT_ID] [--all] [--force/-y]` | Clear one agent's cached rows, or everything with `--all`; asks for confirmation unless `--force` (`-y`) |
 
 ```bash
 nf cache occm refresh --scope prod
 nf cache occm status --ttl 7
 nf cache occm agents <publicId>
-nf cache occm clear --all -f
+nf cache occm clear --all -y
 ```
 
 **`cache aiqum` sub-subcommands:**
@@ -268,7 +311,7 @@ nf cache occm clear --all -f
 |---------|-------------|
 | `refresh` | Collect an AIQUM instance (or `-a, --all` configured instances) into the cache |
 | `status` | Show cached instances and mappings with Fresh, Stale, Not cached or Orphaned status (`-t, --ttl` days, default 30) |
-| `clear` | Clear one instance or `-a, --all` (`-f, --force` skips the prompt) |
+| `clear` | Clear one instance or `-a, --all` (`-y, --force` skips the prompt) |
 
 ```bash
 # Refresh every configured AIQUM instance
@@ -278,7 +321,7 @@ nf cache aiqum refresh --all
 nf cache aiqum status --ttl 7
 
 # Clear one instance without confirmation
-nf cache aiqum clear aiqum1 -f
+nf cache aiqum clear aiqum1 -y
 ```
 
 `nf cache refresh`, `nf cache status`, `nf cache clear`, `nf cache show`, `nf cache inspect` and `nf cache history` were removed without a deprecation period, because they never shipped in a release. Use `nf cache cluster refresh|status|clear|show|inspect|history` instead; the old paths now fail with "No such command".
@@ -303,6 +346,9 @@ nf data [OPTIONS] COMMAND [ARGS]...
 | `query` | Query specific fields from cached metadata |
 | `check` | Query cached model data with filtering |
 | `compliance` | Run config-driven compliance checks against cached data |
+
+All three take the [cluster selector](#cluster-selection) (`-C, --cluster`, `-f, --filter` or
+`-a, --all`). `--raw` on `data query` needs exactly one `-C`.
 
 ### config
 
@@ -466,13 +512,15 @@ nf utils [OPTIONS] COMMAND [ARGS]...
 
 | Option | Description |
 |--------|-------------|
+| `-C, --cluster NAME` | Select a cluster by name. Repeat to select several |
 | `-f, --filter TEXT` | JSON cluster filter |
+| `-a, --all` | Select every cluster |
 | `--ssh / --no-ssh` | Also validate SSH connectivity (default: disabled) |
 
 For a broader check with fix hints, see [`nf doctor`](#doctor).
 
 **`utils run-cmd`**: takes a single quoted ONTAP CLI command as its argument,
-and accepts `-f, --filter` to select clusters.
+and takes the [cluster selector](#cluster-selection) to select clusters.
 
 **`utils sqlite-to-excel`**: takes a `DB_PATH` argument and an optional
 `--output PATH` for the destination Excel file (defaults to the same name
@@ -484,22 +532,22 @@ as the database with a `.xlsx` extension).
 
 ```bash
 # Get licenses for all clusters (cache-backed, fast)
-nf licenses get
+nf licenses get --all
 
 # Get licenses for a filtered set of clusters
 nf licenses get -f '{"bu":"Business","env":"Prod"}'
 
 # Write licenses to a CSV file
-nf licenses get --csv --output licenses.csv
+nf licenses get --all --csv --output licenses.csv
 
 # Bypass the cache and fetch licenses live from each cluster (slow)
-nf licenses get --live
+nf licenses get --all --live
 
 # Check clusters for license issues and send email notifications
-nf licenses check
+nf licenses check --all
 
 # Run the license check without sending email
-nf licenses check --no-send-email
+nf licenses check --all --no-send-email
 
 # Calculate potential license savings across a filtered fleet
 nf licenses savings -f '{"env":"Prod"}'
@@ -509,13 +557,13 @@ nf licenses savings -f '{"env":"Prod"}'
 
 ```bash
 # Generate the HTML tree report for all clusters
-nf reports html
+nf reports html --all
 
 # Generate the HTML tree report for a filtered subset
 nf reports html -f '{"bu":"Business","env":"Prod"}'
 
 # Generate the client locks Excel workbook
-nf reports locks
+nf reports locks --all
 
 # Generate the space-usage Excel workbook
 nf reports space-usage -f '{"env":"Prod"}'
@@ -525,19 +573,19 @@ nf reports space-usage -f '{"env":"Prod"}'
 
 ```bash
 # Get the most recent 50 events across all clusters (default)
-nf events get
+nf events get --all
 
 # Get only error-severity events
-nf events get -s error
+nf events get --all -s error
 
 # Filter by one or more event names
-nf events get -n vsa.mlx.nic.detach -n vsa.mlx.nic.attach
+nf events get --all -n vsa.mlx.nic.detach -n vsa.mlx.nic.attach
 
 # Sort descending by time and limit to 200 events
-nf events get --sort -time -l 200
+nf events get --all --sort -time -l 200
 
 # Write events to CSV instead of the console
-nf events get --output events.csv
+nf events get --all --output events.csv
 
 # Record Azure maintenance events to the database
 nf events save-azure -f '{"env":"Prod"}'
@@ -547,7 +595,7 @@ nf events save-azure -f '{"env":"Prod"}'
 
 ```bash
 # Dump DII metrics for a 3-day window centered on 2025-04-13 for all clusters
-nf metrics dump-dii --date 2025-04-13
+nf metrics dump-dii --all --date 2025-04-13
 
 # Dump the same 3-day window for a filtered set of clusters
 nf metrics dump-dii --date 2025-04-13 -f '{"env":"Prod"}'
@@ -557,22 +605,22 @@ nf metrics dump-dii --date 2025-04-13 -f '{"env":"Prod"}'
 
 ```bash
 # List all active CIFS sessions across the cached clusters
-nf cifs session
+nf cifs session --all
 
 # Find sessions for a specific user (substring, case-insensitive)
-nf cifs session -u jdoe
+nf cifs session --all -u jdoe
 
 # Glob match against fully-qualified domain user
-nf cifs session -u 'DOMAIN\jdoe'
+nf cifs session --all -u 'DOMAIN\jdoe'
 
 # Find every session originating from a CIDR range, scoped to Prod
 nf cifs session -i 10.1.2.0/24 -f '{"env":"Prod"}'
 
 # Combine user + IP filters
-nf cifs session -u '*jdoe*' -i 10.1.2.0/24
+nf cifs session --all -u '*jdoe*' -i 10.1.2.0/24
 
 # Render the table and additionally export to CSV
-nf cifs session -u jdoe --csv ./jdoe-sessions.csv
+nf cifs session --all -u jdoe --csv ./jdoe-sessions.csv
 ```
 
 ### Configuration
@@ -638,10 +686,10 @@ nf config set-credential --setting settings.smtp_password
 
 ```bash
 # Validate connectivity and configuration for all clusters
-nf utils validate
+nf utils validate --all
 
 # Also validate SSH connectivity (required for `utils run-cmd`)
-nf utils validate --ssh
+nf utils validate --all --ssh
 
 # Run an ONTAP CLI command across matching clusters
 nf utils run-cmd "vol show" -f '{"env":"Prod"}'
@@ -657,7 +705,7 @@ nf utils sqlite-to-excel cluster1_2025-04-13_metrics.db --output metrics-report.
 
 ```bash
 # Refresh cache for a single cluster
-nf cache cluster refresh cluster1
+nf cache cluster refresh -C cluster1
 
 # Refresh cache for all configured clusters
 nf cache cluster refresh --all
@@ -678,10 +726,10 @@ nf cache cluster show cluster1 -s nodes
 nf cache cluster show cluster1 --json
 
 # Query specific fields using dot notation
-nf data query cluster1 cloud.instance_type
+nf data query -C cluster1 cloud.instance_type
 
 # Query multiple fields
-nf data query cluster1 cloud.provider cluster.version.full
+nf data query -C cluster1 cloud.provider cluster.version.full
 
 # Query all cached clusters
 nf data query --all cloud.instance_type
@@ -690,18 +738,18 @@ nf data query --all cloud.instance_type
 nf data query -f '{"env":"Prod"}' cloud.provider cloud.region
 
 # Query with JSON output (for scripting)
-nf data query cluster1 cloud.instance_type --json
+nf data query -C cluster1 cloud.instance_type --json
 
 # Query with raw output (values only, single cluster)
-nf data query cluster1 cluster.version.full --raw
+nf data query -C cluster1 cluster.version.full --raw
 
 # Query array elements
-nf data query cluster1 nodes[0].name
+nf data query -C cluster1 nodes[0].name
 
 # Query all array items with wildcard [*] -- each result is labelled with
 # an identifier for the item it came from (name, svm.name, uuid, or the
 # array index as a fallback, in that order)
-nf data query cluster1 nodes[*].name
+nf data query -C cluster1 nodes[*].name
 # test-cluster:
 #   nodes[*].name:
 #     node-01: node-01
@@ -709,15 +757,15 @@ nf data query cluster1 nodes[*].name
 
 # Choose the identifier field explicitly (overrides the default order
 # for every wildcard/filter field in the query)
-nf data query cluster1 protocols.cifs_services[*].security.session_security --key svm.name
+nf data query -C cluster1 protocols.cifs_services[*].security.session_security --key svm.name
 
 # Wildcard with raw output (one "key<TAB>value" line per item, for scripting)
-nf data query cluster1 nodes[*].name --raw
+nf data query -C cluster1 nodes[*].name --raw
 
 # Wildcard with JSON output: a list of {"key", "value"} records per field
 # (not a flat array -- see ADR-0020; this is a breaking change from
 # versions that returned a flat list for wildcard/filter fields)
-nf data query cluster1 nodes[*].name --json
+nf data query -C cluster1 nodes[*].name --json
 # {"cluster1": {"nodes[*].name": [{"key": "node-01", "value": "node-01"}, ...]}}
 
 # CSV output (no identifier column for plain, non-wildcard fields)
@@ -725,24 +773,24 @@ nf data query --all cloud.provider cloud.region --csv
 
 # CSV with wildcards: a "key" column is added after "cluster", sourced
 # from the first wildcard/filter field when there are several
-nf data query cluster1 nodes[*].name nodes[*].serial_number --csv
+nf data query -C cluster1 nodes[*].name nodes[*].serial_number --csv
 
 # Filter predicate (select items by field value) -- matches are labelled
 # with an identifier the same way wildcard results are
-nf data query cluster1 'volumes["name=vol1"].size'
+nf data query -C cluster1 'volumes["name=vol1"].size'
 
 # OR filter (match multiple values)
-nf data query cluster1 'volumes["name=vol1 || name=vol2"].size'
+nf data query -C cluster1 'volumes["name=vol1 || name=vol2"].size'
 
 # Glob pattern (match by substring or pattern, * and ? supported)
-nf data query cluster1 'volumes["name=*PROD*"].size'
+nf data query -C cluster1 'volumes["name=*PROD*"].size'
 
 # Single-quoted predicate (alternative syntax)
-nf data query cluster1 "volumes['state=online'].name"
+nf data query -C cluster1 "volumes['state=online'].name"
 
 # Dotted field in a filter predicate -- the field left of "=" is resolved
 # as a dotted path inside each item; a missing intermediate key is no match
-nf data query cluster1 'volumes["svm.name=svm1"].name'
+nf data query -C cluster1 'volumes["svm.name=svm1"].name'
 nf data query --all 'protocols.cifs_services["security.session_security=none"].svm.name'
 
 # SVM web services (vserver services web), collected through the private CLI
@@ -751,7 +799,7 @@ nf data query --all 'protocols.cifs_services["security.session_security=none"].s
 nf data query --all 'storage.svm_web_services["name=sysmgr || name=saml"].enabled' --key service_key
 
 # Nested wildcards compose identifiers with '/' (e.g. svm1/vol1)
-nf data query cluster1 'storage.svms[*].volumes[*].size' --json
+nf data query -C cluster1 'storage.svms[*].volumes[*].size' --json
 
 # View cache schema as tree
 nf cache schema
@@ -769,16 +817,16 @@ nf cache cluster status
 nf cache cluster status --ttl 7
 
 # Clear cache for a cluster
-nf cache cluster clear cluster1
+nf cache cluster clear -C cluster1
 
 # Clear all cached data
 nf cache cluster clear --all
 
 # Clear without confirmation
-nf cache cluster clear --all -f
+nf cache cluster clear --all -y
 
 # Check: find volumes where autosize mode is not grow_shrink
-nf data check cluster1 storage.volumes \
+nf data check -C cluster1 storage.volumes \
     -w "autosize.mode != 'grow_shrink'" \
     -F name,svm.name,autosize.mode
 
@@ -803,20 +851,20 @@ nf data check --all storage.volumes \
     -w "state = 'online'" --csv
 
 # Query cloud console links
-nf data query cluster1 cloud[0].instance_link
+nf data query -C cluster1 cloud[0].instance_link
 
 # Query AWS SSO link (requires aws.toml config)
-nf data query cluster1 cloud[0].instance_sso_link
+nf data query -C cluster1 cloud[0].instance_sso_link
 
 # Query Azure resource group link
-nf data query cluster1 cloud[0].resource_group_link
+nf data query -C cluster1 cloud[0].resource_group_link
 ```
 
 ### Compliance Checks
 
 ```bash
 # Run all compliance checks for a single cluster
-nf data compliance cluster1
+nf data compliance -C cluster1
 
 # Run compliance checks for all cached clusters
 nf data compliance --all

@@ -144,7 +144,7 @@ def status(ctx: click.Context, ttl: int) -> None:
 @aiqum.command()
 @click.argument("instance", required=False)
 @all_option(param_name="clear_all", help_text="Clear the cache for all instances.", short_flag=True)
-@click.option("--force", "-f", is_flag=True, help="Skip confirmation prompt.")
+@click.option("--force", "-y", is_flag=True, help="Skip confirmation prompt.")
 @click.pass_context
 def clear(ctx: click.Context, instance: str | None, clear_all: bool, force: bool) -> None:
     """Clear the AIQUM cache.
@@ -152,7 +152,7 @@ def clear(ctx: click.Context, instance: str | None, clear_all: bool, force: bool
     Examples:
 
         nf cache aiqum clear aiq1     # Clear one instance
-        nf cache aiqum clear --all -f # Clear everything without confirmation
+        nf cache aiqum clear --all -y # Clear everything without confirmation
     """
     config = _load_config(ctx, "cache-aiqum-clear")
     if not instance and not clear_all:

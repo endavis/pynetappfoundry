@@ -23,7 +23,7 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import filter_option
+from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import (
     print_debug,
     print_error,
@@ -56,7 +56,7 @@ _DEFAULT_WINDOW_DAYS = 3
 
 
 @click.command("dump-dii")
-@filter_option()
+@cluster_selector()
 @click.option(
     "--date",
     "-d",

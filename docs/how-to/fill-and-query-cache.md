@@ -45,7 +45,7 @@ Missing cache for: cluster1, cluster54
 One cluster, with the time each phase took (`-v`):
 
 ```bash
-nf cache cluster refresh cluster1 -v
+nf cache cluster refresh -C cluster1 -v
 ```
 
 ```
@@ -69,16 +69,16 @@ Successfully refreshed 1 cluster(s)
 
 Without `-v`, an in-place spinner shows each phase while it runs. The run always writes a log file; its path is on the `Log file:` line.
 
-To refresh every configured cluster, or only the ones matching a filter:
+Select the clusters with exactly one of `-C` (repeatable), `-f` or `--all`. To refresh every configured cluster, or only the ones matching a filter:
 
 ```bash
 nf cache cluster refresh --all
-nf cache cluster refresh --all -f '{"env": "Prod"}'
+nf cache cluster refresh -f '{"env": "Prod"}'
 nf cache cluster refresh --all --parallel-clusters 8
 ```
 
 - `--all` (`-a`) takes no cluster name.
-- `-f` works only together with `--all`. Without it, `nf cache cluster refresh cluster1 -f ...` stops with `--filter can only be used with --all`.
+- `-f` selects the matching clusters on its own. Combined with `--all` or `-C`, it stops with `Use only one of --cluster/-C, --filter/-f and --all/-a.` and exits 2.
 - `--parallel-clusters` sets how many clusters are processed at once. The default is 4; `1` makes the run strictly sequential.
 - A filter that matches nothing prints `No clusters match filter: ...` and exits 0.
 
@@ -128,10 +128,10 @@ Summary:
 
 ### 4. Query a field
 
-Give `nf data query` a cluster and one or more field paths. Dots walk into nested fields:
+Give `nf data query` a cluster (`-C`) and one or more field paths. Dots walk into nested fields:
 
 ```bash
-nf data query cluster1 cluster.version.full
+nf data query -C cluster1 cluster.version.full
 ```
 
 ```
@@ -144,7 +144,7 @@ List the valid paths with `nf cache schema --flat`. It prints one path per line,
 ### 5. Read every item of a list with `[*]`
 
 ```bash
-nf data query cluster1 'nodes[*].name' 'nodes[*].serial_number'
+nf data query -C cluster1 'nodes[*].name' 'nodes[*].serial_number'
 ```
 
 The output below is from a scratch cache with two nodes, seeded with placeholder serial numbers:
@@ -162,7 +162,7 @@ cluster1:
 Each item is labelled by its `name`, then `svm.name`, then `uuid`, then its position in the list. Pick the label field yourself with `--key`:
 
 ```bash
-nf data query cluster1 'storage.volumes["svm.name=svm1"].size' --key uuid
+nf data query -C cluster1 'storage.volumes["svm.name=svm1"].size' --key uuid
 ```
 
 ```
@@ -179,7 +179,7 @@ Quote paths that contain `[*]` or `["..."]` so the shell does not expand them.
 A predicate in `["field=value"]` keeps only the items whose field matches. Use `||` inside it to match several values:
 
 ```bash
-nf data query cluster1 'storage.volumes["state=online"].size'
+nf data query -C cluster1 'storage.volumes["state=online"].size'
 ```
 
 ```
@@ -189,7 +189,7 @@ cluster1:
 ```
 
 ```bash
-nf data query cluster1 'storage.volumes["state=online || state=offline"].name' --raw
+nf data query -C cluster1 'storage.volumes["state=online || state=offline"].name' --raw
 ```
 
 ```
@@ -239,7 +239,7 @@ cluster2,node1,node1,SN0003
 | `--raw` | Values only, for scripts. One cluster only; with `--all` or `-f` it stops with `--raw is only valid when querying a single cluster`. For `[*]` and predicate fields it prints `key<TAB>value` per item |
 
 ```bash
-nf data query cluster1 cluster.version.full --json
+nf data query -C cluster1 cluster.version.full --json
 ```
 
 ```
@@ -247,7 +247,7 @@ nf data query cluster1 cluster.version.full --json
 ```
 
 ```bash
-nf data query cluster1 cluster.version.full --raw
+nf data query -C cluster1 cluster.version.full --raw
 ```
 
 ```
@@ -259,7 +259,7 @@ NetApp Release 9.18.1P8HF1: Fri Oct 23 20:43:35 UTC 2026
 `--live` reads the fields from the cluster instead of the cache. It returns the same shape as a cached query:
 
 ```bash
-nf data query cluster1 cluster.version.full --live
+nf data query -C cluster1 cluster.version.full --live
 ```
 
 ```
@@ -282,7 +282,7 @@ The upgrade is silent; `nf` prints nothing about it. So after upgrading, run `nf
 nf cache cluster refresh --all
 ```
 
-The `Cache Version` column is the version of the cached data model (`3.0` in the output above), not the SQLite schema version. If you downgrade `nf`, opening a cache written by a newer release fails with `Database version N is newer than supported version M. Downgrade not supported.` Delete `<config>/.cache/cluster_metadata.db` and refresh. To empty the cache on purpose, use `nf cache cluster clear cluster1` or `nf cache cluster clear --all --force`. See [Cache System: Schema Versioning and Migrations](../reference/cache.md#schema-versioning-and-migrations).
+The `Cache Version` column is the version of the cached data model (`3.0` in the output above), not the SQLite schema version. If you downgrade `nf`, opening a cache written by a newer release fails with `Database version N is newer than supported version M. Downgrade not supported.` Delete `<config>/.cache/cluster_metadata.db` and refresh. To empty the cache on purpose, use `nf cache cluster clear -C cluster1` or `nf cache cluster clear --all --force`. See [Cache System: Schema Versioning and Migrations](../reference/cache.md#schema-versioning-and-migrations).
 
 ## Check it worked
 
@@ -293,7 +293,7 @@ nf cache cluster status
 Every cluster you refreshed reads `Yes`, age `0` and `Fresh`, and the summary's `Cached` count rises. Then read a field back:
 
 ```bash
-nf data query cluster1 cluster.version.full
+nf data query -C cluster1 cluster.version.full
 ```
 
 ## If it fails
@@ -301,13 +301,13 @@ nf data query cluster1 cluster.version.full
 | You see | Cause | Fix |
 | :--- | :--- | :--- |
 | `Cluster 'cluster9' not found in configuration.` followed by `Available clusters: ...` | The name is not in the inventory | Use one of the listed names. |
-| `Specify a cluster name or use --all to refresh all clusters.` | `nf cache cluster refresh` with no argument | Name a cluster or add `--all`. |
-| `--filter can only be used with --all` | `-f` with a cluster name | Use `nf cache cluster refresh --all -f '...'`. |
-| `No cached data for cluster 'cluster3', skipping.` then `No results found.` (exit 1) | The cluster has never been refreshed | `nf cache cluster refresh cluster3`. |
+| `Select clusters with --cluster/-C, --filter/-f or --all/-a.` (exit 2) | `nf cache cluster refresh` with no selector | Name a cluster with `-C`, or add `-f` or `--all`. |
+| `Use only one of --cluster/-C, --filter/-f and --all/-a.` (exit 2) | Two selectors together, such as `-C cluster1 -f ...` | Keep one of them. |
+| `No cached data for cluster 'cluster3', skipping.` then `No results found.` (exit 1) | The cluster has never been refreshed | `nf cache cluster refresh -C cluster3`. |
 | `cluster1: Path 'nodes[*].model' not found at 'nodes[0].model': key not found` (exit 0 when another field in the query is found, 1 when none is) | The path does not exist; the field is `model_` | Look the path up with `nf cache schema --flat`. |
 | `cluster1: Path 'volumes["state=online"].size' not found at 'volumes': key not found` (exit 1) | The path starts at the wrong level; volumes are under `storage` | Use `storage.volumes["state=online"].size`. |
-| `Must specify CLUSTER, --all, or --filter/-f` or `Must specify at least one FIELD to query` | The command is missing its target or its field | Give a cluster (or `--all`) and at least one field. |
-| `--raw is only valid when querying a single cluster` | `--raw` with `--all` or `-f` | Name one cluster, or use `--json` or `--csv`. |
+| `Select clusters with --cluster/-C, --filter/-f or --all/-a.` (exit 2) or `Must specify at least one FIELD to query` | The command is missing its target or its field | Give `-C CLUSTER` (or `--all`, or `-f`) and at least one field. |
+| `--raw is only valid when querying a single cluster` | `--raw` with `--all`, `-f` or several `-C` | Name one cluster with `-C`, or use `--json` or `--csv`. |
 | `Could not find user for type='clusters', object='cluster1'` | No credentials for the cluster, hit by `refresh` or `--live` | [Add an ONTAP cluster and validate it](add-ontap-cluster.md), step 2. |
 | `Database version N is newer than supported version M. Downgrade not supported.` | The cache was written by a newer `nf` | Delete `<config>/.cache/cluster_metadata.db`, then refresh. |
 

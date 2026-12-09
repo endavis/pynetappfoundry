@@ -27,7 +27,7 @@ class TestRunCmdExitCode:
         mock_config_cls.return_value = _cfg()
         cli_cls.return_value.run_command.side_effect = RuntimeError("unreachable")
 
-        result = CliRunner().invoke(run_cmd, ["vol show"], obj={})
+        result = CliRunner().invoke(run_cmd, ["--all", "vol show"], obj={})
 
         assert result.exit_code != 0
         assert "unreachable" in result.output
@@ -38,7 +38,7 @@ class TestRunCmdExitCode:
         mock_config_cls.return_value = _cfg()
         cli_cls.return_value.run_command.return_value = ["line"]
 
-        result = CliRunner().invoke(run_cmd, ["vol show"], obj={})
+        result = CliRunner().invoke(run_cmd, ["--all", "vol show"], obj={})
 
         assert result.exit_code == 0, result.output
 
@@ -76,7 +76,7 @@ class TestRunCmdMarkupEscaping:
         mock_config_cls.return_value = _cfg()
         cli_cls.return_value.run_command.return_value = ["foo [/x] bar"]
 
-        result = CliRunner().invoke(run_cmd, ["vol show"], obj={})
+        result = CliRunner().invoke(run_cmd, ["--all", "vol show"], obj={})
 
         assert result.exit_code == 0, result.output
         assert "foo [/x] bar" in result.output
@@ -89,7 +89,7 @@ class TestRunCmdMarkupEscaping:
         mock_config_cls.return_value = _cfg()
         cli_cls.return_value.run_command.side_effect = RuntimeError("bad [/x]")
 
-        result = CliRunner().invoke(run_cmd, ["vol show"], obj={})
+        result = CliRunner().invoke(run_cmd, ["--all", "vol show"], obj={})
 
         assert result.exit_code != 0
         assert "bad [/x]" in result.output

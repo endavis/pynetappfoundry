@@ -287,7 +287,7 @@ class TestLiveFlag:
         mock_config_cls.side_effect = capture_config
 
         runner = CliRunner()
-        result = runner.invoke(get, ["--live"], obj={})
+        result = runner.invoke(get, ["--all", "--live"], obj={})
 
         assert result.exit_code == 0, result.output
         assert captured.get("no_cache") is True
@@ -308,7 +308,7 @@ class TestLiveFlag:
         mock_config_cls.side_effect = capture_config
 
         runner = CliRunner()
-        result = runner.invoke(get, [], obj={})
+        result = runner.invoke(get, ["--all"], obj={})
 
         assert result.exit_code == 0, result.output
         assert captured.get("no_cache") is False

@@ -62,16 +62,16 @@ enc = "cGFzc3dvcmQ="
     def test_refresh_no_args_shows_error(self, runner: CliRunner, mock_config_dir: Path) -> None:
         """Test that refresh without args shows error."""
         result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "cluster", "refresh"])
-        assert result.exit_code != 0
-        assert "Specify a cluster name or use --all" in result.output
+        assert result.exit_code == 2
+        assert "Select clusters with --cluster/-C, --filter/-f or --all/-a." in result.output
 
     def test_refresh_nonexistent_cluster(self, runner: CliRunner, mock_config_dir: Path) -> None:
         """Test refresh with nonexistent cluster."""
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "nonexistent"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "-C", "nonexistent"],
         )
-        assert result.exit_code != 0
+        assert result.exit_code == 2
         assert "not found" in result.output
 
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
@@ -110,7 +110,7 @@ enc = "cGFzc3dvcmQ="
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "test-cluster"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "-C", "test-cluster"],
         )
 
         assert result.exit_code == 0
@@ -254,7 +254,7 @@ enc = "cGFzc3dvcmQ="
         # Without verbose flag
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "test-cluster"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "-C", "test-cluster"],
         )
 
         assert result.exit_code == 0
@@ -485,6 +485,7 @@ enc = "cGFzc3dvcmQ="
                 "cache",
                 "cluster",
                 "refresh",
+                "-C",
                 "test-cluster",
             ],
         )
@@ -564,7 +565,7 @@ enc = "cGFzc3dvcmQ="
 
         result = runner.invoke(
             nf,
-            ["-c", str(config_dir), "cache", "cluster", "refresh", "test-cluster"],
+            ["-c", str(config_dir), "cache", "cluster", "refresh", "-C", "test-cluster"],
         )
 
         assert result.exit_code == 0
@@ -631,10 +632,10 @@ enc = "cGFzc3dvcmQ="
         )
         return config_dir
 
-    def test_filter_without_all_shows_error(
+    def test_filter_with_all_is_usage_error(
         self, runner: CliRunner, mock_config_dir_with_envs: Path
     ) -> None:
-        """Test that --filter without --all shows an error."""
+        """Test that --filter together with --all exits 2."""
         result = runner.invoke(
             nf,
             [
@@ -643,12 +644,13 @@ enc = "cGFzc3dvcmQ="
                 "cache",
                 "cluster",
                 "refresh",
+                "--all",
                 "-f",
                 '{"env": "Prod"}',
             ],
         )
-        assert result.exit_code != 0
-        assert "--filter can only be used with --all" in result.output
+        assert result.exit_code == 2
+        assert "Use only one of --cluster/-C, --filter/-f and --all/-a." in result.output
 
     def test_filter_invalid_json_shows_error(
         self, runner: CliRunner, mock_config_dir_with_envs: Path
@@ -662,12 +664,11 @@ enc = "cGFzc3dvcmQ="
                 "cache",
                 "cluster",
                 "refresh",
-                "--all",
                 "-f",
                 "not json",
             ],
         )
-        assert result.exit_code != 0
+        assert result.exit_code == 2
         assert "Invalid filter JSON" in result.output
 
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
@@ -705,7 +706,6 @@ enc = "cGFzc3dvcmQ="
                 "cache",
                 "cluster",
                 "refresh",
-                "--all",
                 "-f",
                 '{"env": "Prod"}',
             ],
@@ -751,7 +751,6 @@ enc = "cGFzc3dvcmQ="
                 "cache",
                 "cluster",
                 "refresh",
-                "--all",
                 "-f",
                 '{"env": "Prod", "bu": "Finance"}',
             ],
@@ -772,7 +771,6 @@ enc = "cGFzc3dvcmQ="
                 "cache",
                 "cluster",
                 "refresh",
-                "--all",
                 "-f",
                 '{"env": "Staging"}',
             ],
@@ -1291,7 +1289,6 @@ enc = "cGFzc3dvcmQ="
                 "cache",
                 "cluster",
                 "refresh",
-                "--all",
                 "-f",
                 '{"env": "Prod"}',
                 "--parallel-clusters",
@@ -1339,6 +1336,7 @@ enc = "cGFzc3dvcmQ="
                     "cache",
                     "cluster",
                     "refresh",
+                    "-C",
                     "c1",
                     "--parallel-clusters",
                     "4",
@@ -1419,7 +1417,7 @@ class TestRefreshOrchestrationWiring:
     def test_dbs_closed_when_refresh_fails(self, runner: CliRunner, config_dir: Path) -> None:
         """Regression: a non-zero exit must still close both databases."""
         result, db, history = self._invoke(
-            runner, config_dir, ["c1"], collector_error=RuntimeError("API_FAILURE: boom")
+            runner, config_dir, ["-C", "c1"], collector_error=RuntimeError("API_FAILURE: boom")
         )
         assert result.exit_code == 1
         db.close.assert_called_once()
@@ -1427,7 +1425,7 @@ class TestRefreshOrchestrationWiring:
 
     def test_dbs_closed_when_refresh_succeeds(self, runner: CliRunner, config_dir: Path) -> None:
         """Both databases are closed after a successful run."""
-        result, db, history = self._invoke(runner, config_dir, ["c1"])
+        result, db, history = self._invoke(runner, config_dir, ["-C", "c1"])
         assert result.exit_code == 0
         db.close.assert_called_once()
         history.close.assert_called_once()
@@ -1439,14 +1437,14 @@ class TestRefreshOrchestrationWiring:
         out = tmp_path / "out"
         with patch(f"{self.REFRESH}.Config", wraps=Config) as config_cls:
             result, _, _ = self._invoke(
-                runner, config_dir, ["c1"], global_args=["--output-dir", str(out)]
+                runner, config_dir, ["-C", "c1"], global_args=["--output-dir", str(out)]
             )
         assert result.exit_code == 0
         assert config_cls.call_args.kwargs["output_dir"] == str(out)
 
     def test_sequential_verbose_no_clients(self, runner: CliRunner, config_dir: Path) -> None:
         """Sequential verbose: header, client notes, error, then FAILED summary."""
-        result, _, _ = self._invoke(runner, config_dir, ["c1", "-v"], clients_fail=True)
+        result, _, _ = self._invoke(runner, config_dir, ["-C", "c1", "-v"], clients_fail=True)
         assert result.exit_code == 1
         out = result.output
         assert "[1/1] c1" in out
@@ -1470,7 +1468,7 @@ class TestRefreshOrchestrationWiring:
         self, runner: CliRunner, config_dir: Path
     ) -> None:
         """Normal mode: ``Failed -`` sequentially, ``Persist failed -`` in parallel."""
-        seq, _, _ = self._invoke(runner, config_dir, ["c1"], db_set_error=OSError("disk"))
+        seq, _, _ = self._invoke(runner, config_dir, ["-C", "c1"], db_set_error=OSError("disk"))
         par, _, _ = self._invoke(runner, config_dir, ["--all"], db_set_error=OSError("disk"))
         assert seq.exit_code == 1
         assert par.exit_code == 1
@@ -1491,7 +1489,7 @@ class TestRefreshSingleErrorLog:
         with caplog.at_level(logging.ERROR):
             result = CliRunner().invoke(
                 nf,
-                ["-c", str(config_dir), "cache", "cluster", "refresh", "--all", "-f", "not json"],
+                ["-c", str(config_dir), "cache", "cluster", "refresh", "-f", "not json"],
             )
         assert result.exit_code != 0
         errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
