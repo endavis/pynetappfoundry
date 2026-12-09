@@ -17,7 +17,7 @@ tags:
 
 - `pynetappfoundry` installed in the environment that runs the script: `uv add pynetappfoundry` or `pip install pynetappfoundry`.
 - Clusters in the inventory: [Add an ONTAP cluster and validate it](add-ontap-cluster.md).
-- A filled cache, for the reads below: `nf cache refresh --all`. Check it with `nf cache status`. See [Basic Usage: Cluster Metadata Caching](../usage/basics.md#cluster-metadata-caching).
+- A filled cache, for the reads below: `nf cache cluster refresh --all`. Check it with `nf cache cluster status`. See [Basic Usage: Cluster Metadata Caching](../usage/basics.md#cluster-metadata-caching).
 - Run the script from the directory that holds `config/`, or pass the config directory to `Config`.
 
 ## Steps
@@ -63,7 +63,7 @@ See [Config schema: Searching Resources](../reference/config-schema.md#searching
 
 ### 2. Read cluster data through ClusterEntry.ontap
 
-`cluster.ontap` is the preferred way to read one cluster. It serves the cache that `nf cache refresh` fills. When the cluster has no cache, it fetches live instead. It returns `None` only when there is no config to fetch with.
+`cluster.ontap` is the preferred way to read one cluster. It serves the cache that `nf cache cluster refresh` fills. When the cluster has no cache, it fetches live instead. It returns `None` only when there is no config to fetch with.
 
 ```python
 metadata = cluster.ontap
@@ -177,7 +177,7 @@ Save the snippets from steps 1 to 3 in one file, such as `report.py`, and run it
 uv run python report.py
 ```
 
-The output is the blocks above, in order. A cluster that is not cached falls back to a live read in step 2, which needs a reachable cluster. Run `nf cache status` to see which clusters are cached.
+The output is the blocks above, in order. A cluster that is not cached falls back to a live read in step 2, which needs a reachable cluster. Run `nf cache cluster status` to see which clusters are cached.
 
 The cache reads above (`source="cache"`, and `cluster.ontap` on a cached cluster) need no network. The live parts, which are `source="live"`, the `"auto"` fallback and `Config(no_cache=True)`, need a reachable cluster and valid credentials, and are not shown with output here.
 
@@ -186,9 +186,9 @@ The cache reads above (`source="cache"`, and `cluster.ontap` on a cached cluster
 | You see | Cause | Fix |
 | :--- | :--- | :--- |
 | `KeyError: 'cluster1'` from `config.data["clusters"]` | The cluster is not in the config you loaded | Check the directory `Config` reads, and the `[settings] type = "data"` marker. `nf config show -s clusters` lists what loads. |
-| A connection error, or a slow read | The cluster has no cache, so the read went live | `nf cache refresh cluster1`, or `nf doctor --api ontap` if the cluster is unreachable. |
+| A connection error, or a slow read | The cluster has no cache, so the read went live | `nf cache cluster refresh cluster1`, or `nf doctor --api ontap` if the cluster is unreachable. |
 | `ValueError: where(): where-expressions are not supported with source='live'` | `.where()` on a live read | Use `source="cache"`, or `.filter()`. |
-| No rows from `ds.query(..., source="cache")` | The cluster name is not cached | `nf cache status` lists the cached clusters. |
+| No rows from `ds.query(..., source="cache")` | The cluster name is not cached | `nf cache cluster status` lists the cached clusters. |
 | `ConfigurationError` from `Config()` | A config file does not load, for example a `scope.toml` whose `name` differs from its directory | `nf config validate` names the file. |
 
 ## Next

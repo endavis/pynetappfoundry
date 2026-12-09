@@ -11,7 +11,7 @@ tags:
 
 # Run nf Unattended
 
-**Goal:** run an `nf` command on a schedule, such as a nightly `nf cache refresh --all`, so that it finds its config and key, writes its files where you expect, and reports failure through its exit code.
+**Goal:** run an `nf` command on a schedule, such as a nightly `nf cache cluster refresh --all`, so that it finds its config and key, writes its files where you expect, and reports failure through its exit code.
 
 ## Before you start
 
@@ -44,8 +44,10 @@ With cron, in the crontab of the user that runs the job:
 PATH=/usr/local/bin:/usr/bin:/bin
 NF_CONFIG_DIR=/srv/nf/config
 SOPS_AGE_KEY_FILE=/srv/nf/keys.txt
-30 2 * * * cd /srv/nf && nf cache refresh --all >> /srv/nf/cache-refresh.out 2>&1
+30 2 * * * cd /srv/nf && nf cache cluster refresh --all >> /srv/nf/cache-refresh.out 2>&1
 ```
+
+Existing jobs that still run `nf cache refresh --all` keep working: it is a deprecated alias of `nf cache cluster refresh --all` that prints a warning on stderr, so a job that mails or logs stderr will show one extra line until it is switched.
 
 With a systemd timer, the service unit sets the same things:
 
@@ -57,7 +59,7 @@ User=nf
 WorkingDirectory=/srv/nf
 Environment=NF_CONFIG_DIR=/srv/nf/config
 Environment=SOPS_AGE_KEY_FILE=/srv/nf/keys.txt
-ExecStart=/usr/local/bin/nf cache refresh --all
+ExecStart=/usr/local/bin/nf cache cluster refresh --all
 ```
 
 ```ini
@@ -89,7 +91,7 @@ It exits 0 when there are no errors. A missing age key or a SOPS value that does
 | Exit code | Meaning |
 | :--- | :--- |
 | 0 | Success |
-| 1 | An error. `nf cache refresh --all` exits 1 when any cluster failed. For `nf data check` and `nf data compliance`, 1 means matches or violations were found |
+| 1 | An error. `nf cache cluster refresh --all` exits 1 when any cluster failed. For `nf data check` and `nf data compliance`, 1 means matches or violations were found |
 | 2 | A usage error, such as a bad option. For `nf data check` and `nf data compliance`, 2 means an error occurred |
 
 Have the scheduler alert on a non-zero exit. See [CLI Reference: Exit Codes](../reference/cli.md#exit-codes).

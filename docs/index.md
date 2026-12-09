@@ -65,7 +65,7 @@ uv add pynetappfoundry
 nf --help
 
 # Optional: cache a cluster defined in ./config for fast reads
-nf cache refresh cluster1
+nf cache cluster refresh cluster1
 ```
 
 ```python
@@ -79,7 +79,7 @@ config = Config()
 cluster = cast(ClusterEntry, config.data["clusters"]["cluster1"])
 
 # Preferred: read cluster data through ClusterEntry.ontap. It serves the
-# cache that `nf cache refresh` fills, and fetches live when there is none.
+# cache that `nf cache cluster refresh` fills, and fetches live when there is none.
 metadata = cluster.ontap
 if metadata is not None:
     print(metadata.cluster.version.full)

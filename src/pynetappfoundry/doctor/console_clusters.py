@@ -315,7 +315,8 @@ def check_console_clusters(
                 _SUBJECT,
                 CheckStatus.WARNING,
                 f"Console clusters not compared: cannot read the OCCM cache ({type(e).__name__})",
-                hint="Delete and rebuild it with: nf cache clear, then nf cache occm refresh",
+                hint="Delete and rebuild it with: nf cache occm clear --all, "
+                "then nf cache occm refresh",
             )
         ]
     if version > OccmCacheDB.SCHEMA_VERSION:
@@ -325,7 +326,7 @@ def check_console_clusters(
                 CheckStatus.WARNING,
                 f"Console clusters not compared: OCCM cache schema v{version} is newer "
                 f"than this release (v{OccmCacheDB.SCHEMA_VERSION})",
-                hint="Upgrade pynetappfoundry, or run nf cache clear and then: "
+                hint="Upgrade pynetappfoundry, or run nf cache occm clear --all and then: "
                 "nf cache occm refresh",
             )
         ]

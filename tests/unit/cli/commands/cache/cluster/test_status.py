@@ -12,7 +12,7 @@ from pynetappfoundry.cli.main import nf
 
 
 class TestCacheStatusCommand:
-    """Tests for nf cache status command."""
+    """Tests for nf cache cluster status command."""
 
     @pytest.fixture
     def runner(self) -> CliRunner:
@@ -45,7 +45,7 @@ ip = "10.0.0.2"
         )
         return config_dir
 
-    @patch("pynetappfoundry.cli.commands.cache.status.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.status.ClusterMetadataDB")
     def test_status_all_cached(
         self,
         mock_db_class: MagicMock,
@@ -72,14 +72,14 @@ ip = "10.0.0.2"
         ]
         mock_db_class.return_value = mock_db
 
-        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "status"])
+        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "cluster", "status"])
 
         assert result.exit_code == 0
         assert "cluster1" in result.output
         assert "cluster2" in result.output
         assert "Fresh" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.status.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.status.ClusterMetadataDB")
     def test_status_with_stale(
         self,
         mock_db_class: MagicMock,
@@ -99,12 +99,12 @@ ip = "10.0.0.2"
         ]
         mock_db_class.return_value = mock_db
 
-        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "status"])
+        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "cluster", "status"])
 
         assert result.exit_code == 0
         assert "Stale" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.status.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.status.ClusterMetadataDB")
     def test_status_missing_clusters(
         self,
         mock_db_class: MagicMock,
@@ -124,7 +124,7 @@ ip = "10.0.0.2"
         ]  # cluster2 is missing
         mock_db_class.return_value = mock_db
 
-        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "status"])
+        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "cluster", "status"])
 
         assert result.exit_code == 0
         assert "cluster1" in result.output
@@ -132,7 +132,7 @@ ip = "10.0.0.2"
         assert "Not cached" in result.output
         assert "Missing cache for" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.status.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.status.ClusterMetadataDB")
     def test_status_empty_cache(
         self,
         mock_db_class: MagicMock,
@@ -144,14 +144,14 @@ ip = "10.0.0.2"
         mock_db.get_status.return_value = []
         mock_db_class.return_value = mock_db
 
-        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "status"])
+        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "cluster", "status"])
 
         assert result.exit_code == 0
         assert "cluster1" in result.output
         assert "cluster2" in result.output
         assert "Not cached" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.status.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.status.ClusterMetadataDB")
     def test_status_custom_ttl(
         self,
         mock_db_class: MagicMock,
@@ -163,12 +163,14 @@ ip = "10.0.0.2"
         mock_db.get_status.return_value = []
         mock_db_class.return_value = mock_db
 
-        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "status", "--ttl", "7"])
+        result = runner.invoke(
+            nf, ["-c", str(mock_config_dir), "cache", "cluster", "status", "--ttl", "7"]
+        )
 
         assert result.exit_code == 0
         mock_db.get_status.assert_called_once_with(ttl_days=7)
 
-    @patch("pynetappfoundry.cli.commands.cache.status.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.status.ClusterMetadataDB")
     def test_status_orphaned_cache(
         self,
         mock_db_class: MagicMock,
@@ -195,7 +197,7 @@ ip = "10.0.0.2"
         ]
         mock_db_class.return_value = mock_db
 
-        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "status"])
+        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "cluster", "status"])
 
         assert result.exit_code == 0
         assert "Orphaned" in result.output
@@ -205,7 +207,7 @@ ip = "10.0.0.2"
         """Test status with missing config directory."""
         result = runner.invoke(
             nf,
-            ["-c", str(tmp_path / "nonexistent"), "cache", "status"],
+            ["-c", str(tmp_path / "nonexistent"), "cache", "cluster", "status"],
         )
         assert result.exit_code != 0
         assert "not found" in result.output

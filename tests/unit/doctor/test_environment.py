@@ -351,7 +351,7 @@ def test_missing_cache_warns_and_creates_nothing(tmp_path: Path) -> None:
 
     assert row.status is CheckStatus.WARNING
     assert row.hint is not None
-    assert "nf cache refresh --all" in row.hint
+    assert "nf cache cluster refresh --all" in row.hint
     assert not (tmp_path / "cfg" / ".cache").exists()
 
 
@@ -410,7 +410,7 @@ def test_higher_version_is_error(tmp_path: Path) -> None:
     assert row.status is CheckStatus.ERROR
     assert "ADR-0018" in row.errors[0]
     assert row.hint is not None
-    assert "nf cache clear" in row.hint
+    assert "nf cache cluster clear --all" in row.hint
 
 
 def test_uncached_clusters_listed(tmp_path: Path) -> None:
@@ -444,7 +444,22 @@ def test_corrupt_cache_is_error(tmp_path: Path) -> None:
 
     assert row.status is CheckStatus.ERROR
     assert row.hint is not None
-    assert "nf cache clear" in row.hint
+    assert "nf cache cluster clear --all" in row.hint
+
+
+def test_corrupt_aiqum_and_occm_caches_name_their_own_clear_command(tmp_path: Path) -> None:
+    config = _config(tmp_path, {"inv.toml": INV, **CONSOLE})
+    for db_class in (AiqumCacheDB, OccmCacheDB):
+        path = db_class.default_path(config)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"this is not a sqlite database" * 50)
+
+    rows = _caches(config, ("aiqum", "console"))
+
+    assert rows["cache.aiqum"].hint is not None
+    assert "nf cache aiqum clear --all" in rows["cache.aiqum"].hint
+    assert rows["cache.occm"].hint is not None
+    assert "nf cache occm clear --all" in rows["cache.occm"].hint
 
 
 def test_aiqum_and_occm_caches(tmp_path: Path) -> None:

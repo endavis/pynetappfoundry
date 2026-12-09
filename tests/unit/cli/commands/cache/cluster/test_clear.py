@@ -14,7 +14,7 @@ from pynetappfoundry.cli.main import nf
 
 
 class TestCacheClearCommand:
-    """Tests for nf cache clear command."""
+    """Tests for nf cache cluster clear command."""
 
     @pytest.fixture
     def runner(self) -> CliRunner:
@@ -37,11 +37,11 @@ base_api_path = "/api"
 
     def test_clear_no_args_shows_error(self, runner: CliRunner, mock_config_dir: Path) -> None:
         """Test that clear without args shows error."""
-        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "clear"])
+        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "cluster", "clear"])
         assert result.exit_code != 0
         assert "Specify a cluster name or use --all" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.clear.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.clear.ClusterMetadataDB")
     def test_clear_single_cluster(
         self,
         mock_db_class: MagicMock,
@@ -59,14 +59,14 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "clear", "test-cluster", "-f"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "test-cluster", "-f"],
         )
 
         assert result.exit_code == 0
         assert "Cleared cache" in result.output
         mock_db.clear.assert_called_once_with("test-cluster")
 
-    @patch("pynetappfoundry.cli.commands.cache.clear.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.clear.ClusterMetadataDB")
     def test_clear_single_cluster_with_confirmation(
         self,
         mock_db_class: MagicMock,
@@ -85,14 +85,14 @@ base_api_path = "/api"
         # Confirm yes
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "clear", "test-cluster"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "test-cluster"],
             input="y\n",
         )
 
         assert result.exit_code == 0
         assert "Cleared cache" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.clear.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.clear.ClusterMetadataDB")
     def test_clear_cancelled(
         self,
         mock_db_class: MagicMock,
@@ -110,7 +110,7 @@ base_api_path = "/api"
         # Confirm no
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "clear", "test-cluster"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "test-cluster"],
             input="n\n",
         )
 
@@ -118,7 +118,7 @@ base_api_path = "/api"
         assert "Cancelled" in result.output
         mock_db.clear.assert_not_called()
 
-    @patch("pynetappfoundry.cli.commands.cache.clear.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.clear.ClusterMetadataDB")
     def test_clear_nonexistent_cluster(
         self,
         mock_db_class: MagicMock,
@@ -132,13 +132,13 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "clear", "nonexistent", "-f"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "nonexistent", "-f"],
         )
 
         assert result.exit_code == 0
         assert "No cached data found" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.clear.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.clear.ClusterMetadataDB")
     def test_clear_all(
         self,
         mock_db_class: MagicMock,
@@ -156,14 +156,14 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "clear", "--all", "-f"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "--all", "-f"],
         )
 
         assert result.exit_code == 0
         assert "Cleared cache for 2" in result.output
         mock_db.clear.assert_called_once_with()
 
-    @patch("pynetappfoundry.cli.commands.cache.clear.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.clear.ClusterMetadataDB")
     def test_clear_all_empty(
         self,
         mock_db_class: MagicMock,
@@ -177,7 +177,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "clear", "--all", "-f"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "--all", "-f"],
         )
 
         assert result.exit_code == 0
@@ -187,7 +187,7 @@ base_api_path = "/api"
         """Test clear with missing config directory."""
         result = runner.invoke(
             nf,
-            ["-c", str(tmp_path / "nonexistent"), "cache", "clear", "--all"],
+            ["-c", str(tmp_path / "nonexistent"), "cache", "cluster", "clear", "--all"],
         )
         assert result.exit_code != 0
         assert "not found" in result.output

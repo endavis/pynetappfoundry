@@ -575,7 +575,7 @@ class ClusterMetadataDB(SQLiteDB):
         ``OntapCluster`` model (ADR-0024).  The flat ``clusterinfo`` rows are not
         copied into the nested shape (ADR-0018 section 2): the table is dropped,
         ``ontapcluster`` is created, and the envelope is cleared so callers
-        refetch (``nf cache refresh``).  Idempotent: the envelope is cleared
+        refetch (``nf cache cluster refresh``).  Idempotent: the envelope is cleared
         only when this call dropped or created a table.
         """
         from pynetappfoundry.models.ontap.cluster.model import OntapCluster

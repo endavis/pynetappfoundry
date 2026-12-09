@@ -88,7 +88,7 @@ Fix the topmost error before the rest: a missing `ontapapi.toml` or an age key t
 
 ## Check it worked
 
-A healthy run ends with `0 error`, and exits 0. This is `nf doctor --offline` on a setup with three clusters, one of them in a scope, and a cache filled by `nf cache refresh`:
+A healthy run ends with `0 error`, and exits 0. This is `nf doctor --offline` on a setup with three clusters, one of them in a scope, and a cache filled by `nf cache cluster refresh`:
 
 ```
 nf doctor
@@ -162,7 +162,7 @@ The fix is the hint printed under the failing row. These are the failures you ar
 | `age key missing: key file <path>` | No key at the path shown | `nf config init-sops`, or set `SOPS_AGE_KEY_FILE` to your key. |
 | `<field>: SOPS value does not decrypt (SOPSError)` | The key in use did not encrypt the stored value | Point `SOPS_AGE_KEY_FILE` at the right key, or store the value again with `nf config set-credential`. |
 | `<field>: plaintext (not SOPS-encrypted)` (warning) | A secret field holds a plaintext value | Run the `nf config set-credential` command in the hint. See [SOPS: If it fails](sops-secrets.md#if-it-fails). |
-| `ONTAP cache: not found (<path>)` (warning) | The cache has not been filled | `nf cache refresh --all`. |
+| `ONTAP cache: not found (<path>)` (warning) | The cache has not been filled | `nf cache cluster refresh --all`. |
 | `cluster1: unreachable (ConnectTimeout)` | The `ip` is wrong, or the network path or a proxy blocks it | Check the `ip`, routing and any proxy. |
 | `cluster1: HTTP 401` or `HTTP 403` | The API rejected the credentials, or the account cannot read the endpoint | Store the credentials again, or use an account with read access. See the API's guide. |
 | `cluster1: identity changed` | The host's TLS certificate changed since it was first recorded | Follow the reset hint printed below it, after confirming the change is expected. |

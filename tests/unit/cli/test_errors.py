@@ -11,7 +11,10 @@ import click
 import pytest
 from click.testing import CliRunner
 
-from pynetappfoundry.cli.commands.cache.refresh import _failure_summary_lines, _report_summary
+from pynetappfoundry.cli.commands.cache.cluster.refresh import (
+    _failure_summary_lines,
+    _report_summary,
+)
 from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.main import nf
 
@@ -159,7 +162,7 @@ class TestRefreshFailureSummary:
 class TestHistoryRestoreIncompatibleSchema:
     """An incompatible snapshot exits 1 with the schema message only once."""
 
-    @patch("pynetappfoundry.cli.commands.cache.history.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
     def test_no_bogus_restore_failure_line(self, mock_db_class: MagicMock, tmp_path: Path) -> None:
         config_dir = tmp_path / "config"
         config_dir.mkdir()
@@ -172,7 +175,8 @@ class TestHistoryRestoreIncompatibleSchema:
         }
 
         with patch(
-            "pynetappfoundry.cli.commands.cache.history.is_schema_compatible", return_value=False
+            "pynetappfoundry.cli.commands.cache.cluster.history.is_schema_compatible",
+            return_value=False,
         ):
             result = CliRunner().invoke(
                 nf,
@@ -180,6 +184,7 @@ class TestHistoryRestoreIncompatibleSchema:
                     "-c",
                     str(config_dir),
                     "cache",
+                    "cluster",
                     "history",
                     "snapshot",
                     "c1",

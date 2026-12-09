@@ -210,17 +210,23 @@ nf cache [OPTIONS] COMMAND [ARGS]...
 
 | Command | Description |
 |---------|-------------|
+| `cluster` | ONTAP cluster metadata cache: refresh, status, clear, show, inspect and history (see below) |
+| `schema` | Display the cache metadata schema |
+| `occm` | Refresh and inspect the Console agent (OCCM) cache (see below) |
+| `aiqum` | Manage the AIQUM cache (see below) |
+
+**`cache cluster` sub-subcommands:**
+
+| Command | Description |
+|---------|-------------|
 | `refresh` | Refresh the metadata cache for cluster(s) |
 | `show` | Display cached metadata for a cluster |
-| `schema` | Display the cache metadata schema |
 | `status` | Show cache status for all clusters |
 | `clear` | Clear the metadata cache |
 | `history` | View cache change history (see below) |
 | `inspect` | Inspect cache, CLI, and API data for a single object |
-| `occm` | Refresh and inspect the Console agent (OCCM) cache (see below) |
-| `aiqum` | Manage the AIQUM cache (see below) |
 
-**`cache history` sub-subcommands:**
+**`cache cluster history` sub-subcommands:**
 
 | Command | Description |
 |---------|-------------|
@@ -231,13 +237,13 @@ nf cache [OPTIONS] COMMAND [ARGS]...
 
 ```bash
 # List recent changes for a cluster
-nf cache history list cluster1 -n 50
+nf cache cluster history list cluster1 -n 50
 
 # Show the formatted diff for change #5
-nf cache history diff 5
+nf cache cluster history diff 5
 
 # Snapshot a cluster's cached state as of a given date
-nf cache history snapshot cluster1 -d 2024-06-01
+nf cache cluster history snapshot cluster1 -d 2024-06-01
 ```
 
 **`cache occm` sub-subcommands:**
@@ -277,7 +283,9 @@ nf cache aiqum clear aiqum1 -f
 
 `nf cache query`, `nf cache check` and `nf cache compliance` are deprecated, hidden aliases of `nf data query`, `nf data check` and `nf data compliance`. They behave the same, print a deprecation warning on stderr (stdout is unchanged), and will be removed in a later release.
 
-`cache inspect` takes a cluster name and an object name, and accepts
+`nf cache refresh`, `nf cache status`, `nf cache clear`, `nf cache show`, `nf cache inspect` and `nf cache history` are likewise deprecated, hidden aliases of the same commands under `nf cache cluster` (removal is tracked in #1238). Existing scripts and cron jobs keep working; the warning goes to stderr only.
+
+`cache cluster inspect` takes a cluster name and an object name, and accepts
 `-t, --type` to choose the object type (default: `volume`; other values include
 `aggregate`, `broadcast_domain`, `cloud_metadata`, `cluster_peer`, `license`,
 `network_lif`, `node`, `svm`).
@@ -651,25 +659,25 @@ nf utils sqlite-to-excel cluster1_2025-04-13_metrics.db --output metrics-report.
 
 ```bash
 # Refresh cache for a single cluster
-nf cache refresh cluster1
+nf cache cluster refresh cluster1
 
 # Refresh cache for all configured clusters
-nf cache refresh --all
+nf cache cluster refresh --all
 
 # Refresh with verbose progress output
-nf cache refresh --all -v
+nf cache cluster refresh --all -v
 
 # List all cached clusters
-nf cache show
+nf cache cluster show
 
 # Show all cached data for a cluster
-nf cache show cluster1
+nf cache cluster show cluster1
 
 # Show only a specific section
-nf cache show cluster1 -s nodes
+nf cache cluster show cluster1 -s nodes
 
 # Output cached data as JSON
-nf cache show cluster1 --json
+nf cache cluster show cluster1 --json
 
 # Query specific fields using dot notation
 nf data query cluster1 cloud.instance_type
@@ -757,19 +765,19 @@ nf cache schema --flat
 nf cache schema --json
 
 # Check cache status
-nf cache status
+nf cache cluster status
 
 # Check with custom staleness threshold
-nf cache status --ttl 7
+nf cache cluster status --ttl 7
 
 # Clear cache for a cluster
-nf cache clear cluster1
+nf cache cluster clear cluster1
 
 # Clear all cached data
-nf cache clear --all
+nf cache cluster clear --all
 
 # Clear without confirmation
-nf cache clear --all -f
+nf cache cluster clear --all -f
 
 # Check: find volumes where autosize mode is not grow_shrink
 nf data check cluster1 storage.volumes \
@@ -861,7 +869,7 @@ When the cache schema is updated (e.g., new fields added):
 
 - **Existing cache data remains valid** - Pydantic fills in default values for new fields
 - **No clear required** - Old entries continue to work
-- **Refresh required for new data** - Run `nf cache refresh <cluster>` to populate new fields
+- **Refresh required for new data** - Run `nf cache cluster refresh <cluster>` to populate new fields
 
 New fields will have empty/default values until the cluster is refreshed.
 

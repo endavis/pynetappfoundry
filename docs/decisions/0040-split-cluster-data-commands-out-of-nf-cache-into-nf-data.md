@@ -34,7 +34,7 @@ Rejected alternatives:
 - Click's `deprecated=True`: wording depends on the click version and omits the group.
 - Keep everything under `nf cache`: leaves the `--live` mismatch.
 
-Follow-up: an `nf cache cluster` subgroup for the cluster-scoped cache commands is a separate decision.
+Follow-up: the `nf cache cluster` subgroup for the cluster-scoped cache commands is decided in [ADR-0041](0041-group-cluster-cache-commands-under-nf-cache-cluster.md).
 
 ## Related Issues
 

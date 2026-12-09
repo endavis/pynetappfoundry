@@ -87,4 +87,4 @@ The links come from the resolved working environment, whichever source answered 
 - The link builders take no account parameter, so the URLs are the plain Console URLs; the account scope is text only.
 - With no single working environment found (none, or several distinct ones), the columns are empty and the section is absent.
 
-Refresh the caches first: `nf cache refresh` and `nf cache occm refresh`. See also [Cluster Resolver](cluster-resolver.md) and [Console Agent](console-agent.md).
+Refresh the caches first: `nf cache cluster refresh` and `nf cache occm refresh`. See also [Cluster Resolver](cluster-resolver.md) and [Console Agent](console-agent.md).

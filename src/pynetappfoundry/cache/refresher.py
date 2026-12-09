@@ -2,7 +2,7 @@
 
 Builds the ONTAP clients for each cluster, collects metadata, diffs it against
 the previous snapshot, and persists the result to the cache and history
-databases.  The CLI (``nf cache refresh``) owns option parsing, the database
+databases.  The CLI (``nf cache cluster refresh``) owns option parsing, the database
 lifecycle and rendering; it plugs into this module through the
 :class:`RefreshObserver` protocol.
 

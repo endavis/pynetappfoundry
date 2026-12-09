@@ -91,7 +91,7 @@ behaviour: #914, #924, #926, #931, #936 and #953.
 | :--- | ---: | ---: | :--- |
 | `cache/` | 55,184 | 87% | `collector.py` (1,648), `db.py` (899), `diff.py`, 294 generated `mapping.py` (~30.8k), 482 TOML |
 | `models/` | 51,585 | 78% | Pydantic v2 `OntapModel`. `console/` has a generated header and a CI drift check. `ontap/` and `dii/` have neither. |
-| `cli/` | 10,405 | 73% | click group `nf`. Business logic leaks into `src/pynetappfoundry/cli/commands/cache/refresh.py`, `reports/*`. |
+| `cli/` | 10,405 | 73% | click group `nf`. Business logic leaks into `src/pynetappfoundry/cli/commands/cache/cluster/refresh.py`, `reports/*`. |
 | `data/` | 2,026 | 93% | DataSource facade, ONTAP and DII backends |
 | `core/` | 1,314 | 95% | `config.py` (TOML + SOPS) |
 | `clients/` | 1,567 | 82% | `requests` session + tenacity, paramiko SSH, `netapp_ontap` |
@@ -208,7 +208,7 @@ field, and the shared `_query_registry_subset` handles this correctly. The resul
 - **`_cached_api_call`:** it checks under the lock and fetches outside it, so parallel phases
   duplicate ONTAP calls.
 - **`ClusterMetadataDB.__init__`:** it leaks the connection when a migration raises.
-- **`src/pynetappfoundry/cli/commands/cache/refresh.py`:** it ignores the global `--output-dir`, and `ctx.exit(1)` skips
+- **`src/pynetappfoundry/cli/commands/cache/cluster/refresh.py`:** it ignores the global `--output-dir`, and `ctx.exit(1)` skips
   `db.close()`.
 - **`src/pynetappfoundry/cli/commands/reports/locks.py`:** it does not truncate sheet names to Excel's 31-character limit.
 - **`src/pynetappfoundry/console/__init__.py`:** it builds the client before validating `org_id`.
@@ -217,7 +217,7 @@ field, and the shared `_query_registry_subset` handles this correctly. The resul
 
 ### R1. Move collection orchestration out of the CLI
 
-`src/pynetappfoundry/cli/commands/cache/refresh.py` (975 lines) does all of the following:
+`src/pynetappfoundry/cli/commands/cache/cluster/refresh.py` (975 lines) does all of the following:
 
 - builds API and SSH clients;
 - loads previous snapshots;

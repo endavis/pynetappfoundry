@@ -56,7 +56,7 @@ Commands:
   utils     Utility commands.
 
 $ nf licenses get -f '{"env": "Prod"}'
-$ nf cache status
+$ nf cache cluster status
 ```
 
 Global options go before the command group: `nf -c ./config --debug cache status`.
@@ -65,7 +65,7 @@ During development, prefix invocations with `uv run` to use the project
 virtual environment:
 
 ```bash
-uv run nf cache status
+uv run nf cache cluster status
 ```
 
 ## Entry point and module layout

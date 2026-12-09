@@ -16,7 +16,7 @@ tags:
 ## Before you start
 
 - Clusters in the inventory: [Add an ONTAP cluster and validate it](add-ontap-cluster.md).
-- A filled cache. The checks read the local cache and send no request to a cluster. Fill it with `nf cache refresh --all`, and see [Basic Usage: Cluster Metadata Caching](../usage/basics.md#cluster-metadata-caching). Check it with `nf cache status`.
+- A filled cache. The checks read the local cache and send no request to a cluster. Fill it with `nf cache cluster refresh --all`, and see [Basic Usage: Cluster Metadata Caching](../usage/basics.md#cluster-metadata-caching). Check it with `nf cache cluster status`.
 
 ## Steps
 
@@ -196,8 +196,8 @@ A row for each rule you expect, with the severity you set, shows that the rules 
 | `Compliance rule 'compliance' [load]: model: Field required; where: Field required; vol_autosize: Extra inputs are not permitted` (exit 2) | The rules are under a `[compliance.<name>]` table inside `compliance.toml`, so the table `compliance` is read as one rule | Remove the `compliance.` prefix: write `[vol_autosize]`. |
 | `Compliance rule 'node_down' [load]: where: Field required; wher: Extra inputs are not permitted` (exit 2) | A misspelled key, or a missing `where` | Fix the key. Valid rules still run. | <!-- codespell:ignore wher -->
 | `Compliance rule 'vol_autosize' [load]: severity: Input should be 'info', 'warning' or 'error'` (exit 2) | `severity` is not one of the three, or is not lower case | Use `info`, `warning` or `error`. |
-| `No cached clusters found. Use 'nf cache refresh' to populate.` | The cache is empty | `nf cache refresh --all` |
-| No output and exit 0 for a cluster you expected to violate a rule | The cluster name has no cache, or its records do not match the `where` expression. A name that does not exist is not an error. | `nf cache status` lists the cached clusters. `nf cache schema --flat` lists the field paths. |
+| `No cached clusters found. Use 'nf cache cluster refresh' to populate.` | The cache is empty | `nf cache cluster refresh --all` |
+| No output and exit 0 for a cluster you expected to violate a rule | The cluster name has no cache, or its records do not match the `where` expression. A name that does not exist is not an error. | `nf cache cluster status` lists the cached clusters. `nf cache schema --flat` lists the field paths. |
 | `Must specify CLUSTER, --all, or --filter/-f` (exit 2) | No cluster selection | Add `--all`, a cluster name or `-f`. |
 
 An invalid rule is never silent. Its reason is printed to stderr and the run exits 2, while the other rules still run. `-k RULE` limits the reported errors to that rule.

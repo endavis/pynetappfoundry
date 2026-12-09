@@ -16,14 +16,14 @@ tags:
 ## Before you start
 
 - At least one cluster in the inventory with credentials, confirmed by `nf doctor`: [Add an ONTAP cluster and validate it](add-ontap-cluster.md).
-- `nf` can reach the cluster. Only `nf cache refresh` (and `--live`) contacts it; `status` and `query` read the local cache.
+- `nf` can reach the cluster. Only `nf cache cluster refresh` (and `--live`) contacts it; `status` and `query` read the local cache.
 
 ## Steps
 
 ### 1. See what is cached
 
 ```bash
-nf cache status
+nf cache cluster status
 ```
 
 A cluster that was never refreshed shows `Not cached`:
@@ -45,7 +45,7 @@ Missing cache for: cluster1, cluster54
 One cluster, with the time each phase took (`-v`):
 
 ```bash
-nf cache refresh cluster1 -v
+nf cache cluster refresh cluster1 -v
 ```
 
 ```
@@ -72,20 +72,20 @@ Without `-v`, an in-place spinner shows each phase while it runs. The run always
 To refresh every configured cluster, or only the ones matching a filter:
 
 ```bash
-nf cache refresh --all
-nf cache refresh --all -f '{"env": "Prod"}'
-nf cache refresh --all --parallel-clusters 8
+nf cache cluster refresh --all
+nf cache cluster refresh --all -f '{"env": "Prod"}'
+nf cache cluster refresh --all --parallel-clusters 8
 ```
 
 - `--all` (`-a`) takes no cluster name.
-- `-f` works only together with `--all`. Without it, `nf cache refresh cluster1 -f ...` stops with `--filter can only be used with --all`.
+- `-f` works only together with `--all`. Without it, `nf cache cluster refresh cluster1 -f ...` stops with `--filter can only be used with --all`.
 - `--parallel-clusters` sets how many clusters are processed at once. The default is 4; `1` makes the run strictly sequential.
 - A filter that matches nothing prints `No clusters match filter: ...` and exits 0.
 
 ### 3. Check how fresh it is
 
 ```bash
-nf cache status
+nf cache cluster status
 ```
 
 ```
@@ -104,13 +104,13 @@ Summary:
   Stale (>30 days): 0
 
 Missing cache for: cluster54
-Run 'nf cache refresh --all' to populate the cache.
+Run 'nf cache cluster refresh --all' to populate the cache.
 ```
 
 A cache older than 30 days is `Stale`. Change that limit with `--ttl` (days). With `--ttl 7`, a cluster cached 10 days ago shows as stale (output from a scratch config with three clusters):
 
 ```bash
-nf cache status --ttl 7
+nf cache cluster status --ttl 7
 ```
 
 ```
@@ -210,7 +210,7 @@ cluster3,NetApp Release 9.16.1P16HF1: Fri Oct 23 13:26:11 UTC 2026
 cluster4,NetApp Release 9.16.1P12: Wed Mar 11 12:37:44 UTC 2026
 ```
 
-`--all` queries every cluster that is in the cache. A cluster that is not cached is left out without a message, so compare the row count with `nf cache status`. Select clusters by their inventory fields instead with `-f`:
+`--all` queries every cluster that is in the cache. A cluster that is not cached is left out without a message, so compare the row count with `nf cache cluster status`. Select clusters by their inventory fields instead with `-f`:
 
 ```bash
 nf data query -f '{"env": "Prod"}' cluster.version.full --json
@@ -274,20 +274,20 @@ Only the field groups you ask for are fetched, and `nf` warns when a query touch
 The cache is a local SQLite file, `<config>/.cache/cluster_metadata.db`. When you upgrade `nf`, the first command that opens it upgrades its schema in place. Whether cached data survives depends on the release:
 
 - Some upgrades only add a column and keep your data.
-- Others drop and recreate tables and clear the cached entries ([ADR-0018](../decisions/0018-cache-schema-versioning-and-backward-compatibility-policy.md)). Afterwards `nf cache status` shows those clusters as `Not cached`.
+- Others drop and recreate tables and clear the cached entries ([ADR-0018](../decisions/0018-cache-schema-versioning-and-backward-compatibility-policy.md)). Afterwards `nf cache cluster status` shows those clusters as `Not cached`.
 
-The upgrade is silent; `nf` prints nothing about it. So after upgrading, run `nf cache status`, and refresh whatever shows `Not cached`:
+The upgrade is silent; `nf` prints nothing about it. So after upgrading, run `nf cache cluster status`, and refresh whatever shows `Not cached`:
 
 ```bash
-nf cache refresh --all
+nf cache cluster refresh --all
 ```
 
-The `Cache Version` column is the version of the cached data model (`3.0` in the output above), not the SQLite schema version. If you downgrade `nf`, opening a cache written by a newer release fails with `Database version N is newer than supported version M. Downgrade not supported.` Delete `<config>/.cache/cluster_metadata.db` and refresh. To empty the cache on purpose, use `nf cache clear cluster1` or `nf cache clear --all --force`. See [Cache System: Schema Versioning and Migrations](../reference/cache.md#schema-versioning-and-migrations).
+The `Cache Version` column is the version of the cached data model (`3.0` in the output above), not the SQLite schema version. If you downgrade `nf`, opening a cache written by a newer release fails with `Database version N is newer than supported version M. Downgrade not supported.` Delete `<config>/.cache/cluster_metadata.db` and refresh. To empty the cache on purpose, use `nf cache cluster clear cluster1` or `nf cache cluster clear --all --force`. See [Cache System: Schema Versioning and Migrations](../reference/cache.md#schema-versioning-and-migrations).
 
 ## Check it worked
 
 ```bash
-nf cache status
+nf cache cluster status
 ```
 
 Every cluster you refreshed reads `Yes`, age `0` and `Fresh`, and the summary's `Cached` count rises. Then read a field back:
@@ -301,9 +301,9 @@ nf data query cluster1 cluster.version.full
 | You see | Cause | Fix |
 | :--- | :--- | :--- |
 | `Cluster 'cluster9' not found in configuration.` followed by `Available clusters: ...` | The name is not in the inventory | Use one of the listed names. |
-| `Specify a cluster name or use --all to refresh all clusters.` | `nf cache refresh` with no argument | Name a cluster or add `--all`. |
-| `--filter can only be used with --all` | `-f` with a cluster name | Use `nf cache refresh --all -f '...'`. |
-| `No cached data for cluster 'cluster3', skipping.` then `No results found.` (exit 1) | The cluster has never been refreshed | `nf cache refresh cluster3`. |
+| `Specify a cluster name or use --all to refresh all clusters.` | `nf cache cluster refresh` with no argument | Name a cluster or add `--all`. |
+| `--filter can only be used with --all` | `-f` with a cluster name | Use `nf cache cluster refresh --all -f '...'`. |
+| `No cached data for cluster 'cluster3', skipping.` then `No results found.` (exit 1) | The cluster has never been refreshed | `nf cache cluster refresh cluster3`. |
 | `cluster1: Path 'nodes[*].model' not found at 'nodes[0].model': key not found` (exit 0 when another field in the query is found, 1 when none is) | The path does not exist; the field is `model_` | Look the path up with `nf cache schema --flat`. |
 | `cluster1: Path 'volumes["state=online"].size' not found at 'volumes': key not found` (exit 1) | The path starts at the wrong level; volumes are under `storage` | Use `storage.volumes["state=online"].size`. |
 | `Must specify CLUSTER, --all, or --filter/-f` or `Must specify at least one FIELD to query` | The command is missing its target or its field | Give a cluster (or `--all`) and at least one field. |

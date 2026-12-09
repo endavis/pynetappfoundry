@@ -9,7 +9,7 @@ from collections.abc import Iterator
 import pytest
 from rich.console import Console
 
-from pynetappfoundry.cli.commands.cache.show import _format_value
+from pynetappfoundry.cli.commands.cache.cluster.show import _format_value
 from pynetappfoundry.cli.commands.data.query import _format_display_value
 
 BAD = "x [/y] z"

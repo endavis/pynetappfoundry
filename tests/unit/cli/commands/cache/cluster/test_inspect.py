@@ -11,7 +11,7 @@ from click.testing import CliRunner
 
 from pynetappfoundry.cache import CachedClusterMetadata
 from pynetappfoundry.cache.field_mapping import FieldMapping, TypeMapping
-from pynetappfoundry.cli.commands.cache.inspect import (
+from pynetappfoundry.cli.commands.cache.cluster.inspect import (
     INSPECT_TYPES,
     _build_api_endpoint,
     _build_cache_tree,
@@ -171,7 +171,7 @@ class TestBuildCliCommand:
 
 
 class TestInspectCommand:
-    """Tests for nf cache inspect command."""
+    """Tests for nf cache cluster inspect command."""
 
     @pytest.fixture
     def runner(self) -> CliRunner:
@@ -216,12 +216,20 @@ base_api_path = "/api"
         """Test inspect with missing config directory."""
         result = runner.invoke(
             nf,
-            ["-c", str(tmp_path / "nonexistent"), "cache", "inspect", "cluster1", "vol1"],
+            [
+                "-c",
+                str(tmp_path / "nonexistent"),
+                "cache",
+                "cluster",
+                "inspect",
+                "cluster1",
+                "vol1",
+            ],
         )
         assert result.exit_code != 0
         assert "not found" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.inspect.Config")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.Config")
     def test_inspect_unknown_cluster(
         self,
         mock_config_class: MagicMock,
@@ -235,15 +243,15 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "inspect", "unknown", "vol1"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "inspect", "unknown", "vol1"],
         )
         assert result.exit_code != 0
         assert "not found in configuration" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPAPIClient")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPCLI")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ClusterMetadataDB")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.Config")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPAPIClient")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPCLI")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.Config")
     def test_inspect_shows_cache_data(
         self,
         mock_config_class: MagicMock,
@@ -274,7 +282,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "inspect", "test-cluster", "PRODVOL1"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "inspect", "test-cluster", "PRODVOL1"],
         )
 
         assert result.exit_code == 0
@@ -282,10 +290,10 @@ base_api_path = "/api"
         assert "PRODVOL1" in result.output
         assert "abc-123" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPAPIClient")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPCLI")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ClusterMetadataDB")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.Config")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPAPIClient")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPCLI")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.Config")
     def test_inspect_cache_miss(
         self,
         mock_config_class: MagicMock,
@@ -316,16 +324,24 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "inspect", "test-cluster", "NONEXISTENT"],
+            [
+                "-c",
+                str(mock_config_dir),
+                "cache",
+                "cluster",
+                "inspect",
+                "test-cluster",
+                "NONEXISTENT",
+            ],
         )
 
         assert result.exit_code == 0
         assert "not found in cache" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPAPIClient")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPCLI")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ClusterMetadataDB")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.Config")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPAPIClient")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPCLI")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.Config")
     def test_inspect_no_cache_for_cluster(
         self,
         mock_config_class: MagicMock,
@@ -355,16 +371,16 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "inspect", "test-cluster", "vol1"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "inspect", "test-cluster", "vol1"],
         )
 
         assert result.exit_code == 0
         assert "No cached data" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPAPIClient")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPCLI")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ClusterMetadataDB")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.Config")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPAPIClient")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPCLI")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.Config")
     def test_inspect_shows_cli_data(
         self,
         mock_config_class: MagicMock,
@@ -399,7 +415,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "inspect", "test-cluster", "vol1"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "inspect", "test-cluster", "vol1"],
         )
 
         assert result.exit_code == 0
@@ -407,10 +423,10 @@ base_api_path = "/api"
         assert "vol1" in result.output
         assert "svm1" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPAPIClient")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPCLI")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ClusterMetadataDB")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.Config")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPAPIClient")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPCLI")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.Config")
     def test_inspect_shows_api_data(
         self,
         mock_config_class: MagicMock,
@@ -441,17 +457,17 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "inspect", "test-cluster", "vol1"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "inspect", "test-cluster", "vol1"],
         )
 
         assert result.exit_code == 0
         assert "API" in result.output
         assert "abc-123" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPAPIClient")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPCLI")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ClusterMetadataDB")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.Config")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPAPIClient")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPCLI")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.Config")
     def test_inspect_cli_failure_handled(
         self,
         mock_config_class: MagicMock,
@@ -479,16 +495,16 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "inspect", "test-cluster", "vol1"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "inspect", "test-cluster", "vol1"],
         )
 
         assert result.exit_code == 0
         assert "CLI query failed" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPAPIClient")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPCLI")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ClusterMetadataDB")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.Config")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPAPIClient")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPCLI")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.Config")
     def test_inspect_api_failure_handled(
         self,
         mock_config_class: MagicMock,
@@ -516,16 +532,16 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "inspect", "test-cluster", "vol1"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "inspect", "test-cluster", "vol1"],
         )
 
         assert result.exit_code == 0
         assert "API query failed" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPAPIClient")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPCLI")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ClusterMetadataDB")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.Config")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPAPIClient")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPCLI")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.Config")
     def test_inspect_cli_no_data(
         self,
         mock_config_class: MagicMock,
@@ -555,16 +571,16 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "inspect", "test-cluster", "vol1"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "inspect", "test-cluster", "vol1"],
         )
 
         assert result.exit_code == 0
         assert "CLI returned no data" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPAPIClient")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPCLI")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ClusterMetadataDB")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.Config")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPAPIClient")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPCLI")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.Config")
     def test_inspect_api_no_data(
         self,
         mock_config_class: MagicMock,
@@ -594,16 +610,16 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "inspect", "test-cluster", "vol1"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "inspect", "test-cluster", "vol1"],
         )
 
         assert result.exit_code == 0
         assert "API returned no data" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPAPIClient")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPCLI")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ClusterMetadataDB")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.Config")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPAPIClient")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPCLI")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.Config")
     def test_inspect_shows_endpoint_and_command(
         self,
         mock_config_class: MagicMock,
@@ -633,7 +649,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "inspect", "test-cluster", "vol1"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "inspect", "test-cluster", "vol1"],
         )
 
         assert result.exit_code == 0
@@ -645,10 +661,10 @@ base_api_path = "/api"
         assert "Command:" in result.output
         assert "vol1" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPAPIClient")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ONTAPCLI")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.ClusterMetadataDB")
-    @patch("pynetappfoundry.cli.commands.cache.inspect.Config")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPAPIClient")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ONTAPCLI")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.inspect.Config")
     def test_inspect_api_all_finds_by_name(
         self,
         mock_config_class: MagicMock,
@@ -683,7 +699,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "inspect", "test-cluster", "vol1"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "inspect", "test-cluster", "vol1"],
         )
 
         assert result.exit_code == 0
@@ -694,6 +710,16 @@ base_api_path = "/api"
         """Test inspect with invalid object type."""
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "inspect", "c1", "v1", "--type", "badtype"],
+            [
+                "-c",
+                str(mock_config_dir),
+                "cache",
+                "cluster",
+                "inspect",
+                "c1",
+                "v1",
+                "--type",
+                "badtype",
+            ],
         )
         assert result.exit_code != 0
