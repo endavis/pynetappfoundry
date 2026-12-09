@@ -18,7 +18,8 @@ from pynetappfoundry.cache import ClusterMetadataDB
 from pynetappfoundry.cache._registry import model_registry
 from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import ALL_HELP, cluster_selector, csv_option, json_option
+from pynetappfoundry.cli.options import ALL_HELP, cluster_selector, output_options
+from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_text
 from pynetappfoundry.cli.utils import (
     format_value_markup,
     print_warning,
@@ -347,7 +348,7 @@ def _fetch_live_groups(
 @click.command()
 @click.argument("fields", nargs=-1)
 @cluster_selector(all_help=ALL_HELP)
-@json_option()
+@output_options("table", "json", "csv")
 @click.option(
     "--raw",
     is_flag=True,
@@ -356,7 +357,6 @@ def _fetch_live_groups(
         "Wildcard [*] and filter-predicate fields print key<TAB>value lines."
     ),
 )
-@csv_option()
 @click.option(
     "--live",
     "live",
@@ -385,9 +385,8 @@ def query(
     cluster_names: tuple[str, ...],
     filter_str: str | None,
     select_all: bool,
-    output_json: bool,
+    output: OutputSpec,
     raw: bool,
-    output_csv: bool,
     live: bool = False,
     identifier_key: str | None = None,
 ) -> None:
@@ -415,7 +414,7 @@ def query(
         nf data query -f '{"bu":"Business"}' cloud.provider cloud.region
 
         # JSON output
-        nf data query -C cluster1 cloud.instance_type --json
+        nf data query -C cluster1 cloud.instance_type --format json
 
         # Raw output (single cluster only, for scripting)
         nf data query -C cluster1 cluster.version.full --raw
@@ -433,10 +432,10 @@ def query(
         nf data query -C cluster1 nodes[*].serial_number --key name
 
         # CSV output
-        nf data query --all cloud.provider cloud.region --csv
+        nf data query --all cloud.provider cloud.region --format csv
 
         # CSV with wildcards (expands to multiple rows, labelled by a key column)
-        nf data query -C cluster1 nodes[*].name nodes[*].serial_number --csv
+        nf data query -C cluster1 nodes[*].name nodes[*].serial_number --format csv
 
         # Filter predicate (select items by field value)
         nf data query -C cluster1 'volumes["name=vol1"].size'
@@ -451,6 +450,8 @@ def query(
         nf data query -C cluster1 'volumes["svm.name=svm1"].name'
     """
     selection = ClusterSelection.from_params(cluster_names, filter_str, select_all)
+    if raw:
+        output.reject_with("--raw")
     config_dir = ctx.obj.get("config_dir", "config")
 
     # Check if config directory exists
@@ -550,10 +551,10 @@ def query(
         print_warning(err)
 
     # Output results
-    if output_json:
-        console.print(json.dumps(results, default=str))
-    elif output_csv:
-        console.print(_output_csv(results, effective_fields))
+    if output.format is OutputFormat.JSON:
+        write_text(output, json.dumps(results, default=str))
+    elif output.format is OutputFormat.CSV:
+        write_text(output, _output_csv(results, effective_fields))
     elif raw:
         # Raw output: only values, one per line
         # Only valid for single cluster (already validated above)

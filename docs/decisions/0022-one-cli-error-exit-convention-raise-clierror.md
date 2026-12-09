@@ -38,6 +38,7 @@ Commands left an error three ways: `print_error(...)` then `ctx.exit(n)` (the la
 - New commands raise `CliError` for errors instead of `print_error` plus `ctx.exit(1)`.
 - `print_exception` takes a `debug` argument and logs with `exc_info=exc`, so it can be called from `show()`.
 - One output change: `cache history snapshot --restore` on an incompatible schema no longer prints the extra `Failed to restore snapshot: 1`; the exit code stays 1.
+- `CliError` output stays on stdout in table mode. In a machine-mode run (`--format json|csv` or `--output`) it goes to stderr, so stdout holds only the data; see [ADR-0043](0043-shared-format-and-output-options-for-commands-that-print-data.md).
 
 ## Related Issues
 

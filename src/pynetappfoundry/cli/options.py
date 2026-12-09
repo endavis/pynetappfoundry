@@ -1,6 +1,6 @@
 """Shared click option decorators for flags repeated across commands.
 
-``--filter``, ``--json``, ``--csv`` and ``--all`` were declared by hand in many
+``--filter``, ``--all``, ``--format`` and ``--output`` were declared by hand in many
 commands. These factories declare each once so names, flags and help text stay
 consistent. Each factory returns ``click.option(...)`` directly, so it sits in a
 decorator stack exactly where the hand-written option did.
@@ -9,15 +9,19 @@ decorator stack exactly where the hand-written option did.
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import wraps
+from pathlib import Path
 from typing import Any, TypeVar
 
 import click
 
+from pynetappfoundry.cli.output import resolve_output
+
 _FC = TypeVar("_FC", bound="Callable[..., Any] | click.Command")
 
 FILTER_HELP = 'JSON cluster filter, e.g. \'{"bu":"Business","env":"Prod"}\''
-JSON_HELP = "Output as JSON."
-CSV_HELP = "Output as CSV with header row."
+FORMAT_HELP = "Output format (default: {default})."
+OUTPUT_HELP = "Write JSON or CSV to FILE instead of stdout. The format follows the extension."
 ALL_HELP = "Query all cached clusters."
 CLUSTER_HELP = "Cluster name. Repeat to select several clusters."
 ALL_CONFIGURED_HELP = "Select every configured cluster."
@@ -33,31 +37,6 @@ def filter_option(param_name: str = "filter") -> Callable[[_FC], _FC]:
         A decorator adding the option.
     """
     return click.option("--filter", "-f", param_name, help=FILTER_HELP)
-
-
-def json_option(help_text: str = JSON_HELP) -> Callable[[_FC], _FC]:
-    """Declare the ``--json`` flag, passed as ``output_json``.
-
-    Args:
-        help_text: Help text shown in ``--help``.
-
-    Returns:
-        A decorator adding the option.
-    """
-    return click.option("--json", "output_json", is_flag=True, help=help_text)
-
-
-def csv_option(param_name: str = "output_csv", help_text: str = CSV_HELP) -> Callable[[_FC], _FC]:
-    """Declare the ``--csv`` flag.
-
-    Args:
-        param_name: Name of the parameter passed to the command function.
-        help_text: Help text shown in ``--help``.
-
-    Returns:
-        A decorator adding the option.
-    """
-    return click.option("--csv", param_name, is_flag=True, help=help_text)
 
 
 def all_option(
@@ -99,5 +78,52 @@ def cluster_selector(all_help: str = ALL_CONFIGURED_HELP) -> Callable[[_FC], _FC
             func
         )
         return func
+
+    return decorator
+
+
+def output_options(*formats: str, default: str = "table") -> Callable[[_FC], _FC]:
+    """Declare ``--format`` and ``--output`` and pass the command an ``output`` argument.
+
+    The decorated command receives ``output: OutputSpec``. Place it below
+    ``@click.command()`` and above ``@with_config``/``@click.pass_context``, so a
+    bad ``--output`` exits 2 before the config loads and stderr routing is on
+    before any error is raised. See ``pynetappfoundry.cli.output``.
+
+    Args:
+        *formats: The formats the command supports, such as ``"table", "json"``.
+        default: The format used when neither option is given.
+
+    Returns:
+        A decorator adding the two options.
+    """
+
+    def decorator(func: _FC) -> _FC:
+        @wraps(func)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            spec = resolve_output(
+                kwargs.pop("output_format", None),
+                kwargs.pop("output_path", None),
+                formats=formats,
+                default=default,
+            )
+            return func(*args, output=spec, **kwargs)
+
+        # Applied bottom-up, so --help lists --format, then --output.
+        wrapped: Any = click.option(
+            "--output",
+            "output_path",
+            type=click.Path(dir_okay=False, path_type=Path),
+            metavar="FILE",
+            help=OUTPUT_HELP,
+        )(wrapper)
+        wrapped = click.option(
+            "--format",
+            "output_format",
+            type=click.Choice(list(formats)),
+            default=None,
+            help=FORMAT_HELP.format(default=default),
+        )(wrapped)
+        return wrapped  # type: ignore[no-any-return]
 
     return decorator

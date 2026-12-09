@@ -25,7 +25,8 @@ from rich.table import Table
 from pynetappfoundry.cache import ClusterMetadataDB
 from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import cluster_selector, csv_option, json_option
+from pynetappfoundry.cli.options import cluster_selector, output_options
+from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_text
 from pynetappfoundry.cli.utils import print_warning
 from pynetappfoundry.compliance.config import (
     get_cluster_overrides,
@@ -157,8 +158,7 @@ def _output_csv(results: list[ComplianceResult]) -> str:
     type=click.Choice(["info", "warning", "error"], case_sensitive=False),
     help="Minimum severity to report.",
 )
-@json_option()
-@csv_option()
+@output_options("table", "json", "csv")
 @click.pass_context
 def compliance(
     ctx: click.Context,
@@ -167,8 +167,7 @@ def compliance(
     select_all: bool,
     check_name: str | None,
     min_severity: str | None,
-    output_json: bool,
-    output_csv: bool,
+    output: OutputSpec,
 ) -> None:
     """Run compliance checks against cached cluster metadata.
 
@@ -194,7 +193,7 @@ def compliance(
         nf data compliance --all -s error
 
         # JSON output for scripting
-        nf data compliance --all --json
+        nf data compliance --all --format json
     """
     selection = ClusterSelection.from_params(cluster_names, filter_str, select_all)
     config_dir = ctx.obj.get("config_dir", "config")
@@ -272,10 +271,10 @@ def compliance(
     if not all_results:
         ctx.exit(2 if rule_errors else 0)
 
-    if output_json:
-        console.print(_output_json(all_results), soft_wrap=True)
-    elif output_csv:
-        console.print(_output_csv(all_results), soft_wrap=True)
+    if output.format is OutputFormat.JSON:
+        write_text(output, _output_json(all_results))
+    elif output.format is OutputFormat.CSV:
+        write_text(output, _output_csv(all_results))
     else:
         table = _output_table(all_results)
         console.print(table)

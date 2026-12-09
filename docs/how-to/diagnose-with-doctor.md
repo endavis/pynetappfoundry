@@ -52,12 +52,12 @@ Each row ends with its status, and a failing row has a hint under it. Warnings d
 | `--api NAME` | Limit every check to one API or more (`ontap`, `aiqum`, `dii`, `console`, `digitaladvisor`, comma-separated). Each API keeps its settings, credentials, SOPS values, cache and live check, plus the shared `sops` and age-key checks. |
 | `--scope NAME` | Check only one scope's settings, objects and Console account. See [Use scopes to separate environments](use-scopes.md). |
 | `-f JSON` | Limit the ONTAP live and cache checks to the clusters that match, such as `-f '{"name": "cluster1"}'`. |
-| `--json` | Print one JSON document instead of the tree. |
+| `--format json` | Print one JSON document instead of the tree. `--output FILE.json` writes it to a file. |
 
-The options combine, for example `nf doctor --offline --api ontap`. `--json` has three top-level keys: `sections` (each with `title`, `group` and `results`), `summary` and `offline`. Use it to read the result in a script:
+The options combine, for example `nf doctor --offline --api ontap`. `--format json` has three top-level keys: `sections` (each with `title`, `group` and `results`), `summary` and `offline`. Use it to read the result in a script:
 
 ```bash
-nf doctor --offline --json
+nf doctor --offline --format json
 ```
 
 ```json
@@ -80,7 +80,7 @@ nf doctor --offline --json
 }
 ```
 
-The `summary` line above is shortened from the indented form that `nf doctor --json` prints. In `group`, the Config sections are `static` and the `SOPS` and `Caches` sections are `environment`.
+The `summary` line above is shortened from the indented form that `nf doctor --format json` prints. In `group`, the Config sections are `static` and the `SOPS` and `Caches` sections are `environment`.
 
 ### 4. Fix the first error, then run again
 

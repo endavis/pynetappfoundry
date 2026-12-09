@@ -71,6 +71,57 @@ belongs to; `""` means a cluster outside any scope:
 -f '{"scope":"Org1","env":"Prod"}'
 ```
 
+### Output Format
+
+Commands that print data take the same two options:
+
+| Option | Meaning |
+|--------|---------|
+| `--format table\|json\|csv` | The output format. Each command offers the formats in the table below |
+| `--output FILE` | Write JSON or CSV to FILE instead of stdout. Parent directories are created and an existing file is overwritten |
+
+Neither has a short flag, because `-o` is the global `--output-dir` and `-c` is the global `--config-dir`.
+
+The format is resolved in this order:
+
+1. An explicit `--format` wins.
+2. Otherwise `--output` infers it from the extension, `.json` or `.csv`, case-insensitive.
+3. Otherwise the command's default applies.
+
+The command exits 2 when `--output` has any other extension (and no `--format`), when the inferred format is not one the command offers, when `--output` is combined with `--format table`, and when `--output` names a directory. An error writing the file exits 1.
+
+JSON and CSV are written as plain text. In such a run (`--format json|csv` or any `--output`) warnings, errors and progress lines go to stderr, so stdout holds only the data. With the table format they stay on stdout.
+
+`--raw` (`data query`), `--count` (`data check`) and `--flat` (`cache schema`) only work with the table format. With `--format json|csv` or `--output` they exit 2.
+
+| Command | Formats (default) |
+|---------|-------------------|
+| `data query`, `data check`, `data compliance`, `licenses get`, `cifs session` | `table`, `json`, `csv` (`table`) |
+| `cache cluster show`, `cache cluster history list\|show\|snapshot`, `cache schema`, `doctor` | `table`, `json` (`table`) |
+| `events get` | `json`, `csv` (`csv`) |
+
+`licenses get` and `cifs session` write JSON as a list of objects keyed by their CSV column names. `events get` writes its event objects.
+
+```bash
+nf cache schema --format json | python -m json.tool
+nf data compliance --all --output violations.csv
+nf events get --all --format json
+```
+
+**Migration from the old flags**
+
+| Old | New |
+|-----|-----|
+| `--json` | `--format json` |
+| `--csv` on `data query\|check\|compliance` | `--format csv` |
+| `licenses get --csv` (timestamped file in the output directory) | `--format csv` prints to stdout; `--output F.csv` writes a file |
+| `licenses get --csv --output F` | `--output F.csv` |
+| `events get` (always wrote `ems_output.csv`) | CSV on stdout; `--output ems_output.csv` keeps the old file |
+| `events get --output F` | `--output F.csv`, or `F.json` for JSON |
+| `cifs session --csv PATH` (table and file) | `--output F.csv` writes only the file; the directory form is gone |
+
+See [ADR-0043](../decisions/0043-shared-format-and-output-options-for-commands-that-print-data.md).
+
 ## Commands
 
 ### licenses
@@ -96,8 +147,8 @@ nf licenses [OPTIONS] COMMAND [ARGS]...
 | `-C, --cluster NAME` | Select a cluster by name. Repeat to select several |
 | `-f, --filter TEXT` | JSON cluster filter, e.g. `'{"bu":"Business","env":"Prod"}'` |
 | `-a, --all` | Select every cluster |
-| `--csv` | Output to CSV file instead of console table |
-| `--output PATH` | CSV output file path (default: timestamped file in output dir) |
+| `--format [table\|json\|csv]` | Output format (default: table) |
+| `--output FILE` | Write JSON or CSV to FILE; the extension picks the format |
 | `--live` | Bypass the cache and fetch licenses live from each cluster |
 
 !!! note "About `--live`"
@@ -171,11 +222,12 @@ nf events [OPTIONS] COMMAND [ARGS]...
 | `-a, --all` | Select every cluster |
 | `-s, --severity` | Filter by severity: `emergency`, `alert`, `error`, `notice`, `informational`, `debug` |
 | `-n, --name TEXT` | Filter by event name (repeatable) |
-| `--output PATH` | Output to CSV file instead of console |
+| `--format [json\|csv]` | Output format (default: csv, on stdout) |
+| `--output FILE` | Write to FILE instead of stdout; the extension picks the format |
 | `--sort [time|-time]` | Sort order (default: `time` ascending; `-time` for descending) |
 | `-l, --limit INTEGER` | Maximum number of events to retrieve (default: 50) |
 
-`nf events get` shows `Time`, `Node`, `Severity`, `Name`, and `Message` in the console table. CSV output includes `cluster`, `node`, `time`, `name`, `severity`, and `message` columns.
+`nf events get` has no console table. It prints CSV on stdout, or JSON with `--format json`; `--output events.csv` writes the file the command wrote before. The CSV includes `cluster`, `node`, `time`, `name`, `severity`, and `message` columns.
 
 **`events save-azure` options:**
 
@@ -210,9 +262,10 @@ nf cifs [OPTIONS] COMMAND [ARGS]...
 | `-u, --user TEXT` | Match `user` or `mapped_unix_user`. Substring by default; glob when `*`, `?`, or `[` is present |
 | `-i, --ip TEXT` | Match `client_ip`. Exact IP, glob (`10.1.2.*`), or CIDR (`10.1.2.0/24`) |
 | `--case-sensitive / --case-insensitive` | Match the `--user` pattern case-sensitively (default: case-insensitive) |
-| `-c, --csv PATH` | Write results to a CSV file *in addition to* the table. If PATH is a directory, writes `cifs_sessions_<YYYYMMDD-HHMMSS>.csv` inside it |
+| `--format [table\|json\|csv]` | Output format (default: table) |
+| `--output FILE` | Write JSON or CSV to FILE instead of the table; the extension picks the format |
 
-CIFS sessions are transient and never cached; every invocation queries each in-scope cluster live via the ONTAP REST API (there is no `--live` flag because there is no cache to bypass). The Rich table renders without column truncation regardless of terminal width; the CSV export uses the same headers.
+CIFS sessions are transient and never cached; every invocation queries each in-scope cluster live via the ONTAP REST API (there is no `--live` flag because there is no cache to bypass). The Rich table renders without column truncation regardless of terminal width; the CSV and JSON exports use the same column names.
 
 ### metrics
 
@@ -475,7 +528,7 @@ It runs three groups of checks and shows each result as `ok`, `warning`, `error`
 | `--api TEXT` | Limit every check to these APIs: `ontap`, `aiqum`, `dii`, `console`, `digitaladvisor` (comma-separated, case-insensitive). Each API keeps its settings, credentials, SOPS and plaintext secret values, cache and live check, plus the shared `sops` and age-key checks when it has SOPS values. SMTP, Licensing, Monitoring, Azure and IBM rows are hidden. An unknown name exits 2 |
 | `--scope TEXT` | Check only this scope's settings, objects and Console account. An unknown scope exits 1 |
 | `-f, --filter TEXT` | JSON cluster filter for the ONTAP live and cache checks and the Console cluster comparison |
-| `--json` | Print one JSON document: `sections` (each with `title`, `group` and `results`), `summary` and `offline` |
+| `--format [table\|json]` | `json` prints one JSON document: `sections` (each with `title`, `group` and `results`), `summary` and `offline` |
 
 **Console cluster names:** a `[clusters.NAME]` key must equal the cluster's name in Console; when Console reports no cluster name for a working environment (seen on some Azure working environments), the working environment name is used instead. With `--api ontap` or `--api console` (or neither), the "Console clusters" section compares the config with the OCCM cache, per Console account, offline. A key Console knows under another name (found by cluster UUID, then by any management IP, node LIFs included) is an `error`, with a hint to rename the key. A key not found in Console, and a Console cluster not in your config, are `warning`s. A missing or stale OCCM cache is a `warning` with the hint `nf cache occm refresh`; nothing is compared then. With `-f`, Console-only clusters are not reported.
 
@@ -487,7 +540,7 @@ nf doctor --offline
 nf doctor --api console --scope Org1
 nf doctor --offline --api console
 nf doctor --api digitaladvisor
-nf doctor --json
+nf doctor --format json
 ```
 
 Use `nf config validate` for an offline check in CI. See [ADR-0035](../decisions/0035-nf-doctor-runs-static-environment-and-read-only-live-checks-with-fix-hints.md) and [Configuration: nf doctor or nf config validate](../getting-started/configuration.md#nf-doctor-or-nf-config-validate).
@@ -538,7 +591,7 @@ nf licenses get --all
 nf licenses get -f '{"bu":"Business","env":"Prod"}'
 
 # Write licenses to a CSV file
-nf licenses get --all --csv --output licenses.csv
+nf licenses get --all --output licenses.csv
 
 # Bypass the cache and fetch licenses live from each cluster (slow)
 nf licenses get --all --live
@@ -584,7 +637,7 @@ nf events get --all -n vsa.mlx.nic.detach -n vsa.mlx.nic.attach
 # Sort descending by time and limit to 200 events
 nf events get --all --sort -time -l 200
 
-# Write events to CSV instead of the console
+# Write events to a CSV file instead of stdout
 nf events get --all --output events.csv
 
 # Record Azure maintenance events to the database
@@ -619,8 +672,8 @@ nf cifs session -i 10.1.2.0/24 -f '{"env":"Prod"}'
 # Combine user + IP filters
 nf cifs session --all -u '*jdoe*' -i 10.1.2.0/24
 
-# Render the table and additionally export to CSV
-nf cifs session --all -u jdoe --csv ./jdoe-sessions.csv
+# Export to CSV instead of printing the table
+nf cifs session --all -u jdoe --output ./jdoe-sessions.csv
 ```
 
 ### Configuration
@@ -723,7 +776,7 @@ nf cache cluster show cluster1
 nf cache cluster show cluster1 -s nodes
 
 # Output cached data as JSON
-nf cache cluster show cluster1 --json
+nf cache cluster show cluster1 --format json
 
 # Query specific fields using dot notation
 nf data query -C cluster1 cloud.instance_type
@@ -738,7 +791,7 @@ nf data query --all cloud.instance_type
 nf data query -f '{"env":"Prod"}' cloud.provider cloud.region
 
 # Query with JSON output (for scripting)
-nf data query -C cluster1 cloud.instance_type --json
+nf data query -C cluster1 cloud.instance_type --format json
 
 # Query with raw output (values only, single cluster)
 nf data query -C cluster1 cluster.version.full --raw
@@ -765,15 +818,15 @@ nf data query -C cluster1 nodes[*].name --raw
 # Wildcard with JSON output: a list of {"key", "value"} records per field
 # (not a flat array -- see ADR-0020; this is a breaking change from
 # versions that returned a flat list for wildcard/filter fields)
-nf data query -C cluster1 nodes[*].name --json
+nf data query -C cluster1 nodes[*].name --format json
 # {"cluster1": {"nodes[*].name": [{"key": "node-01", "value": "node-01"}, ...]}}
 
 # CSV output (no identifier column for plain, non-wildcard fields)
-nf data query --all cloud.provider cloud.region --csv
+nf data query --all cloud.provider cloud.region --format csv
 
 # CSV with wildcards: a "key" column is added after "cluster", sourced
 # from the first wildcard/filter field when there are several
-nf data query -C cluster1 nodes[*].name nodes[*].serial_number --csv
+nf data query -C cluster1 nodes[*].name nodes[*].serial_number --format csv
 
 # Filter predicate (select items by field value) -- matches are labelled
 # with an identifier the same way wildcard results are
@@ -799,7 +852,7 @@ nf data query --all 'protocols.cifs_services["security.session_security=none"].s
 nf data query --all 'storage.svm_web_services["name=sysmgr || name=saml"].enabled' --key service_key
 
 # Nested wildcards compose identifiers with '/' (e.g. svm1/vol1)
-nf data query -C cluster1 'storage.svms[*].volumes[*].size' --json
+nf data query -C cluster1 'storage.svms[*].volumes[*].size' --format json
 
 # View cache schema as tree
 nf cache schema
@@ -808,7 +861,7 @@ nf cache schema
 nf cache schema --flat
 
 # Output JSON schema
-nf cache schema --json
+nf cache schema --format json
 
 # Check cache status
 nf cache cluster status
@@ -844,11 +897,11 @@ nf data check --all storage.volumes \
     -w "size > 1073741824" --count
 
 # JSON output for scripting
-nf data check --all nodes -w "model_ = 'FAS8200'" --json
+nf data check --all nodes -w "model_ = 'FAS8200'" --format json
 
 # CSV output
 nf data check --all storage.volumes \
-    -w "state = 'online'" --csv
+    -w "state = 'online'" --format csv
 
 # Query cloud console links
 nf data query -C cluster1 cloud[0].instance_link
@@ -876,10 +929,10 @@ nf data compliance -f '{"env":"Prod"}' -k vol_autosize
 nf data compliance --all -s error
 
 # JSON output for scripting
-nf data compliance --all --json
+nf data compliance --all --format json
 
 # CSV output
-nf data compliance --all --csv
+nf data compliance --all --format csv
 ```
 
 See also: [Compliance Checks user guide](../usage/compliance-checks.md) for the full TOML format, per-cluster overrides, and worked examples.

@@ -45,7 +45,7 @@ class TestCacheSchemaCommand:
 
     def test_schema_json_output(self, runner: CliRunner) -> None:
         """Test JSON schema output with --json flag."""
-        result = runner.invoke(nf, ["cache", "schema", "--json"])
+        result = runner.invoke(nf, ["cache", "schema", "--format", "json"])
 
         assert result.exit_code == 0
         # Should be valid JSON
@@ -95,5 +95,5 @@ class TestCacheSchemaCommand:
 
         assert result.exit_code == 0
         assert "Display the cache metadata schema" in result.output
-        assert "--json" in result.output
+        assert "--format" in result.output
         assert "--flat" in result.output

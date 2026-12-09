@@ -28,7 +28,8 @@ from pynetappfoundry.cache import ClusterMetadataDB
 from pynetappfoundry.cache.query_engine import parse_filter
 from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import ALL_HELP, cluster_selector, csv_option, json_option
+from pynetappfoundry.cli.options import ALL_HELP, cluster_selector, output_options
+from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_text
 from pynetappfoundry.cli.utils import print_warning
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.data._routing import SourceMode
@@ -250,8 +251,7 @@ def _format_display(value: Any) -> str:
     help="Comma-separated field paths for projection.",
 )
 @cluster_selector(all_help=ALL_HELP)
-@json_option()
-@csv_option()
+@output_options("table", "json", "csv")
 @click.option(
     "--count",
     "output_count",
@@ -276,8 +276,7 @@ def check(
     cluster_names: tuple[str, ...],
     filter_str: str | None,
     select_all: bool,
-    output_json: bool,
-    output_csv: bool,
+    output: OutputSpec,
     output_count: bool,
     live: bool = False,
 ) -> None:
@@ -310,13 +309,15 @@ def check(
             -w "size > 1073741824" --count
 
         # JSON output for scripting
-        nf data check --all nodes -w "model = 'FAS8200'" --json
+        nf data check --all nodes -w "model = 'FAS8200'" --format json
 
         # CSV output
         nf data check --all storage.volumes \\
-            -w "state = 'online'" --csv
+            -w "state = 'online'" --format csv
     """
     selection = ClusterSelection.from_params(cluster_names, filter_str, select_all)
+    if output_count:
+        output.reject_with("--count")
     config_dir = ctx.obj.get("config_dir", "config")
 
     # Check if config directory exists
@@ -429,10 +430,10 @@ def check(
     if not all_rows:
         ctx.exit(0)
 
-    if output_json:
-        console.print(_output_json(all_rows))
-    elif output_csv:
-        console.print(_output_csv(all_rows, effective_fields_for_output))
+    if output.format is OutputFormat.JSON:
+        write_text(output, _output_json(all_rows))
+    elif output.format is OutputFormat.CSV:
+        write_text(output, _output_csv(all_rows, effective_fields_for_output))
     else:
         table = _output_table(all_rows, effective_fields_for_output)
         console.print(table)

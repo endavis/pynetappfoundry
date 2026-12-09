@@ -26,11 +26,7 @@ tags:
 nf events get -f '{"name": "cluster1"}' -s error -l 5 --sort -time
 ```
 
-```
-Getting events for cluster1...
-Events written to ems_output.csv
-Total events: 5
-```
+The events print as CSV on stdout. The progress lines `Getting events for cluster1...` and `Total events: 5` go to stderr, so a pipe or redirect gets only the CSV.
 
 - `-f` selects clusters by their inventory fields. Use `-C NAME` for one cluster by name, or `--all` for every cluster. Give exactly one of the three; with none, the command exits 2.
 - `-s` (`--severity`) is one of `emergency`, `alert`, `error`, `notice`, `informational`, `debug`. It sends that level as the filter. Without `-s`, the filter is `*`, so events of every severity are returned.
@@ -42,7 +38,7 @@ Total events: 5
 
 ### 2. Read the CSV
 
-The console prints only the count. The events are in the file, which `--output` names. It defaults to `ems_output.csv` in the directory you ran the command from. It is not placed under `data/`.
+The CSV goes to stdout. Redirect it, or use `--output` (step 3) to write a file.
 
 The header is:
 
@@ -50,7 +46,7 @@ The header is:
 cluster,node,time,name,severity,message
 ```
 
-One row, from the run above:
+One row, from a run like the one above:
 
 ```
 cluster1,node2,2026-11-25 15:56:37+00:00,fabricpool.nearly.full,error,Total; cluster-wide FabricPool space usage of object stores from capacity-licensed providers has nearly reached the licensed limit. Cluster id: <uuid>. Current usage: 105.8TB; licensed capacity: 120TB.
@@ -58,23 +54,13 @@ cluster1,node2,2026-11-25 15:56:37+00:00,fabricpool.nearly.full,error,Total; clu
 
 To make each message fit one CSV field, `nf` removes the `<event name>: ` prefix, replaces commas with semicolons and newlines with spaces. A message that reads `Total, cluster-wide` on the cluster reads `Total; cluster-wide` in the file.
 
-### 3. Choose the file
+### 3. Choose the file or the format
 
 ```bash
 nf events get -f '{"name": "cluster1"}' -s error --output cluster1-errors.csv
 ```
 
-The file is overwritten on every run that finds events. Another run to the default name replaces `ems_output.csv`: the run below, for example, leaves the 3 informational events there and the earlier 5 errors are gone.
-
-```bash
-nf events get -f '{"name": "cluster1"}' -s informational -l 3
-```
-
-```
-Getting events for cluster1...
-Events written to ems_output.csv
-Total events: 3
-```
+The file is overwritten on every run that finds events. A run that finds no events writes no file. The extension picks the format: `--output cluster1-errors.json` writes JSON, and `--format json` prints JSON on stdout. Older versions always wrote `ems_output.csv`; `--output ems_output.csv` keeps that file.
 
 Use `--output` for the file. `-o` is the global `--output-dir` option.
 
@@ -90,10 +76,10 @@ Combine it with `-s` and `-l` to narrow further.
 
 ## Check it worked
 
-The console ends with `Total events: N`, with `N` at most the limit times the number of clusters. Open the CSV and confirm the `severity` column holds only the level you asked for:
+The progress lines end with `Total events: N`, with `N` at most the limit times the number of clusters. Open the CSV and confirm the `severity` column holds only the level you asked for:
 
 ```bash
-head -3 ems_output.csv
+nf events get -f '{"name": "cluster1"}' -s error -l 5 | head -3
 ```
 
 ## If it fails

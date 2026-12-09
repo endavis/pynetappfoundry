@@ -10,14 +10,22 @@ from typing import IO, Any
 
 import click
 
-from pynetappfoundry.cli.utils import console, is_debug_mode, print_error, print_exception
+from pynetappfoundry.cli.utils import (
+    is_debug_mode,
+    message_console,
+    messages_to_stderr,
+    print_error,
+    print_exception,
+)
 
 
 class CliError(click.ClickException):
     """A command error that exits with ``exit_code`` and prints a red message.
 
     Unlike a plain ``ClickException`` the message goes to stdout through the
-    shared console, in red, exactly like ``print_error``. Optional ``hints``
+    shared console, in red, exactly like ``print_error``. In a machine-mode run
+    (``--format json|csv`` or ``--output``) it goes to stderr instead, so stdout
+    stays parseable; see ADR-0043. Optional ``hints``
     are printed after the message as Rich markup lines. With ``exc`` the
     traceback is logged, and printed when ``--debug`` was active.
 
@@ -43,12 +51,14 @@ class CliError(click.ClickException):
         self.exc = exc
         # click calls show() after the context is popped, so capture debug now.
         self.debug = is_debug_mode()
+        # Same for the stream: machine mode is read from the live context.
+        self.stderr = messages_to_stderr()
 
     def show(self, file: IO[Any] | None = None) -> None:
         """Print the message and hints to the shared console (``file`` is ignored)."""
         if self.exc is not None:
-            print_exception(self.message, self.exc, debug=self.debug)
+            print_exception(self.message, self.exc, debug=self.debug, stderr=self.stderr)
         else:
-            print_error(self.message)
+            print_error(self.message, stderr=self.stderr)
         for hint in self.hints:
-            console.print(hint)
+            message_console(self.stderr).print(hint)

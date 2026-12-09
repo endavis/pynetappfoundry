@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import csv
-from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any, cast
 
 import click
@@ -12,7 +9,8 @@ from rich.markup import escape
 from rich.table import Table
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import cluster_selector, csv_option
+from pynetappfoundry.cli.options import cluster_selector, output_options
+from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import console, print_error, print_info
 from pynetappfoundry.core.cluster_entry import ClusterEntry
 from pynetappfoundry.core.config import Config
@@ -26,14 +24,7 @@ LicenseRow = tuple[str, str, str, str, str]
 
 @click.command()
 @cluster_selector()
-@csv_option(param_name="csv_output", help_text="Output to CSV file instead of console table.")
-@click.option(
-    "--output",
-    "output_file",
-    type=click.Path(),
-    default=None,
-    help="CSV output file path (default: timestamped file in output dir).",
-)
+@output_options("table", "json", "csv")
 @click.option(
     "--live",
     "live",
@@ -49,14 +40,14 @@ LicenseRow = tuple[str, str, str, str, str]
 def get(
     config: Config,
     clusters: dict[str, dict[str, Any]],
-    csv_output: bool,
-    output_file: str | None,
+    output: OutputSpec,
 ) -> None:
     """Get license information from clusters.
 
     Retrieves and displays license packages from matching clusters.
     Skips licenses with an empty owner or owner 'none'. A license without
-    an expiry date is shown as 'No expiry'.
+    an expiry date is shown as 'No expiry'. Use --format json or csv for
+    scripting, and --output FILE to write a file.
     """
     all_rows: list[LicenseRow] = []
 
@@ -65,8 +56,10 @@ def get(
         rows = _get_cluster_licenses(name, config)
         all_rows.extend(rows)
 
-    if csv_output:
-        _write_csv(all_rows, config, output_file)
+    if output.format is OutputFormat.CSV:
+        write_csv(output, COLUMNS, all_rows)
+    elif output.format is OutputFormat.JSON:
+        write_json(output, [dict(zip(COLUMNS, row, strict=True)) for row in all_rows], indent=2)
     else:
         _print_table(all_rows)
 
@@ -124,31 +117,3 @@ def _print_table(rows: list[LicenseRow]) -> None:
     for row in rows:
         table.add_row(*(escape(str(cell)) for cell in row))
     console.print(table)
-
-
-def _write_csv(
-    rows: list[LicenseRow],
-    config: Config,
-    output_file: str | None,
-) -> None:
-    """Write license rows to a CSV file.
-
-    Args:
-        rows: License row tuples.
-        config: Application configuration (for default output dir).
-        output_file: Explicit output path, or None for timestamped default.
-    """
-    if output_file:
-        path = Path(output_file)
-    else:
-        timestamp = datetime.now(tz=UTC).strftime("%Y-%m-%d_%H-%M-%S")
-        path = Path(config.output_dir) / f"get_licenses_{timestamp}.csv"
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-
-    with path.open("w", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(COLUMNS)
-        writer.writerows(rows)
-
-    print_info(f"CSV written to {path}")

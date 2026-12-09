@@ -14,7 +14,8 @@ from rich.table import Table
 
 from pynetappfoundry.cache import CacheHistoryDB, is_schema_compatible
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import json_option
+from pynetappfoundry.cli.options import output_options
+from pynetappfoundry.cli.output import OutputSpec, write_json
 from pynetappfoundry.cli.utils import print_warning
 from pynetappfoundry.core.config import Config
 
@@ -61,7 +62,7 @@ def history() -> None:
     "--until",
     help="Filter changes before this date (ISO format).",
 )
-@json_option()
+@output_options("table", "json")
 @click.pass_context
 def list_history(
     ctx: click.Context,
@@ -70,7 +71,7 @@ def list_history(
     offset: int,
     since: str | None,
     until: str | None,
-    output_json: bool,
+    output: OutputSpec,
 ) -> None:
     """List change history events.
 
@@ -111,8 +112,8 @@ def list_history(
 
     db.close()
 
-    if output_json:
-        console.print(json.dumps(records, indent=2, default=str))
+    if output.is_machine:
+        write_json(output, records, indent=2)
         return
 
     if not records:
@@ -154,12 +155,12 @@ def list_history(
 
 @history.command("show")
 @click.argument("change_id", type=int)
-@json_option()
+@output_options("table", "json")
 @click.pass_context
 def show_change(
     ctx: click.Context,
     change_id: int,
-    output_json: bool,
+    output: OutputSpec,
 ) -> None:
     """Show full details of a specific change.
 
@@ -169,7 +170,7 @@ def show_change(
     Examples:
 
         nf cache cluster history show 5           # Show change #5
-        nf cache cluster history show 5 --json    # Output as JSON
+        nf cache cluster history show 5 --format json    # Output as JSON
     """
     config_dir = ctx.obj.get("config_dir", "config")
     config_path = Path.cwd() / config_dir
@@ -188,11 +189,11 @@ def show_change(
     if not record:
         raise CliError(f"Change record #{change_id} not found.")
 
-    if output_json:
+    if output.is_machine:
         # Parse the JSON strings so they're nested properly in output
         before_json = record.get("before_json")
         after_json = record.get("after_json")
-        output = {
+        payload = {
             "id": record["id"],
             "cluster_name": record["cluster_name"],
             "changed_at": record["changed_at"],
@@ -200,7 +201,7 @@ def show_change(
             "before": json.loads(str(before_json)) if before_json else None,
             "after": json.loads(str(after_json)) if after_json else None,
         }
-        console.print(json.dumps(output, indent=2, default=str))
+        write_json(output, payload, indent=2)
         return
 
     # Display formatted output
@@ -225,7 +226,7 @@ def show_change(
     if before_json:
         console.print(
             Panel(
-                "[dim]Use --json flag to see full snapshot data[/dim]",
+                "[dim]Use --format json to see full snapshot data[/dim]",
                 title="Before Snapshot",
                 border_style="yellow",
             )
@@ -235,7 +236,7 @@ def show_change(
 
     console.print(
         Panel(
-            "[dim]Use --json flag to see full snapshot data[/dim]",
+            "[dim]Use --format json to see full snapshot data[/dim]",
             title="After Snapshot",
             border_style="green",
         )
@@ -349,7 +350,7 @@ def show_diff(
     required=True,
     help="Target date (ISO format: YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS).",
 )
-@json_option()
+@output_options("table", "json")
 @click.option(
     "--restore",
     is_flag=True,
@@ -360,7 +361,7 @@ def snapshot_at_date(
     ctx: click.Context,
     cluster: str,
     target_date: str,
-    output_json: bool,
+    output: OutputSpec,
     restore: bool,
 ) -> None:
     """Get the cache state for a cluster at a specific date.
@@ -371,7 +372,7 @@ def snapshot_at_date(
     Examples:
 
         nf cache cluster history snapshot cluster1 --date 2024-01-15
-        nf cache cluster history snapshot cluster1 -d 2024-06-01T12:00:00 --json
+        nf cache cluster history snapshot cluster1 -d 2024-06-01T12:00:00 --format json
         nf cache cluster history snapshot cluster1 -d 2024-01-15 --restore
     """
     config_dir = ctx.obj.get("config_dir", "config")
@@ -391,16 +392,16 @@ def snapshot_at_date(
     if not record:
         raise CliError(f"No snapshot found for '{cluster}' on or before {target_date}.")
 
-    if output_json:
+    if output.is_machine:
         after_json = record.get("after_json")
-        output = {
+        payload = {
             "id": record["id"],
             "cluster_name": record["cluster_name"],
             "snapshot_date": record["changed_at"],
             "requested_date": target_date,
             "metadata": json.loads(str(after_json)) if after_json else None,
         }
-        console.print(json.dumps(output, indent=2, default=str))
+        write_json(output, payload, indent=2)
         return
 
     if restore:
@@ -453,7 +454,7 @@ def snapshot_at_date(
         except json.JSONDecodeError:
             print_warning("Could not parse snapshot data.")
     console.print()
-    console.print("[dim]Use --json to see full snapshot data[/dim]")
+    console.print("[dim]Use --format json to see full snapshot data[/dim]")
     console.print("[dim]Use --restore to restore this snapshot to the active cache[/dim]")
     console.print()
 

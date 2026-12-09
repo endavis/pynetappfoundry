@@ -17,22 +17,22 @@ from pynetappfoundry.cli.options import (
     ALL_CONFIGURED_HELP,
     ALL_HELP,
     CLUSTER_HELP,
-    CSV_HELP,
     FILTER_HELP,
-    JSON_HELP,
+    FORMAT_HELP,
+    OUTPUT_HELP,
     all_option,
     cluster_selector,
-    csv_option,
     filter_option,
-    json_option,
+    output_options,
 )
+from pynetappfoundry.cli.output import OutputSpec
 
 CLI_DIR = Path(pynetappfoundry.cli.__file__).parent
-SHARED_FLAGS = {"--filter", "--json", "--csv", "--all", "--cluster"}
+SHARED_FLAGS = {"--filter", "--format", "--output", "--all", "--cluster"}
 # Whatever this click version reports for an option declared without a default.
 _UNSET_DEFAULT = click.Option(["--x"]).default
 ALLOWED_LOCAL = {
-    ("commands/cifs/session.py", "--csv"),
+    ("commands/utils/sqlite_to_excel.py", "--output"),
     ("commands/config/credentials.py", "--cluster"),
 }
 
@@ -72,27 +72,6 @@ class TestFactories:
     def test_filter_param_name(self) -> None:
         assert _option(filter_option("filter_str")).name == "filter_str"
 
-    def test_json_defaults_and_override(self) -> None:
-        opt = _option(json_option())
-        assert (opt.opts, opt.name, opt.is_flag, opt.help) == (
-            ["--json"],
-            "output_json",
-            True,
-            JSON_HELP,
-        )
-        assert _option(json_option(help_text="Other.")).help == "Other."
-
-    def test_csv_defaults_and_override(self) -> None:
-        opt = _option(csv_option())
-        assert (opt.opts, opt.name, opt.is_flag, opt.help) == (
-            ["--csv"],
-            "output_csv",
-            True,
-            CSV_HELP,
-        )
-        over = _option(csv_option(param_name="csv_output", help_text="X"))
-        assert (over.name, over.help) == ("csv_output", "X")
-
     def test_all_defaults_have_no_short_flag(self) -> None:
         opt = _option(all_option())
         assert (opt.opts, opt.name, opt.is_flag, opt.help) == (
@@ -119,8 +98,6 @@ class TestParsing:
     @pytest.mark.parametrize(
         ("factory", "flag", "name"),
         [
-            (json_option, "--json", "output_json"),
-            (csv_option, "--csv", "output_csv"),
             (all_option, "--all", "query_all"),
         ],
     )
@@ -138,27 +115,20 @@ class TestParsing:
         assert "('query_all', True)" in result.output
 
 
-# (command path, option, param name, flags, is_flag, help)
-_F = ("--filter", "-f")
-_SITES: list[tuple[str, tuple[str, ...], str, bool, str]] = [
-    ("data check", ("--json",), "output_json", True, "Output as JSON."),
-    ("data check", ("--csv",), "output_csv", True, "Output as CSV with header row."),
-    ("data compliance", ("--json",), "output_json", True, "Output as JSON."),
-    ("data compliance", ("--csv",), "output_csv", True, "Output as CSV with header row."),
-    ("cache cluster history list", ("--json",), "output_json", True, "Output as JSON."),
-    ("cache cluster history show", ("--json",), "output_json", True, "Output as JSON."),
-    ("cache cluster history snapshot", ("--json",), "output_json", True, "Output as JSON."),
-    ("data query", ("--json",), "output_json", True, "Output as JSON."),
-    ("data query", ("--csv",), "output_csv", True, "Output as CSV with header row."),
-    ("cache schema", ("--json",), "output_json", True, "Output as JSON schema."),
-    ("cache cluster show", ("--json",), "output_json", True, "Output as JSON."),
-    (
-        "licenses get",
-        ("--csv",),
-        "csv_output",
-        True,
-        "Output to CSV file instead of console table.",
-    ),
+# (command path, supported formats, default)
+OUTPUT_COMMANDS: list[tuple[str, list[str], str]] = [
+    ("data query", ["table", "json", "csv"], "table"),
+    ("data check", ["table", "json", "csv"], "table"),
+    ("data compliance", ["table", "json", "csv"], "table"),
+    ("cache cluster show", ["table", "json"], "table"),
+    ("cache cluster history list", ["table", "json"], "table"),
+    ("cache cluster history show", ["table", "json"], "table"),
+    ("cache cluster history snapshot", ["table", "json"], "table"),
+    ("cache schema", ["table", "json"], "table"),
+    ("doctor", ["table", "json"], "table"),
+    ("licenses get", ["table", "json", "csv"], "table"),
+    ("events get", ["json", "csv"], "csv"),
+    ("cifs session", ["table", "json", "csv"], "table"),
 ]
 
 
@@ -171,33 +141,76 @@ def _resolve(path: str) -> click.Command:
     return cmd
 
 
-class TestDeclarationSnapshot:
-    """Converted commands keep the declaration they had before the refactor."""
+class TestOutputOptions:
+    """``output_options`` and the 12 commands that carry it."""
 
-    @pytest.mark.parametrize(("path", "opts", "name", "is_flag", "help_text"), _SITES)
-    def test_site(
-        self, path: str, opts: tuple[str, ...], name: str, is_flag: bool, help_text: str
+    def test_declaration(self) -> None:
+        @click.command()
+        @output_options("table", "json", default="table")
+        def cmd(output: object) -> None:
+            click.echo(repr(output))
+
+        opts = {p.name: p for p in cmd.params if isinstance(p, click.Option)}
+        assert list(opts) == ["output_format", "output_path"]
+        assert opts["output_format"].opts == ["--format"]
+        assert isinstance(opts["output_format"].type, click.Choice)
+        assert list(opts["output_format"].type.choices) == ["table", "json"]
+        assert opts["output_format"].help == FORMAT_HELP.format(default="table")
+        assert opts["output_path"].opts == ["--output"]
+        assert opts["output_path"].help == OUTPUT_HELP
+        path_type = opts["output_path"].type
+        assert isinstance(path_type, click.Path)
+        assert path_type.dir_okay is False
+
+    def test_injects_output_spec(self) -> None:
+        @click.command()
+        @output_options("table", "json")
+        def cmd(output: OutputSpec) -> None:
+            click.echo(f"{output.format.value}|{output.path}")
+
+        assert CliRunner().invoke(cmd, []).output.strip() == "table|None"
+        assert CliRunner().invoke(cmd, ["--format", "json"]).output.strip() == "json|None"
+
+    @pytest.mark.parametrize(("path", "formats", "default"), OUTPUT_COMMANDS)
+    def test_command_declares_options(self, path: str, formats: list[str], default: str) -> None:
+        params = {p.name: p for p in _resolve(path).params if isinstance(p, click.Option)}
+        fmt = params["output_format"]
+        assert isinstance(fmt.type, click.Choice)
+        assert list(fmt.type.choices) == formats
+        assert f"default: {default}" in (fmt.help or "")
+        assert params["output_path"].opts == ["--output"]
+        assert fmt.opts == ["--format"]
+
+    @pytest.mark.parametrize(("path", "formats", "default"), OUTPUT_COMMANDS)
+    def test_bad_extension_exits_2(
+        self, path: str, formats: list[str], default: str, tmp_path: Path
     ) -> None:
-        cmd = _resolve(path)
-        (opt,) = [p for p in cmd.params if isinstance(p, click.Option) and p.opts == list(opts)]
-        assert opt.name == name
-        assert opt.secondary_opts == []
-        assert opt.is_flag is is_flag
-        assert opt.multiple is False
-        # Flags without an explicit default report the unset sentinel; click resolves it to False.
-        assert opt.default in ((False, _UNSET_DEFAULT) if is_flag else (_UNSET_DEFAULT,))
-        assert opt.type.name == ("boolean" if is_flag else "text")
-        assert opt.help == help_text
+        required = {
+            "data query": ["a.b"],
+            "data check": ["storage.volumes"],
+            "cache cluster history show": ["1"],
+            "cache cluster history snapshot": ["c1", "--date", "2025-01-01"],
+        }.get(path, [])
+        result = CliRunner().invoke(
+            nf, [*path.split(), *required, "--output", str(tmp_path / "x.txt")]
+        )
+        assert result.exit_code == 2, result.output
+        assert "Cannot infer the format" in result.output
 
-    def test_cifs_csv_stays_a_path_option(self) -> None:
-        (opt,) = [
-            p
-            for p in _resolve("cifs session").params
-            if isinstance(p, click.Option) and "--csv" in p.opts
-        ]
-        assert opt.opts == ["--csv", "-c"]
-        assert opt.name == "csv_path"
-        assert isinstance(opt.type, click.Path)
+    def test_no_command_declares_json_or_csv_flags(self) -> None:
+        """The old ``--json`` and ``--csv`` flags are gone from the whole tree."""
+        found: list[str] = []
+
+        def walk(cmd: click.Command, path: str) -> None:
+            for param in cmd.params:
+                if isinstance(param, click.Option) and {"--json", "--csv"} & set(param.opts):
+                    found.append(f"{path}: {param.opts}")
+            if isinstance(cmd, click.Group):
+                for name, sub in cmd.commands.items():
+                    walk(sub, f"{path} {name}")
+
+        walk(nf, "nf")
+        assert found == []
 
 
 class TestHelpSmoke:
@@ -216,7 +229,10 @@ class TestHelpSmoke:
                 ["-C, --cluster", "-a, --all", "-f, --filter"],
             ),
             (["reports", "locks", "--help"], ["-C, --cluster", "-a, --all", "-f, --filter"]),
-            (["cifs", "session", "--help"], ["-C, --cluster", "-f, --filter", "-c, --csv PATH"]),
+            (
+                ["cifs", "session", "--help"],
+                ["-C, --cluster", "-f, --filter", "--format [table|json|csv]", "--output FILE"],
+            ),
         ],
     )
     def test_help(self, args: list[str], expected: list[str]) -> None:
@@ -346,10 +362,10 @@ def test_guard_detects_hand_written_options(tmp_path: Path) -> None:
     (tmp_path / "sample.py").write_text(
         "import click\n"
         "from click import option\n"
-        '@click.option("--json", "output_json", is_flag=True)\n'
+        '@click.option("--format", "output_format")\n'
         '@option("--all")\n'
         "def f() -> None:\n"
-        '    """Mentions "--json" and click.option("--csv")."""\n',
+        '    """Mentions "--format" and click.option("--output")."""\n',
         encoding="utf-8",
     )
-    assert _shared_flag_hits(tmp_path) == {("sample.py", "--json"), ("sample.py", "--all")}
+    assert _shared_flag_hits(tmp_path) == {("sample.py", "--format"), ("sample.py", "--all")}

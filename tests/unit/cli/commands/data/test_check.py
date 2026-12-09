@@ -242,7 +242,8 @@ base_api_path = "/api"
                 "nodes",
                 "-F",
                 "name,uuid",
-                "--json",
+                "--format",
+                "json",
             ],
         )
 
@@ -288,7 +289,8 @@ base_api_path = "/api"
                 "nodes",
                 "-F",
                 "name,serial_number",
-                "--csv",
+                "--format",
+                "csv",
             ],
         )
 

@@ -55,28 +55,23 @@ Add `--live` to read the licenses from the clusters instead of the cache. It is 
 ### 2. Export to CSV
 
 ```bash
-nf licenses get -f '{"name": "cluster1"}' --csv
+nf licenses get -f '{"name": "cluster1"}' --format csv
 ```
 
-```
-Getting licenses for cluster1...
-CSV written to data/licenses_get/output/get_licenses_2026-11-25_16-11-41.csv
-```
-
-The file has the same five columns, one row per license:
+The CSV goes to stdout, and the `Getting licenses for cluster1...` line goes to stderr. It has the same five columns, one row per license:
 
 ```
 Cluster,License Description,Node,Serial #,Expiration
 cluster1,NFS License,cluster1,<serial>,No expiry
 ```
 
-The file name carries a timestamp, so a rerun writes a new file. Name the file yourself with `--output`; `nf` creates missing parent directories and overwrites an existing file:
+Write a file with `--output`; `nf` creates missing parent directories and overwrites an existing file. The extension picks the format, so `licenses.json` writes JSON:
 
 ```bash
-nf licenses get --all --csv --output licenses.csv
+nf licenses get --all --output licenses.csv
 ```
 
-`--output` is used only together with `--csv`.
+`--output` needs a `.csv` or `.json` extension, or a `--format`. Older versions wrote a timestamped file for `--csv`; that is gone.
 
 ### 3. Run the license check
 
@@ -132,10 +127,10 @@ So a failed send shows in the exit code. See [Run nf unattended](run-unattended.
 ## Check it worked
 
 ```bash
-nf licenses get -f '{"name": "cluster1"}' --csv --output licenses.csv
+nf licenses get -f '{"name": "cluster1"}' --output licenses.csv
 ```
 
-The command prints `CSV written to licenses.csv`. Open the file: the first line is `Cluster,License Description,Node,Serial #,Expiration`. Then:
+The command prints `CSV written to licenses.csv` on stderr. Open the file: the first line is `Cluster,License Description,Node,Serial #,Expiration`. Then:
 
 ```bash
 nf licenses check -f '{"name": "cluster1"}' --no-send-email

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
@@ -11,7 +13,6 @@ from click.testing import CliRunner
 from pynetappfoundry.cli.commands.licenses.get import (
     _get_cluster_licenses,
     _print_table,
-    _write_csv,
     get,
 )
 from pynetappfoundry.models.ontap.cluster.licensing.licenses.model import (
@@ -211,63 +212,6 @@ class TestPrintTable:
         mock_console.print.assert_called_once()
 
 
-class TestWriteCsv:
-    """Tests for _write_csv."""
-
-    def test_creates_csv_file(self, tmp_path: Path, mock_config: MagicMock) -> None:
-        """Test that CSV file is created at specified path."""
-        output = tmp_path / "licenses.csv"
-        rows = [("cluster1", "Base License", "node1", "SN-001", "2026-12-31")]
-
-        _write_csv(rows, mock_config, str(output))
-
-        assert output.exists()
-
-    def test_csv_has_header_and_data(self, tmp_path: Path, mock_config: MagicMock) -> None:
-        """Test that CSV contains header and data rows."""
-        output = tmp_path / "licenses.csv"
-        rows = [
-            ("cluster1", "Base License", "node1", "SN-001", "2026-12-31"),
-            ("cluster2", "NFS License", "node2", "SN-002", "2027-06-30"),
-        ]
-
-        _write_csv(rows, mock_config, str(output))
-
-        content = output.read_text()
-        lines = content.strip().split("\n")
-        assert len(lines) == 3  # header + 2 data rows
-        assert "Cluster" in lines[0]
-        assert "License Description" in lines[0]
-        assert "cluster1" in lines[1]
-        assert "cluster2" in lines[2]
-
-    def test_csv_default_path(self, tmp_path: Path, mock_config: MagicMock) -> None:
-        """Test timestamped default path when output_file is None."""
-        mock_config.output_dir = tmp_path
-
-        _write_csv([], mock_config, None)
-
-        csv_files = list(tmp_path.glob("get_licenses_*.csv"))
-        assert len(csv_files) == 1
-
-    def test_csv_custom_path(self, tmp_path: Path, mock_config: MagicMock) -> None:
-        """Test custom output path."""
-        output = tmp_path / "subdir" / "custom.csv"
-        _write_csv([], mock_config, str(output))
-
-        assert output.exists()
-
-    def test_csv_empty_rows(self, tmp_path: Path, mock_config: MagicMock) -> None:
-        """Test CSV with no data rows still has header."""
-        output = tmp_path / "empty.csv"
-        _write_csv([], mock_config, str(output))
-
-        content = output.read_text()
-        lines = content.strip().split("\n")
-        assert len(lines) == 1  # header only
-        assert "Cluster" in lines[0]
-
-
 class TestLiveFlag:
     """Tests for the --live CLI flag wiring."""
 
@@ -319,13 +263,13 @@ class TestOutputOption:
 
     def test_short_o_rejected(self, tmp_path: Path) -> None:
         """`-o` is not an option of `licenses get`."""
-        result = CliRunner().invoke(get, ["--csv", "-o", str(tmp_path / "l.csv")])
+        result = CliRunner().invoke(get, ["--all", "-o", str(tmp_path / "l.csv")])
         assert result.exit_code != 0
         assert "No such option" in result.output
 
     def test_long_output_accepted(self) -> None:
         """`--output` is declared and `-o` is not."""
-        opt = next(p for p in get.params if p.name == "output_file")
+        opt = next(p for p in get.params if p.name == "output_path")
         assert opt.opts == ["--output"]
         assert opt.secondary_opts == []
 
@@ -339,3 +283,66 @@ class TestHelpText:
         assert "without expiry or" not in doc
         assert "Flags clusters missing" not in doc
         assert "No expiry" in doc
+
+
+_ROW = ("c1", "NFS", "node-1", "123", "2030-01-01")
+
+
+def _invoke_with_rows(args: list[str]) -> object:
+    """Run `licenses get` with one cluster whose licenses are `_ROW`."""
+    with (
+        patch("pynetappfoundry.cli.decorators.Config") as mock_config_cls,
+        patch(
+            "pynetappfoundry.cli.commands.licenses.get._get_cluster_licenses",
+            return_value=[_ROW],
+        ),
+    ):
+        mock_config_cls.return_value.get_clusters.return_value = {"c1": {}}
+        mock_config_cls.return_value.data = {"clusters": {"c1": {}}}
+        return CliRunner().invoke(get, args, obj={})
+
+
+class TestFormats:
+    """`--format` and `--output` replace the old `--csv` flag."""
+
+    def test_csv_on_stdout(self) -> None:
+        """`--format csv` prints the header and rows on stdout."""
+        result: Any = _invoke_with_rows(["--all", "--format", "csv"])
+        assert result.exit_code == 0, result.output
+        lines = result.stdout.splitlines()
+        assert lines[0] == "Cluster,License Description,Node,Serial #,Expiration"
+        assert lines[1] == "c1,NFS,node-1,123,2030-01-01"
+
+    def test_json_keyed_by_column_names(self) -> None:
+        """`--format json` is a list of objects keyed by the CSV columns."""
+        result: Any = _invoke_with_rows(["--all", "--format", "json"])
+        assert result.exit_code == 0, result.output
+        data = json.loads(result.stdout)
+        assert data == [
+            {
+                "Cluster": "c1",
+                "License Description": "NFS",
+                "Node": "node-1",
+                "Serial #": "123",
+                "Expiration": "2030-01-01",
+            }
+        ]
+        assert "Getting licenses" in result.stderr
+
+    def test_output_file_infers_csv(self, tmp_path: Path) -> None:
+        """`--output x.csv` writes a file with the header row."""
+        target = tmp_path / "sub" / "l.csv"
+        result: Any = _invoke_with_rows(["--all", "--output", str(target)])
+        assert result.exit_code == 0, result.output
+        assert target.read_text(encoding="utf-8").startswith("Cluster,License Description")
+
+    def test_output_with_unknown_extension_exits_2(self, tmp_path: Path) -> None:
+        """`--output x.txt` cannot infer a format."""
+        result: Any = _invoke_with_rows(["--all", "--output", str(tmp_path / "l.txt")])
+        assert result.exit_code == 2
+
+    def test_csv_and_json_flags_removed(self) -> None:
+        """`--csv` and `--json` are gone."""
+        names = {o for p in get.params for o in p.opts}
+        assert "--csv" not in names
+        assert "--json" not in names
