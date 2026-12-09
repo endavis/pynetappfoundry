@@ -1,4 +1,4 @@
-"""Shared ONTAP connectivity probe used by ``nf utils validate`` and ``nf doctor``."""
+"""Shared ONTAP connectivity probe used by ``nf doctor``."""
 
 from __future__ import annotations
 

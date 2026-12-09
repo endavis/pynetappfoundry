@@ -37,7 +37,6 @@ _ALLOWLIST: frozenset[str] = frozenset(
         "cli/commands/cache/cluster/refresh.py",
         "cli/commands/cache/cluster/inspect.py",
         "cli/commands/utils/run_cmd.py",
-        "cli/commands/utils/validate.py",
         "clients/ontap/api.py",
         "clients/ontap/cli.py",
         "query/queryset.py",
