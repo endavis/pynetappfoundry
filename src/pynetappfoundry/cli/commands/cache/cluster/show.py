@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 
@@ -15,7 +14,8 @@ from rich.tree import Tree
 from pynetappfoundry.cache import ClusterMetadataDB
 from pynetappfoundry.cache.db import all_realtime_attrs
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import json_option
+from pynetappfoundry.cli.options import output_options
+from pynetappfoundry.cli.output import OutputSpec, write_json
 from pynetappfoundry.cli.utils import (
     format_value_markup,
     print_warning,
@@ -124,9 +124,9 @@ def _build_tree_from_dict(
     ),
     help="Show only a specific section.",
 )
-@json_option()
+@output_options("table", "json")
 @click.pass_context
-def show(ctx: click.Context, cluster: str | None, section: str | None, output_json: bool) -> None:
+def show(ctx: click.Context, cluster: str | None, section: str | None, output: OutputSpec) -> None:
     """Display cached metadata for a cluster.
 
     If CLUSTER is not specified, lists all cached clusters.
@@ -136,7 +136,7 @@ def show(ctx: click.Context, cluster: str | None, section: str | None, output_js
         nf cache cluster show                    # List cached clusters
         nf cache cluster show cluster1           # Show all cached data
         nf cache cluster show cluster1 -s nodes  # Show only nodes
-        nf cache cluster show cluster1 --json    # Output as JSON
+        nf cache cluster show cluster1 --format json    # Output as JSON
     """
     config_dir = ctx.obj.get("config_dir", "config")
 
@@ -155,6 +155,10 @@ def show(ctx: click.Context, cluster: str | None, section: str | None, output_js
     if not cluster:
         # List all cached clusters
         clusters = db.list_clusters()
+        if output.is_machine:
+            db.close()
+            write_json(output, clusters, indent=2)
+            return
         if not clusters:
             print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
             ctx.exit(0)
@@ -193,9 +197,9 @@ def show(ctx: click.Context, cluster: str | None, section: str | None, output_js
 
     rt = all_realtime_attrs()
 
-    if output_json:
+    if output.is_machine:
         data = _strip_realtime_fields(metadata.model_dump(mode="json"), rt)
-        console.print_json(json.dumps(data, indent=2))
+        write_json(output, data, indent=2)
         return
 
     # Build display tree

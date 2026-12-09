@@ -169,7 +169,16 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "cluster", "show", "test-cluster", "--json"],
+            [
+                "-c",
+                str(mock_config_dir),
+                "cache",
+                "cluster",
+                "show",
+                "test-cluster",
+                "--format",
+                "json",
+            ],
         )
 
         assert result.exit_code == 0

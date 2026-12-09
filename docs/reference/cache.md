@@ -581,7 +581,7 @@ nf cache cluster history list -n 50 --offset 20
 nf cache cluster history show 5
 
 # Output as JSON
-nf cache cluster history show 5 --json
+nf cache cluster history show 5 --format json
 
 # Show formatted diff
 nf cache cluster history diff 5
@@ -598,7 +598,7 @@ nf cache cluster history diff 5 -c storage.aggregates
 nf cache cluster history snapshot cluster1 --date 2024-01-15
 
 # Get full JSON snapshot
-nf cache cluster history snapshot cluster1 -d 2024-06-01T12:00:00 --json
+nf cache cluster history snapshot cluster1 -d 2024-06-01T12:00:00 --format json
 
 # Restore cache to a previous state
 nf cache cluster history snapshot cluster1 -d 2024-01-15 --restore
@@ -620,7 +620,7 @@ nf data check -C cluster1 storage.volumes \
     -F name,svm.name,autosize.mode
 
 # Check all cached clusters, JSON output
-nf data check --all nodes -w "model = 'FAS8200'" --json
+nf data check --all nodes -w "model = 'FAS8200'" --format json
 
 # Filter clusters first with --filter (-f), then run the data check
 nf data check -f '{"env":"Prod"}' storage.volumes \
@@ -677,7 +677,7 @@ for debugging field-mapping issues.
 
 ```bash
 nf cache cluster show cluster1
-nf cache cluster show cluster1 storage.volumes --json
+nf cache cluster show cluster1 storage.volumes --format json
 nf cache cluster inspect cluster1 volume-name storage.volumes
 ```
 
@@ -690,7 +690,7 @@ discovering valid paths for `query`, `check`, and `history diff -c`.
 ```bash
 nf cache schema
 nf cache schema --flat
-nf cache schema --json
+nf cache schema --format json
 ```
 
 ### Cluster cache status (`nf cache cluster status`)
@@ -740,7 +740,7 @@ else:
 |-----------|------------------------------|
 | `cache refresh` | Treats as initial capture, logs warning |
 | `history snapshot --restore` | Rejects with error message |
-| `history show --json` | Returns raw JSON (no validation) |
+| `history show --format json` | Returns raw JSON (no validation) |
 | `history diff` | Shows summary from stored data |
 
 ## Schema Update Checklist
@@ -795,7 +795,7 @@ When modifying the cache schema, work through this checklist:
 #### Option 1: Clean break (recommended for major changes)
 
 Set `METADATA_SCHEMA_MIN_COMPATIBLE` to the new version. Old snapshots
-become read-only (viewable via `--json` but not restorable).
+become read-only (viewable via `--format json` but not restorable).
 
 ```python
 METADATA_SCHEMA_VERSION = "3.0"
@@ -1135,7 +1135,7 @@ version.
 
 **Solution:**
 
-- Use `--json` to view the raw data.
+- Use `--format json` to view the raw data.
 - Manually extract needed information.
 - Or refresh the cache to create a new snapshot.
 

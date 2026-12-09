@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -11,7 +11,6 @@ import pytest
 from pynetappfoundry.cache._registry import model_registry
 from pynetappfoundry.cli.commands.events.get import (
     _get_cluster_events,
-    _write_csv,
     clean_message,
 )
 from pynetappfoundry.models.ontap.support.ems.events import OntapEmsEventResponse
@@ -54,90 +53,6 @@ class TestCleanMessage:
         """Test message that doesn't contain the event name prefix."""
         result = clean_message("Some other message", "vsa.event")
         assert result == "Some other message"
-
-
-class TestWriteCsv:
-    """Tests for _write_csv function."""
-
-    def test_creates_csv_file(self, tmp_path: Path) -> None:
-        """Test that CSV file is created."""
-        output_path = tmp_path / "events.csv"
-        events = [
-            {
-                "cluster": "cluster1",
-                "node": "node-01",
-                "time": "2024-01-15T10:00:00",
-                "name": "vsa.event",
-                "severity": "error",
-                "message": "Test message",
-            }
-        ]
-        _write_csv(output_path, events)
-        assert output_path.exists()
-
-    def test_csv_has_header(self, tmp_path: Path) -> None:
-        """Test that CSV has correct headers."""
-        output_path = tmp_path / "events.csv"
-        events = [
-            {
-                "cluster": "cluster1",
-                "node": "node-01",
-                "time": "2024-01-15T10:00:00",
-                "name": "vsa.event",
-                "severity": "error",
-                "message": "Test message",
-            }
-        ]
-        _write_csv(output_path, events)
-
-        content = output_path.read_text()
-        lines = content.strip().split("\n")
-        header = lines[0]
-        assert "cluster" in header
-        assert "node" in header
-        assert "time" in header
-        assert "severity" in header
-        assert "name" in header
-        assert "message" in header
-
-    def test_csv_has_data_rows(self, tmp_path: Path) -> None:
-        """Test that CSV contains data rows."""
-        output_path = tmp_path / "events.csv"
-        events = [
-            {
-                "cluster": "cluster1",
-                "node": "node-01",
-                "time": "2024-01-15T10:00:00",
-                "name": "vsa.event",
-                "severity": "error",
-                "message": "Test message 1",
-            },
-            {
-                "cluster": "cluster2",
-                "node": "node-02",
-                "time": "2024-01-15T11:00:00",
-                "name": "vsa.other",
-                "severity": "warning",
-                "message": "Test message 2",
-            },
-        ]
-        _write_csv(output_path, events)
-
-        content = output_path.read_text()
-        lines = content.strip().split("\n")
-        # Header + 2 data rows
-        assert len(lines) == 3
-
-    def test_csv_empty_events(self, tmp_path: Path) -> None:
-        """Test CSV creation with empty events list."""
-        output_path = tmp_path / "events.csv"
-        events: list[dict[str, Any]] = []
-        _write_csv(output_path, events)
-
-        content = output_path.read_text()
-        lines = content.strip().split("\n")
-        # Only header
-        assert len(lines) == 1
 
 
 class TestGetClusterEvents:
@@ -395,7 +310,7 @@ class TestOutputOption:
         """`--output` is declared and `-o` is not."""
         from pynetappfoundry.cli.commands.events.get import get
 
-        opt = next(p for p in get.params if p.name == "output")
+        opt = next(p for p in get.params if p.name == "output_path")
         assert opt.opts == ["--output"]
         assert opt.secondary_opts == []
 
@@ -460,3 +375,54 @@ class TestGetExitCode:
         """A readable cluster with no events still exits 0."""
         result, _ = self._invoke({"good": []}, tmp_path)
         assert result.exit_code == 0
+
+
+class TestFormats:
+    """CSV on stdout by default; `--format json` and `--output` pick others."""
+
+    EVENT: ClassVar[dict[str, str]] = {
+        "cluster": "c1",
+        "node": "n1",
+        "time": "t",
+        "name": "x",
+        "severity": "error",
+        "message": "m",
+    }
+
+    def _invoke(self, args: list[str]) -> Any:
+        from click.testing import CliRunner
+
+        from pynetappfoundry.cli.commands.events.get import get
+
+        config = MagicMock()
+        config.get_clusters.return_value = {"c1": {"ip": "10.0.0.1"}}
+        with (
+            patch("pynetappfoundry.cli.decorators.Config", return_value=config),
+            patch("pynetappfoundry.cli.decorators.setup_logger"),
+            patch(f"{MODULE}._get_cluster_events", return_value=[self.EVENT]),
+        ):
+            return CliRunner().invoke(get, ["--all", *args], obj={})
+
+    def test_default_is_csv_on_stdout(self) -> None:
+        """With no options the CSV goes to stdout and messages to stderr."""
+        result = self._invoke([])
+        assert result.exit_code == 0, result.output
+        lines = result.stdout.splitlines()
+        assert lines[0] == "cluster,node,time,name,severity,message"
+        assert lines[1] == "c1,n1,t,x,error,m"
+        assert "Getting events" in result.stderr
+
+    def test_json_to_file_by_extension(self, tmp_path: Path) -> None:
+        """`--output e.json` writes the event dicts as JSON."""
+        import json
+
+        target = tmp_path / "e.json"
+        result = self._invoke(["--output", str(target)])
+        assert result.exit_code == 0, result.output
+        assert json.loads(target.read_text(encoding="utf-8")) == [self.EVENT]
+        assert result.stdout.strip() == ""
+
+    def test_table_is_not_offered(self) -> None:
+        """`events get` has no table format."""
+        result = self._invoke(["--format", "table"])
+        assert result.exit_code == 2

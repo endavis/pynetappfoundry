@@ -13,7 +13,8 @@ from rich.panel import Panel
 from rich.tree import Tree
 
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import filter_option, json_option
+from pynetappfoundry.cli.options import filter_option, output_options
+from pynetappfoundry.cli.output import OutputSpec, write_json
 from pynetappfoundry.core.config import Config, ConfigurationError
 from pynetappfoundry.core.config_checks import (
     CheckResult,
@@ -122,7 +123,7 @@ def _render(groups: list[_Group], tree: Tree) -> tuple[list[str], list[str]]:
     help="Check only this scope's settings, objects and accounts.",
 )
 @filter_option()
-@json_option("Output results as JSON.")
+@output_options("table", "json")
 @click.pass_context
 def doctor(
     ctx: click.Context,
@@ -130,7 +131,7 @@ def doctor(
     api: str | None,
     scope: str | None,
     filter: str | None,  # click parameter name set by filter_option()
-    output_json: bool,
+    output: OutputSpec,
 ) -> None:
     """Check configuration, environment and API access, with a fix hint per problem.
 
@@ -197,7 +198,7 @@ def doctor(
     failed = counts[CheckStatus.ERROR.value]
     summary = ", ".join(f"{counts[s.value]} {s.value}" for s in CheckStatus)
 
-    if output_json:
+    if output.is_machine:
         document = {
             "sections": [
                 {
@@ -210,7 +211,7 @@ def doctor(
             "summary": counts,
             "offline": offline,
         }
-        click.echo(json.dumps(document, indent=2))
+        write_json(output, document, indent=2)
         if failed:
             ctx.exit(1)
         return

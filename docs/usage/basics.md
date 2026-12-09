@@ -270,7 +270,7 @@ Step by step: [Find expiring licenses and export them to CSV](../how-to/check-li
 nf licenses get --all
 
 # Export licenses to CSV
-nf licenses get --all --csv --output licenses.csv
+nf licenses get --all --output licenses.csv
 ```
 
 ### Reports

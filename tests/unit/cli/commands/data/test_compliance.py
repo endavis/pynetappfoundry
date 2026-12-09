@@ -270,7 +270,16 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "data", "compliance", "-C", "cluster1", "--json"],
+            [
+                "-c",
+                str(mock_config_dir),
+                "data",
+                "compliance",
+                "-C",
+                "cluster1",
+                "--format",
+                "json",
+            ],
         )
 
         assert result.exit_code == 1
@@ -305,7 +314,7 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "data", "compliance", "-C", "cluster1", "--csv"],
+            ["-c", str(mock_config_dir), "data", "compliance", "-C", "cluster1", "--format", "csv"],
         )
 
         assert result.exit_code == 1
@@ -484,7 +493,8 @@ severity = "error"
                 "cluster1",
                 "-s",
                 "error",
-                "--json",
+                "--format",
+                "json",
             ],
         )
 
@@ -595,7 +605,7 @@ class TestComplianceRuleErrors:
             patch(self.P + "ClusterMetadataDB"),
             patch(self.P + "run_compliance_checks", return_value=[self._violation()]),
         ):
-            result = self._invoke(runner, config_dir, "--json")
+            result = self._invoke(runner, config_dir, "--format", "json")
 
         assert result.exit_code == 2
         assert "boom-reason" in result.stderr

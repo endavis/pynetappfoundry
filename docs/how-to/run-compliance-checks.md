@@ -101,10 +101,10 @@ Exactly one of `-C`, `--all` or `-f` is required. With none, the command prints 
 
 ### 5. Read the matches
 
-The table counts the matches. To see which records matched, use `--json`. Each result carries the whole record in `matches`, which is long, so the output below keeps only the `name` of each match:
+The table counts the matches. To see which records matched, use `--format json`. Each result carries the whole record in `matches`, which is long, so the output below keeps only the `name` of each match:
 
 ```bash
-nf data compliance -C cluster1 --json
+nf data compliance -C cluster1 --format json
 ```
 
 ```json
@@ -135,10 +135,10 @@ nf data compliance -C cluster1 --json
 ]
 ```
 
-For a spreadsheet, `--csv` prints one line per result and no matches:
+For a spreadsheet, `--format csv` prints one line per result and no matches:
 
 ```bash
-nf data compliance --all --csv
+nf data compliance --all --format csv
 ```
 
 ```

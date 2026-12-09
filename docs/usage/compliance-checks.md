@@ -170,8 +170,8 @@ Usage: nf data compliance [OPTIONS]
 Give exactly one of `-C`, `--all` and `-f`; with none, or with more than one, the command exits 2.
 | `-k, --check TEXT` | Run only the named compliance rule (the TOML key). |
 | `-s, --severity [info\|warning\|error]` | Minimum severity to report. `warning` hides `info`; `error` hides everything below. |
-| `--json` | Emit results as JSON. |
-| `--csv` | Emit results as CSV with a header row. |
+| `--format [table\|json\|csv]` | Output format (default: table). `json` emits results as JSON, `csv` as CSV with a header row. |
+| `--output FILE` | Write JSON or CSV to FILE; the extension picks the format. |
 | `--help` | Show the inline help and exit. |
 
 ### Examples
@@ -190,10 +190,10 @@ nf data compliance -f '{"env":"Prod"}' -k vol_autosize
 nf data compliance --all -s error
 
 # JSON for scripting
-nf data compliance --all --json
+nf data compliance --all --format json
 
 # CSV for spreadsheets / Splunk ingest
-nf data compliance --all --csv > violations.csv
+nf data compliance --all --output violations.csv
 ```
 
 ### Example output
@@ -206,7 +206,7 @@ error     prod-cluster1  vol_autosize   12       Volumes must have autosize set 
 warning   prod-cluster2  node_down      1        All nodes must be up
 ```
 
-JSON (`--json`):
+JSON (`--format json`):
 
 ```json
 [
@@ -222,7 +222,7 @@ JSON (`--json`):
 ]
 ```
 
-CSV (`--csv`):
+CSV (`--format csv`):
 
 ```csv
 severity,cluster,rule,match_count,description
@@ -378,7 +378,7 @@ jobs:
 ```
 
 If `nf data compliance --all` exits `1` (violations) or `2` (error), the
-job fails and the workflow turns red. Pipe `--json` or `--csv` into an
+job fails and the workflow turns red. Pipe `--format json` or `--format csv` into an
 artifact upload step if you want to publish the report.
 
 ## Related

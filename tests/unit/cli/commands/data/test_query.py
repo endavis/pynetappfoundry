@@ -236,7 +236,8 @@ base_api_path = "/api"
                 "-C",
                 "test-cluster",
                 "cloud[0].instance_type",
-                "--json",
+                "--format",
+                "json",
             ],
         )
 
@@ -582,7 +583,8 @@ base_api_path = "/api"
                 "cloud[0].provider",
                 "cloud[0].region",
                 "cluster.version.full",
-                "--json",
+                "--format",
+                "json",
             ],
         )
 
@@ -735,7 +737,8 @@ base_api_path = "/api"
                 "-C",
                 "test-cluster",
                 "nodes[*].name",
-                "--json",
+                "--format",
+                "json",
             ],
         )
 
@@ -838,7 +841,8 @@ base_api_path = "/api"
                 "test-cluster",
                 "cloud[0].provider",
                 "cloud[0].region",
-                "--csv",
+                "--format",
+                "csv",
             ],
         )
 
@@ -886,7 +890,8 @@ base_api_path = "/api"
                 "--all",
                 "cloud[0].provider",
                 "cloud[0].region",
-                "--csv",
+                "--format",
+                "csv",
             ],
         )
 
@@ -920,7 +925,8 @@ base_api_path = "/api"
                 "test-cluster",
                 "nodes[*].name",
                 "nodes[*].serial_number",
-                "--csv",
+                "--format",
+                "csv",
             ],
         )
 
@@ -954,7 +960,8 @@ base_api_path = "/api"
                 "-C",
                 "test-cluster",
                 "cluster_traits.is_ha",
-                "--csv",
+                "--format",
+                "csv",
             ],
         )
 
@@ -991,7 +998,8 @@ base_api_path = "/api"
                 "test-cluster",
                 "cloud[0].provider",
                 "cloud[0].region",
-                "--csv",
+                "--format",
+                "csv",
             ],
         )
 
@@ -1203,7 +1211,8 @@ base_api_path = "/api"
                 "test-cluster",
                 "cloud[0].provider",
                 "--live",
-                "--json",
+                "--format",
+                "json",
             ],
         )
 
@@ -1370,7 +1379,8 @@ base_api_path = "/api"
                 "-C",
                 "test-cluster",
                 "cloud[*].provider",
-                "--json",
+                "--format",
+                "json",
             ],
         )
 
@@ -1408,7 +1418,8 @@ base_api_path = "/api"
                 "-C",
                 "test-cluster",
                 "nodes[0].name",
-                "--csv",
+                "--format",
+                "csv",
             ],
         )
 
@@ -1451,7 +1462,8 @@ base_api_path = "/api"
                 "test-cluster",
                 "protocols.cifs_services[*].security.session_security",
                 "--live",
-                "--json",
+                "--format",
+                "json",
             ],
         )
 
@@ -1500,7 +1512,8 @@ base_api_path = "/api"
                 "test-cluster",
                 'protocols.cifs_services["security.session_security=none"].svm.name',
                 "--live",
-                "--json",
+                "--format",
+                "json",
             ],
         )
 
@@ -1547,7 +1560,8 @@ base_api_path = "/api"
                 "-C",
                 "test-cluster",
                 'volumes["svm.name=svm1"].name',
-                "--json",
+                "--format",
+                "json",
             ],
         )
 
@@ -1602,7 +1616,8 @@ base_api_path = "/api"
                 "test-cluster",
                 "storage.svms[*].volumes[*].size",
                 "--live",
-                "--json",
+                "--format",
+                "json",
             ],
         )
 
@@ -1739,7 +1754,8 @@ base_api_path = "/api"
                 "query",
                 "--all",
                 'nodes["name=node-01"].serial_number',
-                "--json",
+                "--format",
+                "json",
             ],
         )
 
@@ -1781,7 +1797,8 @@ base_api_path = "/api"
                 "query",
                 "--all",
                 'nodes["name=node-01"].serial_number',
-                "--csv",
+                "--format",
+                "csv",
             ],
         )
 

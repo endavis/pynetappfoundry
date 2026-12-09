@@ -200,7 +200,7 @@ vol2	vol2
 ### 7. Query many clusters
 
 ```bash
-nf data query --all cluster.version.full --csv
+nf data query --all cluster.version.full --format csv
 ```
 
 ```
@@ -213,13 +213,13 @@ cluster4,NetApp Release 9.16.1P12: Wed Mar 11 12:37:44 UTC 2026
 `--all` queries every cluster that is in the cache. A cluster that is not cached is left out without a message, so compare the row count with `nf cache cluster status`. Select clusters by their inventory fields instead with `-f`:
 
 ```bash
-nf data query -f '{"env": "Prod"}' cluster.version.full --json
+nf data query -f '{"env": "Prod"}' cluster.version.full --format json
 ```
 
-With a wildcard or predicate field, `--csv` adds a `key` column and one row per item. From the scratch cache, with two clusters:
+With a wildcard or predicate field, `--format csv` adds a `key` column and one row per item. From the scratch cache, with two clusters:
 
 ```bash
-nf data query --all 'nodes[*].name' 'nodes[*].serial_number' --csv
+nf data query --all 'nodes[*].name' 'nodes[*].serial_number' --format csv
 ```
 
 ```
@@ -234,12 +234,12 @@ cluster2,node1,node1,SN0003
 | Flag | Output |
 | :--- | :--- |
 | none | Cluster name, then each field with its value |
-| `--json` | One JSON object keyed by cluster and field |
-| `--csv` | A header row, then one row per cluster (or per item with `[*]` or a predicate) |
+| `--format json` | One JSON object keyed by cluster and field |
+| `--format csv` | A header row, then one row per cluster (or per item with `[*]` or a predicate) |
 | `--raw` | Values only, for scripts. One cluster only; with `--all` or `-f` it stops with `--raw is only valid when querying a single cluster`. For `[*]` and predicate fields it prints `key<TAB>value` per item |
 
 ```bash
-nf data query -C cluster1 cluster.version.full --json
+nf data query -C cluster1 cluster.version.full --format json
 ```
 
 ```
@@ -307,7 +307,7 @@ nf data query -C cluster1 cluster.version.full
 | `cluster1: Path 'nodes[*].model' not found at 'nodes[0].model': key not found` (exit 0 when another field in the query is found, 1 when none is) | The path does not exist; the field is `model_` | Look the path up with `nf cache schema --flat`. |
 | `cluster1: Path 'volumes["state=online"].size' not found at 'volumes': key not found` (exit 1) | The path starts at the wrong level; volumes are under `storage` | Use `storage.volumes["state=online"].size`. |
 | `Select clusters with --cluster/-C, --filter/-f or --all/-a.` (exit 2) or `Must specify at least one FIELD to query` | The command is missing its target or its field | Give `-C CLUSTER` (or `--all`, or `-f`) and at least one field. |
-| `--raw is only valid when querying a single cluster` | `--raw` with `--all`, `-f` or several `-C` | Name one cluster with `-C`, or use `--json` or `--csv`. |
+| `--raw is only valid when querying a single cluster` | `--raw` with `--all`, `-f` or several `-C` | Name one cluster with `-C`, or use `--format json` or `--format csv`. |
 | `Could not find user for type='clusters', object='cluster1'` | No credentials for the cluster, hit by `refresh` or `--live` | [Add an ONTAP cluster and validate it](add-ontap-cluster.md), step 2. |
 | `Database version N is newer than supported version M. Downgrade not supported.` | The cache was written by a newer `nf` | Delete `<config>/.cache/cluster_metadata.db`, then refresh. |
 

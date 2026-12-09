@@ -12,6 +12,34 @@ from rich.table import Table
 
 logger = logging.getLogger(__name__)
 console = Console()
+err_console = Console(stderr=True)
+
+#: ``ctx.meta`` key set by ``resolve_output`` for a machine-mode run.
+MESSAGES_TO_STDERR_META = "pynetappfoundry.messages_to_stderr"
+
+
+def messages_to_stderr() -> bool:
+    """Return True when the running command writes data to stdout and messages to stderr.
+
+    That is a machine-mode run: ``--format json|csv`` or any ``--output``
+    (see ``pynetappfoundry.cli.output``).
+    """
+    ctx = click.get_current_context(silent=True)
+    return bool(ctx and ctx.meta.get(MESSAGES_TO_STDERR_META, False))
+
+
+def message_console(stderr: bool | None = None) -> Console:
+    """Return the console messages are printed on.
+
+    Args:
+        stderr: Force stderr (True) or stdout (False). ``None`` (default)
+            follows the running command's machine-mode state.
+
+    Returns:
+        ``err_console`` or ``console``, looked up at call time.
+    """
+    use_stderr = messages_to_stderr() if stderr is None else stderr
+    return err_console if use_stderr else console
 
 
 def is_debug_mode() -> bool:
@@ -54,17 +82,18 @@ def print_success(message: str) -> None:
     Args:
         message: Message to print.
     """
-    console.print(f"[green]{escape(message)}[/green]")
+    message_console().print(f"[green]{escape(message)}[/green]")
     logger.info(message)
 
 
-def print_error(message: str) -> None:
+def print_error(message: str, *, stderr: bool | None = None) -> None:
     """Print an error message to console and log to file.
 
     Args:
         message: Message to print.
+        stderr: Force stderr or stdout; ``None`` follows machine-mode state.
     """
-    console.print(f"[red]{escape(message)}[/red]")
+    message_console(stderr).print(f"[red]{escape(message)}[/red]")
     logger.error(message)
 
 
@@ -74,7 +103,7 @@ def print_warning(message: str) -> None:
     Args:
         message: Message to print.
     """
-    console.print(f"[yellow]{escape(message)}[/yellow]")
+    message_console().print(f"[yellow]{escape(message)}[/yellow]")
     logger.warning(message)
 
 
@@ -84,7 +113,7 @@ def print_info(message: str) -> None:
     Args:
         message: Message to print.
     """
-    console.print(f"[blue]{escape(message)}[/blue]")
+    message_console().print(f"[blue]{escape(message)}[/blue]")
     logger.info(message)
 
 
@@ -93,6 +122,7 @@ def print_exception(
     exc: BaseException | None = None,
     *,
     debug: bool | None = None,
+    stderr: bool | None = None,
 ) -> None:
     """Print an error message with optional traceback in debug mode.
 
@@ -105,15 +135,17 @@ def print_exception(
              the traceback is also recorded in the log file.
         debug: Whether to print the traceback. ``None`` (default) reads the
              current debug mode; pass a value when it was captured earlier.
+        stderr: Force stderr or stdout; ``None`` follows machine-mode state.
     """
-    console.print(f"[red]{escape(message)}[/red]")
+    target = message_console(stderr)
+    target.print(f"[red]{escape(message)}[/red]")
     if exc:
         logger.error(message, exc_info=exc)
     else:
         logger.error(message)
     show_traceback = is_debug_mode() if debug is None else debug
     if exc and show_traceback:
-        console.print("[dim]" + escape("".join(traceback.format_exception(exc))) + "[/dim]")
+        target.print("[dim]" + escape("".join(traceback.format_exception(exc))) + "[/dim]")
 
 
 def format_value_markup(value: object) -> str | None:
@@ -156,4 +188,4 @@ def print_debug(message: str) -> None:
     """
     logger.debug(message)
     if is_debug_mode():
-        console.print(f"[dim]{escape(message)}[/dim]")
+        message_console().print(f"[dim]{escape(message)}[/dim]")

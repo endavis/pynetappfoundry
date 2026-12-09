@@ -7,11 +7,8 @@ direct ``HostConnection`` or ``netapp_ontap`` SDK use.
 
 from __future__ import annotations
 
-import csv
 import fnmatch
 import ipaddress
-from datetime import UTC, datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import click
@@ -19,7 +16,8 @@ from rich.markup import escape
 from rich.table import Table
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import cluster_selector
+from pynetappfoundry.cli.options import cluster_selector, output_options
+from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import (
     console,
     print_exception,
@@ -270,35 +268,6 @@ def _render_table(rows: list[SessionRow], title: str) -> None:
     wide.print(table)
 
 
-def _resolve_csv_path(csv_arg: str, output_dir: str | Path) -> Path:
-    """Return the CSV target path.
-
-    If *csv_arg* points to an existing directory, write
-    ``cifs_sessions_<YYYYMMDD-HHMMSS>.csv`` inside it. Otherwise treat
-    *csv_arg* as the explicit target file. If the path ends with a
-    separator and does not yet exist, treat it as a directory and
-    create it.
-    """
-    path = Path(csv_arg)
-    if path.is_dir() or csv_arg.endswith(("/", "\\")):
-        path.mkdir(parents=True, exist_ok=True)
-        timestamp = datetime.now(tz=UTC).strftime("%Y%m%d-%H%M%S")
-        return path / f"cifs_sessions_{timestamp}.csv"
-    if not csv_arg:  # pragma: no cover - Click prevents empty value
-        timestamp = datetime.now(tz=UTC).strftime("%Y%m%d-%H%M%S")
-        return Path(output_dir) / f"cifs_sessions_{timestamp}.csv"
-    return path
-
-
-def _write_csv(rows: list[SessionRow], path: Path) -> None:
-    """Write *rows* to *path* as UTF-8 CSV with the standard header row."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as f:
-        writer = csv.writer(f, quoting=csv.QUOTE_MINIMAL)
-        writer.writerow(COLUMNS)
-        writer.writerows(rows)
-
-
 @click.command("session")
 @cluster_selector()
 @click.option(
@@ -329,18 +298,7 @@ def _write_csv(rows: list[SessionRow], path: Path) -> None:
     show_default=True,
     help="Match the ``--user`` pattern case-sensitively.",
 )
-@click.option(
-    "--csv",
-    "-c",
-    "csv_path",
-    type=click.Path(),
-    default=None,
-    help=(
-        "Write results to a CSV file *in addition to* the Rich table. "
-        "If PATH is a directory, writes "
-        "``cifs_sessions_<YYYYMMDD-HHMMSS>.csv`` inside it."
-    ),
-)
+@output_options("table", "json", "csv")
 @with_config("Get CIFS sessions failed")
 def session(
     config: Config,
@@ -348,7 +306,7 @@ def session(
     user: str | None,
     ip: str | None,
     case_sensitive: bool,
-    csv_path: str | None,
+    output: OutputSpec,
 ) -> None:
     """List active CIFS/SMB sessions across in-scope clusters.
 
@@ -359,10 +317,14 @@ def session(
         nf cifs session --all -i 10.1.2.45
         nf cifs session --all -i 10.1.2.0/24
         nf cifs session --all -u jdoe -i 10.1.2.0/24 --case-sensitive
-        nf cifs session --all -u jdoe --csv ./jdoe-sessions.csv
+        nf cifs session --all -u jdoe --output ./jdoe-sessions.csv
+        nf cifs session --all --format json
 
     CIFS sessions are transient and never cached; every invocation
     queries each in-scope cluster live via the ONTAP REST API.
+
+    With --format json or csv, or --output FILE, only the data is written;
+    messages go to stderr.
     """
     if ip is not None:
         _validate_ip_pattern(ip)
@@ -397,17 +359,15 @@ def session(
             f"[{idx}/{len(clusters)}] {name}: scanned {scanned} session(s), matched {len(rows)}."
         )
 
-    title = f"CIFS Sessions ({desc})"
-    if not all_rows:
-        console.print(f"[yellow]No CIFS sessions matched ({escape(desc)}).[/yellow]")
+    if output.format is OutputFormat.CSV:
+        write_csv(output, COLUMNS, all_rows)
+    elif output.format is OutputFormat.JSON:
+        write_json(output, [dict(zip(COLUMNS, row, strict=True)) for row in all_rows], indent=2)
+    elif not all_rows:
+        print_warning(f"No CIFS sessions matched ({desc}).")
     else:
-        _render_table(all_rows, title)
+        _render_table(all_rows, f"CIFS Sessions ({desc})")
         print_info(f"Total matching sessions: {len(all_rows)}")
-
-    if csv_path is not None:
-        target = _resolve_csv_path(csv_path, config.output_dir)
-        _write_csv(all_rows, target)
-        print_info(f"CSV written to {target.resolve()} ({len(all_rows)} row(s)).")
 
     if len(failed_clusters) == len(clusters):
         raise click.ClickException(

@@ -2,21 +2,22 @@
 
 from __future__ import annotations
 
-import csv
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 import click
 
 from pynetappfoundry.cli.decorators import with_config
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import cluster_selector
-from pynetappfoundry.cli.utils import print_error, print_info, print_success
+from pynetappfoundry.cli.options import cluster_selector, output_options
+from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
+from pynetappfoundry.cli.utils import print_error, print_info
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.core.models import ClusterConfig
 from pynetappfoundry.query import QuerySet
+
+EVENT_COLUMNS = ("cluster", "node", "time", "name", "severity", "message")
 
 
 def clean_message(log_message: str, event_name: str) -> str:
@@ -52,13 +53,6 @@ def clean_message(log_message: str, event_name: str) -> str:
     help="Filter by event name (can specify multiple). Example: -n vsa.mlx.nic.detach",
 )
 @click.option(
-    "--output",
-    type=click.Path(),
-    default="ems_output.csv",
-    show_default=True,
-    help="CSV output file.",
-)
-@click.option(
     "--sort",
     type=click.Choice(["time", "-time"]),
     default="time",
@@ -71,28 +65,30 @@ def clean_message(log_message: str, event_name: str) -> str:
     default=50,
     help="Maximum number of events to retrieve (default: 50).",
 )
+@output_options("json", "csv", default="csv")
 @with_config("Get events failed")
 def get(
     config: Config,
     clusters: dict[str, dict[str, Any]],
     severity: str | None,
     event_names: tuple[str, ...],
-    output: str,
+    output: OutputSpec,
     sort: str,
     limit: int,
 ) -> None:
     """Get events from clusters.
 
     Retrieves EMS events from matching clusters with optional filtering
-    and writes them to a CSV file.
+    and prints them as CSV on stdout, or JSON with --format json.
+    --output FILE writes a file; its extension picks the format.
 
     Examples:
         nf events get --all -s error
         nf events get -C cluster1 -n vsa.mlx.nic.detach -n vsa.mlx.nic.attach
         nf events get -f '{"env":"Prod"}' --output events.csv --sort -time
+        nf events get --all --format json
     """
     all_events: list[dict[str, Any]] = []
-    output_path = Path(output)
     failed: list[str] = []
 
     for name, details in clusters.items():
@@ -112,8 +108,10 @@ def get(
             all_events.extend(events)
 
     if all_events:
-        _write_csv(output_path, all_events)
-        print_success(f"Events written to {output_path}")
+        if output.format is OutputFormat.JSON:
+            write_json(output, all_events, indent=2)
+        else:
+            write_csv(output, EVENT_COLUMNS, [[e[c] for c in EVENT_COLUMNS] for e in all_events])
         print_info(f"Total events: {len(all_events)}")
 
     if failed:
@@ -180,18 +178,3 @@ def _get_cluster_events(
         return None
 
     return events
-
-
-def _write_csv(output_path: Path, events: list[dict[str, Any]]) -> None:
-    """Write events to CSV file.
-
-    Args:
-        output_path: Path to output CSV file.
-        events: List of event dictionaries to write.
-    """
-    fieldnames = ["cluster", "node", "time", "name", "severity", "message"]
-
-    with output_path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(events)

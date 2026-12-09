@@ -121,7 +121,7 @@ def test_offline_makes_no_network_call(tmp_path: Path, monkeypatch: pytest.Monke
 def test_json_output_groups_and_summary(tmp_path: Path) -> None:
     _write(tmp_path, VALID)
     with patch(LIVE, _ok_live()):
-        result = _run("--json")
+        result = _run("--format", "json")
 
     assert result.exit_code == 0, result.output
     document = json.loads(result.output)
@@ -134,7 +134,7 @@ def test_json_output_groups_and_summary(tmp_path: Path) -> None:
 
 def test_json_error_exits_one_with_valid_json(tmp_path: Path) -> None:
     _write(tmp_path, {**VALID, "inv.toml": DATA + "[clusters.c1]\ntags = 5\n"})
-    result = _run("--offline", "--json")
+    result = _run("--offline", "--format", "json")
 
     assert result.exit_code == 1
     document = json.loads(result.output)
@@ -145,7 +145,7 @@ def test_json_error_exits_one_with_valid_json(tmp_path: Path) -> None:
 def test_api_filter_limits_live_and_cache(tmp_path: Path) -> None:
     _write(tmp_path, {**VALID, "inv.toml": VALID["inv.toml"] + '\n[aiqums.a1]\nip = "192.0.2.3"\n'})
     with patch(LIVE, _ok_live()) as live:
-        result = _run("--api", "AIQUM", "--json")
+        result = _run("--api", "AIQUM", "--format", "json")
 
     assert result.exit_code in (0, 1)
     assert live.call_args.kwargs["apis"] == ("aiqum",)
@@ -199,7 +199,7 @@ def test_no_secret_in_output(tmp_path: Path, as_json: bool) -> None:
         {**VALID, "users.toml": f'[clusters]\nuser = "u"\nenc = "{CIPHERTEXT}"\n'},
     )
     (tmp_path / "age-keys.txt").write_text("placeholder", encoding="utf-8")
-    args = ["--offline", *(["--json"] if as_json else [])]
+    args = ["--offline", *(["--format", "json"] if as_json else [])]
     with patch(INSTALLED, return_value=True), patch(DECRYPT, return_value=SENTINEL):
         result = _run(*args)
 
@@ -267,7 +267,7 @@ def test_digitaladvisor_pat_end_to_end(
     calls: list[str] = []
     monkeypatch.setattr(requests.Session, "post", _fake_post(calls))
 
-    result = _run("--api", "digitaladvisor", *(["--json"] if as_json else []))
+    result = _run("--api", "digitaladvisor", *(["--format", "json"] if as_json else []))
 
     assert result.exit_code == 0, result.output
     assert "Digital Advisor" in result.output
@@ -283,7 +283,7 @@ def test_digitaladvisor_refresh_end_to_end_hides_rotated_tokens(
     calls: list[str] = []
     monkeypatch.setattr(requests.Session, "post", _fake_post(calls))
 
-    result = _run("--api", "digitaladvisor", *(["--json"] if as_json else []))
+    result = _run("--api", "digitaladvisor", *(["--format", "json"] if as_json else []))
 
     assert result.exit_code == 0, result.output
     assert "wrote the rotated tokens" in result.output.replace("\n", " ") or as_json
@@ -351,7 +351,7 @@ def _offline_json(tmp_path: Path, *args: str) -> Result:
     _write(tmp_path, ALL_API_FILES)
     (tmp_path / "age-keys.txt").write_text("placeholder", encoding="utf-8")
     with patch(INSTALLED, return_value=True), patch(DECRYPT, return_value=SENTINEL):
-        return _run("--offline", "--json", *args)
+        return _run("--offline", "--format", "json", *args)
 
 
 @pytest.mark.parametrize(
@@ -523,7 +523,7 @@ def test_console_cluster_rename_is_an_error(tmp_path: Path) -> None:
     _write(tmp_path, CONSOLE_FILES)
     _console_cache(tmp_path, we_name="prod-c1")
 
-    result = _run("--offline", "--json")
+    result = _run("--offline", "--format", "json")
 
     assert result.exit_code == 1
     document = json.loads(result.output)
@@ -536,7 +536,7 @@ def test_console_cluster_matching_names_exit_zero(tmp_path: Path) -> None:
     _write(tmp_path, CONSOLE_FILES)
     _console_cache(tmp_path, we_name="c1")
 
-    result = _run("--offline", "--json", "-f", '{"env":"Prod"}')
+    result = _run("--offline", "--format", "json", "-f", '{"env":"Prod"}')
 
     assert result.exit_code == 0, result.output
     assert not any(s.endswith("console_only") for s in _console_rows(result))
@@ -546,8 +546,8 @@ def test_console_clusters_follow_api(tmp_path: Path) -> None:
     _write(tmp_path, CONSOLE_FILES)
     _console_cache(tmp_path, we_name="c1")
 
-    assert _console_rows(_run("--offline", "--json", "--api", "digitaladvisor")) == {}
-    assert _console_rows(_run("--offline", "--json", "--api", "ontap")) != {}
+    assert _console_rows(_run("--offline", "--format", "json", "--api", "digitaladvisor")) == {}
+    assert _console_rows(_run("--offline", "--format", "json", "--api", "ontap")) != {}
 
 
 def test_live_error_lines_and_hints_carry_the_section_title(tmp_path: Path) -> None:
@@ -603,7 +603,7 @@ def test_plaintext_secret_warns_exits_zero_and_hides_value(tmp_path: Path) -> No
 def test_plaintext_secret_json_api_dii_is_warning(tmp_path: Path) -> None:
     _write(tmp_path, _PLAIN_DII)
     with patch(INSTALLED, return_value=True):
-        result = _run("--offline", "--json", "--api", "dii")
+        result = _run("--offline", "--format", "json", "--api", "dii")
 
     assert result.exit_code == 0, result.output
     rows = {

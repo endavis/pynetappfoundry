@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any, TypeGuard, get_args, get_origin
 
 import click
@@ -10,7 +9,8 @@ from pydantic import BaseModel
 from rich.console import Console
 from rich.tree import Tree
 
-from pynetappfoundry.cli.options import json_option
+from pynetappfoundry.cli.options import output_options
+from pynetappfoundry.cli.output import OutputSpec, write_json
 
 console = Console()
 
@@ -169,14 +169,14 @@ def _build_flat_schema(
 
 
 @click.command()
-@json_option(help_text="Output as JSON schema.")
+@output_options("table", "json")
 @click.option(
     "--flat",
     "output_flat",
     is_flag=True,
     help="Output as flat list of queryable paths.",
 )
-def schema(output_json: bool, output_flat: bool) -> None:
+def schema(output: OutputSpec, output_flat: bool) -> None:
     """Display the cache metadata schema.
 
     Shows the structure of cached cluster metadata, including all fields
@@ -187,15 +187,15 @@ def schema(output_json: bool, output_flat: bool) -> None:
     Examples:
         nf cache schema              # Show schema as tree
         nf cache schema --flat       # Show flat list of paths
-        nf cache schema --json       # Output JSON schema
+        nf cache schema --format json  # Output JSON schema
     """
     from pynetappfoundry.cache import CachedClusterMetadata
 
-    if output_json:
+    if output_flat:
+        output.reject_with("--flat")
+    if output.is_machine:
         # Output the full JSON schema from Pydantic
-        # Use click.echo instead of console.print to avoid Rich formatting
-        json_schema = CachedClusterMetadata.model_json_schema()
-        click.echo(json.dumps(json_schema, indent=2))
+        write_json(output, CachedClusterMetadata.model_json_schema(), indent=2)
     elif output_flat:
         # Output flat list of queryable paths
         paths = _build_flat_schema(CachedClusterMetadata)

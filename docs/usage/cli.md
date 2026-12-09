@@ -121,6 +121,12 @@ in [ADR-9014: Use click for application CLI](../decisions/9014-use-click-for-app
   `-f, --filter` and `-a, --all`. Exactly one is required; with none, or with
   more than one, the command exits 2
   ([ADR-0042](../decisions/0042-one-cluster-selector-for-every-multi-cluster-command.md)).
+- **`@output_options(*formats, default="table")`** declares `--format` and
+  `--output FILE` and passes the command an `output: OutputSpec`. Write data
+  with `write_json`, `write_csv` or `write_text` from
+  `pynetappfoundry.cli.output`. In a JSON or CSV run, messages go to stderr
+  ([ADR-0043](../decisions/0043-shared-format-and-output-options-for-commands-that-print-data.md)).
+  Place it below `@click.command()` and above `@with_config`.
 - **`@with_config(action)`** reads the selector, builds a `Config` from the
   global options, and calls the command with
   `config` and `clusters` keyword arguments. Any exception becomes a
@@ -157,7 +163,10 @@ To add a command to an existing group:
 1. **Create `src/pynetappfoundry/cli/commands/<group>/<command>.py`** with a
    `@click.command()` function. If it runs across a set of clusters, add
    `@cluster_selector()` and `@with_config("<action> failed")`. A command that
-   reads one cluster's record takes a positional `CLUSTER` instead.
+   reads one cluster's record takes a positional `CLUSTER` instead. If it
+   prints data, add `@output_options("table", "json")` (list the formats it
+   supports) above `@with_config`, take an `output: OutputSpec` argument, and
+   write JSON or CSV with `write_json` or `write_csv`.
 2. **Register it** in `commands/<group>/__init__.py` with
    `<group>.add_command(<command>)`.
 3. **Keep business logic out of the command.** Read data through the data

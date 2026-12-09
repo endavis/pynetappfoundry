@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv as csv_module
+import json
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -15,9 +16,7 @@ from rich.console import Console
 from pynetappfoundry.cli.commands.cifs.session import (
     COLUMNS,
     _render_table,
-    _resolve_csv_path,
     _scan_cluster,
-    _write_csv,
     session,
 )
 from pynetappfoundry.models.ontap.protocols.cifs.sessions.model import (
@@ -238,56 +237,6 @@ class TestRenderTable:
             assert cell in output, f"missing {cell!r} in output:\n{output}"
 
 
-class TestResolveCsvPath:
-    def test_explicit_file(self, tmp_path: Path) -> None:
-        target = tmp_path / "out.csv"
-        result = _resolve_csv_path(str(target), tmp_path)
-        assert result == target
-
-    def test_directory_path_uses_timestamp(self, tmp_path: Path) -> None:
-        result = _resolve_csv_path(str(tmp_path), tmp_path)
-        assert result.parent == tmp_path
-        assert result.name.startswith("cifs_sessions_")
-        assert result.suffix == ".csv"
-
-
-class TestWriteCsv:
-    def test_header_and_rows(self, tmp_path: Path) -> None:
-        target = tmp_path / "out.csv"
-        rows: list[tuple[str, ...]] = [
-            (
-                "c1",
-                "vs1",
-                "jdoe",
-                "",
-                "10.1.2.45",
-                "10.1.2.10",
-                "smb3",
-                "ntlmv2",
-                "unencrypted",
-                "PT1H",
-                "PT5M",
-                "3",
-                "1",
-            )
-        ]
-        _write_csv(rows, target)
-
-        with target.open(encoding="utf-8") as f:
-            reader = csv_module.reader(f)
-            data = list(reader)
-
-        assert data[0] == list(COLUMNS)
-        assert len(data) == 2
-        assert data[1][0] == "c1"
-        assert data[1][2] == "jdoe"
-
-    def test_creates_parent(self, tmp_path: Path) -> None:
-        target = tmp_path / "sub" / "out.csv"
-        _write_csv([], target)
-        assert target.exists()
-
-
 class TestSessionCommand:
     """End-to-end CLI invocation tests via :class:`CliRunner`."""
 
@@ -387,7 +336,7 @@ class TestSessionCommand:
 
     @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
-    def test_csv_export_additive(
+    def test_output_csv_writes_only_the_file(
         self,
         mock_config_cls: MagicMock,
         ds_cls: MagicMock,
@@ -403,20 +352,13 @@ class TestSessionCommand:
 
         out = tmp_path / "out.csv"
         with patch("pynetappfoundry.cli.commands.cifs.session._render_table") as mock_render:
-            result = CliRunner().invoke(session, ["--all", "--csv", str(out)], obj={})
+            result = CliRunner().invoke(session, ["--all", "--output", str(out)], obj={})
 
         assert result.exit_code == 0, result.output
-        # Table still rendered (CSV is additive, not a replacement).
-        mock_render.assert_called_once()
-        # CSV written and confirmation line printed.
+        # Machine mode writes only the data: no table.
+        mock_render.assert_not_called()
         assert out.exists()
-        # Strip all whitespace: Rich may soft-wrap the long resolved path at
-        # narrow terminal widths (e.g. macOS CI default 80 cols), inserting
-        # spaces inside the path.
-        squashed_output = "".join(result.output.split())
-        squashed_path = "".join(str(out.resolve()).split())
-        assert squashed_path in squashed_output
-        assert "row(s)" in result.output
+        assert "CSV written to" in result.stderr
 
         with out.open(encoding="utf-8") as f:
             data = list(csv_module.reader(f))
@@ -425,7 +367,7 @@ class TestSessionCommand:
 
     @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
-    def test_csv_directory_uses_timestamped_name(
+    def test_format_json_on_stdout(
         self,
         mock_config_cls: MagicMock,
         ds_cls: MagicMock,
@@ -435,15 +377,21 @@ class TestSessionCommand:
         cfg.get_clusters.return_value = {"c1": {"ip": "1.1.1.1"}}
         cfg.output_dir = tmp_path
         mock_config_cls.return_value = cfg
+        ds_cls.return_value.query.return_value = _make_qb([_make_session(user="jdoe")])
 
-        qb = _make_qb([_make_session(user="jdoe")])
-        ds_cls.return_value.query.return_value = qb
-
-        result = CliRunner().invoke(session, ["--all", "--csv", str(tmp_path)], obj={})
+        result = CliRunner().invoke(session, ["--all", "--format", "json"], obj={})
 
         assert result.exit_code == 0, result.output
-        files = list(tmp_path.glob("cifs_sessions_*.csv"))
-        assert len(files) == 1
+        data = json.loads(result.stdout)
+        assert list(data[0]) == list(COLUMNS)
+        assert data[0]["Cluster"] == "c1"
+        assert "Scanning" in result.stderr
+
+    def test_output_directory_exits_2(self, tmp_path: Path) -> None:
+        """The old directory form of ``--csv PATH`` is gone."""
+        result = CliRunner().invoke(session, ["--all", "--output", str(tmp_path)], obj={})
+
+        assert result.exit_code == 2
 
     @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
