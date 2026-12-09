@@ -152,6 +152,15 @@ class TestWriters:
         rows = list(csv.reader(io.StringIO(capsys.readouterr().out)))
         assert rows == [["a", "b"], ["1", "x,y"], ["2", "[z]"]]
 
+    def test_csv_to_stdout_passes_no_crlf_to_echo(self) -> None:
+        # csv.writer ends rows with "\r\n"; stdout must get "\n" so a text-mode
+        # stream does not print "\r\r\n" on Windows. Checked at the echo call,
+        # because CliRunner and capsys drop the "\r" on POSIX and hide the bug.
+        with patch("pynetappfoundry.cli.output.click.echo") as echo:
+            write_csv(OutputSpec(OutputFormat.CSV), ["a", "b"], [["1", "2"]])
+        written = echo.call_args.args[0]
+        assert written == "a,b\n1,2\n"
+
     def test_file_creates_parents_and_is_utf8(self, tmp_path: Path) -> None:
         target = tmp_path / "a" / "b" / "out.csv"
         write_csv(OutputSpec(OutputFormat.CSV, target), ["h"], [["é"], ["x"]])

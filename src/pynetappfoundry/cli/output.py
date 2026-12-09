@@ -168,7 +168,10 @@ def write_text(spec: OutputSpec, text: str) -> None:
     """
     body = text if text.endswith("\n") else text + "\n"
     if spec.path is None:
-        click.echo(body, nl=False)
+        # csv.writer ends rows with "\r\n". stdout is a text stream that adds the
+        # platform line ending itself, so passing "\r\n" through would print
+        # "\r\r\n" on Windows. Files keep the text byte for byte.
+        click.echo(body.replace("\r\n", "\n"), nl=False)
         return
     try:
         spec.path.parent.mkdir(parents=True, exist_ok=True)
