@@ -214,7 +214,7 @@ items = parse_cli_records(<TYPE>_MAPPING, records, log_prefix, log_missing_fn)
 
 ### Step 4: Register in the inspect command
 
-Add the type to the `INSPECT_TYPES` dict in `src/pynetappfoundry/cli/commands/cache/inspect.py`:
+Add the type to the `INSPECT_TYPES` dict in `src/pynetappfoundry/cli/commands/cache/cluster/inspect.py`:
 
 ```python
 INSPECT_TYPES: dict[str, tuple[TypeMapping, str]] = {

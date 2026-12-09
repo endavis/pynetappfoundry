@@ -188,6 +188,6 @@ waits for it just before its CLI call, which only cloud (CVO) clusters reach.
 - [Cache System Reference](../reference/cache.md)
 - CLI command: `nf cache refresh --all [--parallel-clusters N]`
 - Source: `src/pynetappfoundry/cache/refresher.py` (`CacheRefresher`, `_collect_cluster`)
-- Source: `src/pynetappfoundry/cli/commands/cache/refresh.py` (option parsing, DB lifecycle, rendering)
+- Source: `src/pynetappfoundry/cli/commands/cache/cluster/refresh.py` (option parsing, DB lifecycle, rendering)
 - Source: `src/pynetappfoundry/cache/collector.py` and `src/pynetappfoundry/cache/_collector_runner.py` (inner per-phase parallelism)
 - Source: `src/pynetappfoundry/cache/db.py` (single SQLite connection)

@@ -371,7 +371,7 @@ def check(
         cached = db.list_clusters()
         cluster_names = [c["cluster_name"] for c in cached]
         if not cluster_names:
-            print_warning("No cached clusters found. Use 'nf cache refresh' to populate.")
+            print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
             db.close()
             ctx.exit(0)
     elif filter_str:

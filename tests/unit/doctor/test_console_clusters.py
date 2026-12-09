@@ -353,7 +353,7 @@ def test_corrupt_cache_warns(tmp_path: Path) -> None:
 
     assert rows["console_clusters"].status is CheckStatus.WARNING
     assert rows["console_clusters"].hint is not None
-    assert "nf cache clear" in rows["console_clusters"].hint
+    assert "nf cache occm clear --all" in rows["console_clusters"].hint
 
 
 def test_check_never_writes_the_caches(tmp_path: Path) -> None:

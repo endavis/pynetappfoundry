@@ -198,7 +198,7 @@ The contract for what migrations may do — additive vs. destructive, downgrade
 behavior, visibility — is recorded in
 [ADR-0018](../decisions/0018-cache-schema-versioning-and-backward-compatibility-policy.md).
 The cache is rebuild-tolerant: destructive migrations are allowed, and
-`nf cache refresh` is the documented fallback.
+`nf cache cluster refresh` is the documented fallback.
 
 In addition to the `cache_version` stamped into each snapshot,
 `ClusterMetadataDB` tracks the **on-disk SQLite schema** version through the
@@ -214,14 +214,14 @@ the DB applies the following upgrades on open:
 | `v5` → `v6` | `_upgrade_to_v6` | Creates the `consoleinfo` table to back `CachedClusterMetadata.console: ConsoleInfo` for cluster-scoped Console SaaS data (ADR-0019). Idempotent via `sqlite_master` check. Introduced with #713. |
 | `v6` → `v7` | `_upgrade_to_v7` | Creates the `ontapsvmwebservice` table to back `storage.svm_web_services` (ADR-0021). Idempotent via `sqlite_master` check. Introduced with #866. |
 | `v7` → `v8` | `_upgrade_to_v8` | Adds the `folder` and `project` columns to the `consoleinfo` table for `ConsoleInfo.folder` / `ConsoleInfo.project` via idempotent `ALTER TABLE … ADD COLUMN`. Introduced with #734. |
-| `v8` → `v9` | `_upgrade_to_v9` | Reshapes `ontapexportpolicy` from rule-shaped (`index`, `clients`, `ro_rule`, ...) to policy-shaped (`id`, `name`, `svm`, `rules`): drops and recreates the table (ADR-0018 removed-column path) and clears the envelope. Idempotent via a `PRAGMA table_info` check for `id`. Run `nf cache refresh` afterwards. Introduced with #956. |
+| `v8` → `v9` | `_upgrade_to_v9` | Reshapes `ontapexportpolicy` from rule-shaped (`index`, `clients`, `ro_rule`, ...) to policy-shaped (`id`, `name`, `svm`, `rules`): drops and recreates the table (ADR-0018 removed-column path) and clears the envelope. Idempotent via a `PRAGMA table_info` check for `id`. Run `nf cache cluster refresh` afterwards. Introduced with #956. |
 | `v9` → `v10` | `_upgrade_to_v10` | Creates the `clustertraits` table for `CachedClusterMetadata.cluster_traits` and backfills it from the `is_ha` / `is_cloud` columns of `clusterinfo` (ADR-0024). Idempotent: the table is created only if missing and only clusters without a row are copied. The envelope is kept, so no refresh is needed. Introduced with #967. |
-| `v10` → `v11` | `_upgrade_to_v11` | Drops the flat `clusterinfo` table, creates `ontapcluster` for the generated `OntapCluster`, and clears the envelope (ADR-0018 section 2: the old flat rows are not copied into the nested shape). Idempotent: the envelope is cleared only when a table was dropped or created. Run `nf cache refresh` afterwards. Introduced with #967. |
+| `v10` → `v11` | `_upgrade_to_v11` | Drops the flat `clusterinfo` table, creates `ontapcluster` for the generated `OntapCluster`, and clears the envelope (ADR-0018 section 2: the old flat rows are not copied into the nested shape). Idempotent: the envelope is cleared only when a table was dropped or created. Run `nf cache cluster refresh` afterwards. Introduced with #967. |
 | `v11` → `v12` | `_upgrade_to_v12` | Adds the `connector` column to the `consoleinfo` table for `ConsoleInfo.connector` via idempotent `ALTER TABLE … ADD COLUMN`. The envelope is kept. Introduced with #734. |
 
 !!! warning "v3 → v4 is destructive"
     The v4 migration deletes existing cached rows. After upgrading,
-    `nf cache refresh` (or `--all`) must be run to repopulate the cache.
+    `nf cache cluster refresh` (or `--all`) must be run to repopulate the cache.
 
 ## Lazy Loading and On-Demand Fetch
 
@@ -325,7 +325,7 @@ registered model — used elsewhere when a global filter is needed.
 
 If `OntapVolume` defines `space_used` with `cache_strategy="realtime"`:
 
-- A `nf cache refresh` inserts an `ontapvolume` row with no value in the
+- A `nf cache cluster refresh` inserts an `ontapvolume` row with no value in the
   `space_used` column (the column still exists in the table — only the value
   is omitted at write time, so the row reads back as `None` and the field
   falls through to the model default on `_row_to_model`).
@@ -479,7 +479,7 @@ are excluded. The index does not appear in `model_dump()` or
 
 ### How it works
 
-Every time `nf cache refresh` runs:
+Every time `nf cache cluster refresh` runs:
 
 1. Load the previous snapshot from history (if any).
 2. Check schema compatibility via `is_schema_compatible`.
@@ -535,22 +535,22 @@ Changes are tracked as a list of change entries:
 
 ```bash
 # Refresh single cluster
-nf cache refresh cluster1
+nf cache cluster refresh cluster1
 
 # Refresh all clusters
-nf cache refresh --all
+nf cache cluster refresh --all
 
 # Refresh with filter
-nf cache refresh --all -f '{"env": "Prod"}'
+nf cache cluster refresh --all -f '{"env": "Prod"}'
 
 # Verbose mode (show phase-by-phase progress)
-nf cache refresh --all -v
+nf cache cluster refresh --all -v
 
 # Parallel cluster processing (default: 4 workers)
-nf cache refresh --all --parallel-clusters 8
+nf cache cluster refresh --all --parallel-clusters 8
 
 # Disable cluster-level parallelism (strictly sequential)
-nf cache refresh --all --parallel-clusters 1
+nf cache cluster refresh --all --parallel-clusters 1
 ```
 
 Cluster collection runs in parallel by default (4 workers). Database writes
@@ -562,46 +562,46 @@ coherent block on completion; blocks may appear in any order.
 
 ```bash
 # List all change history
-nf cache history list
+nf cache cluster history list
 
 # List history for a specific cluster
-nf cache history list cluster1
+nf cache cluster history list cluster1
 
 # Filter by date range
-nf cache history list --since 2024-01-01 --until 2024-06-30
+nf cache cluster history list --since 2024-01-01 --until 2024-06-30
 
 # Show more records
-nf cache history list -n 50 --offset 20
+nf cache cluster history list -n 50 --offset 20
 ```
 
 ### View change details
 
 ```bash
 # Show full change details
-nf cache history show 5
+nf cache cluster history show 5
 
 # Output as JSON
-nf cache history show 5 --json
+nf cache cluster history show 5 --json
 
 # Show formatted diff
-nf cache history diff 5
+nf cache cluster history diff 5
 
 # Filter diff to a specific category
-nf cache history diff 5 -c nodes
-nf cache history diff 5 -c storage.aggregates
+nf cache cluster history diff 5 -c nodes
+nf cache cluster history diff 5 -c storage.aggregates
 ```
 
 ### Point-in-time snapshots
 
 ```bash
 # View cache state at a specific date
-nf cache history snapshot cluster1 --date 2024-01-15
+nf cache cluster history snapshot cluster1 --date 2024-01-15
 
 # Get full JSON snapshot
-nf cache history snapshot cluster1 -d 2024-06-01T12:00:00 --json
+nf cache cluster history snapshot cluster1 -d 2024-06-01T12:00:00 --json
 
 # Restore cache to a previous state
-nf cache history snapshot cluster1 -d 2024-01-15 --restore
+nf cache cluster history snapshot cluster1 -d 2024-01-15 --restore
 ```
 
 ### Query cached data (`nf data check`)
@@ -668,17 +668,17 @@ nf data query cluster1 'volumes["name=vol1 || name=vol2"].size'
 nf data query cluster1 'volumes["name=*PROD*"].size'
 ```
 
-### Raw cache views (`nf cache show` and `nf cache inspect`)
+### Raw cache views (`nf cache cluster show` and `nf cache cluster inspect`)
 
-`nf cache show` pretty-prints the cached snapshot for a cluster as a
-tree, optionally filtered to one section. `nf cache inspect` compares
+`nf cache cluster show` pretty-prints the cached snapshot for a cluster as a
+tree, optionally filtered to one section. `nf cache cluster inspect` compares
 cache, live CLI, and live API data for a single named object — useful
 for debugging field-mapping issues.
 
 ```bash
-nf cache show cluster1
-nf cache show cluster1 storage.volumes --json
-nf cache inspect cluster1 volume-name storage.volumes
+nf cache cluster show cluster1
+nf cache cluster show cluster1 storage.volumes --json
+nf cache cluster inspect cluster1 volume-name storage.volumes
 ```
 
 ### Schema view (`nf cache schema`)
@@ -693,27 +693,27 @@ nf cache schema --flat
 nf cache schema --json
 ```
 
-### Cluster cache status (`nf cache status`)
+### Cluster cache status (`nf cache cluster status`)
 
 Step by step: [Fill the cache and query it](../how-to/fill-and-query-cache.md).
 
-`nf cache status` lists every cluster currently in the cache with its
+`nf cache cluster status` lists every cluster currently in the cache with its
 `cached_at` timestamp, age, and stale flag (relative to a configurable
 TTL).
 
 ```bash
-nf cache status
-nf cache status --ttl 7
+nf cache cluster status
+nf cache cluster status --ttl 7
 ```
 
-### Clearing the cache (`nf cache clear`)
+### Clearing the cache (`nf cache cluster clear`)
 
-`nf cache clear` removes cached rows for a single cluster or every
+`nf cache cluster clear` removes cached rows for a single cluster or every
 cluster. Cached history is **not** touched.
 
 ```bash
-nf cache clear cluster1         # Single cluster (prompts for confirmation)
-nf cache clear --all --force    # All clusters, no prompt
+nf cache cluster clear cluster1         # Single cluster (prompts for confirmation)
+nf cache cluster clear --all --force    # All clusters, no prompt
 ```
 
 ## Schema Compatibility
@@ -1163,7 +1163,7 @@ If metadata is identical, no history entry is created.
 **Cause:** The v3 → v4 SQLite schema migration drops and recreates every
 per-model table because of the nested-model column rename.
 
-**Solution:** Run `nf cache refresh --all` to repopulate the cache.
+**Solution:** Run `nf cache cluster refresh --all` to repopulate the cache.
 
 ### Debugging
 
@@ -1171,7 +1171,7 @@ Enable verbose logging to see cache operations:
 
 ```bash
 # Verbose refresh shows phase timings
-nf cache refresh cluster1 -v
+nf cache cluster refresh cluster1 -v
 
 # Check the log file for detailed information
 # The log path is shown at the start of refresh

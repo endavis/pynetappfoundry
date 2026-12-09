@@ -31,9 +31,9 @@ def history() -> None:
 
     Examples:
 
-        nf cache history list cluster1     # List changes for a cluster
-        nf cache history show 5            # Show full details of change #5
-        nf cache history diff 5            # Show formatted diff for change #5
+        nf cache cluster history list cluster1     # List changes for a cluster
+        nf cache cluster history show 5            # Show full details of change #5
+        nf cache cluster history diff 5            # Show formatted diff for change #5
     """
     pass
 
@@ -79,10 +79,10 @@ def list_history(
 
     Examples:
 
-        nf cache history list                      # All clusters
-        nf cache history list cluster1             # Specific cluster
-        nf cache history list -n 50                # Show 50 records
-        nf cache history list --since 2024-01-01   # Changes since date
+        nf cache cluster history list                      # All clusters
+        nf cache cluster history list cluster1             # Specific cluster
+        nf cache cluster history list -n 50                # Show 50 records
+        nf cache cluster history list --since 2024-01-01   # Changes since date
     """
     config_dir = ctx.obj.get("config_dir", "config")
     config_path = Path.cwd() / config_dir
@@ -120,7 +120,7 @@ def list_history(
             print_warning(f"No change history found for cluster '{cluster}'.")
         else:
             print_warning("No change history found.")
-        console.print("Run 'nf cache refresh' to create history entries.")
+        console.print("Run 'nf cache cluster refresh' to create history entries.")
         ctx.exit(0)
 
     # Build table
@@ -168,8 +168,8 @@ def show_change(
 
     Examples:
 
-        nf cache history show 5           # Show change #5
-        nf cache history show 5 --json    # Output as JSON
+        nf cache cluster history show 5           # Show change #5
+        nf cache cluster history show 5 --json    # Output as JSON
     """
     config_dir = ctx.obj.get("config_dir", "config")
     config_path = Path.cwd() / config_dir
@@ -263,9 +263,9 @@ def show_diff(
 
     Examples:
 
-        nf cache history diff 5                      # Show all changes
-        nf cache history diff 5 -c nodes             # Filter to nodes only
-        nf cache history diff 5 -c storage.aggregates  # Filter to aggregates
+        nf cache cluster history diff 5                      # Show all changes
+        nf cache cluster history diff 5 -c nodes             # Filter to nodes only
+        nf cache cluster history diff 5 -c storage.aggregates  # Filter to aggregates
     """
     config_dir = ctx.obj.get("config_dir", "config")
     config_path = Path.cwd() / config_dir
@@ -370,9 +370,9 @@ def snapshot_at_date(
 
     Examples:
 
-        nf cache history snapshot cluster1 --date 2024-01-15
-        nf cache history snapshot cluster1 -d 2024-06-01T12:00:00 --json
-        nf cache history snapshot cluster1 -d 2024-01-15 --restore
+        nf cache cluster history snapshot cluster1 --date 2024-01-15
+        nf cache cluster history snapshot cluster1 -d 2024-06-01T12:00:00 --json
+        nf cache cluster history snapshot cluster1 -d 2024-01-15 --restore
     """
     config_dir = ctx.obj.get("config_dir", "config")
     config_path = Path.cwd() / config_dir

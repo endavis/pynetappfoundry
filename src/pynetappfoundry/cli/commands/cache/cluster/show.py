@@ -133,10 +133,10 @@ def show(ctx: click.Context, cluster: str | None, section: str | None, output_js
 
     Examples:
 
-        nf cache show                    # List cached clusters
-        nf cache show cluster1           # Show all cached data
-        nf cache show cluster1 -s nodes  # Show only nodes
-        nf cache show cluster1 --json    # Output as JSON
+        nf cache cluster show                    # List cached clusters
+        nf cache cluster show cluster1           # Show all cached data
+        nf cache cluster show cluster1 -s nodes  # Show only nodes
+        nf cache cluster show cluster1 --json    # Output as JSON
     """
     config_dir = ctx.obj.get("config_dir", "config")
 
@@ -156,7 +156,7 @@ def show(ctx: click.Context, cluster: str | None, section: str | None, output_js
         # List all cached clusters
         clusters = db.list_clusters()
         if not clusters:
-            print_warning("No cached clusters found. Use 'nf cache refresh' to populate.")
+            print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
             ctx.exit(0)
 
         console.print("\n[bold]Cached Clusters:[/bold]\n")
@@ -188,7 +188,7 @@ def show(ctx: click.Context, cluster: str | None, section: str | None, output_js
     if not metadata:
         raise CliError(
             f"No cached data found for cluster '{cluster}'.",
-            hints=["Use 'nf cache refresh {cluster}' to populate the cache."],
+            hints=["Use 'nf cache cluster refresh {cluster}' to populate the cache."],
         )
 
     rt = all_realtime_attrs()

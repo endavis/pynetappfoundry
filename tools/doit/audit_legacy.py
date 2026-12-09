@@ -34,8 +34,8 @@ _SRC_ROOT = _PROJECT_ROOT / "src" / "pynetappfoundry"
 # relative to _SRC_ROOT (e.g. "clients/ontap/cli.py").
 _ALLOWLIST: frozenset[str] = frozenset(
     {
-        "cli/commands/cache/refresh.py",
-        "cli/commands/cache/inspect.py",
+        "cli/commands/cache/cluster/refresh.py",
+        "cli/commands/cache/cluster/inspect.py",
         "cli/commands/utils/run_cmd.py",
         "cli/commands/utils/validate.py",
         "clients/ontap/api.py",

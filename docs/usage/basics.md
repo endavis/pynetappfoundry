@@ -236,13 +236,13 @@ The cache stores ONTAP cluster metadata that doesn't change frequently (instance
 
 ```bash
 # Populate the cache for all clusters
-nf cache refresh --all
+nf cache cluster refresh --all
 
 # Check cache status
-nf cache status
+nf cache cluster status
 
 # View cached data for a cluster
-nf cache show cluster1
+nf cache cluster show cluster1
 
 # View the cache schema to see available fields
 nf cache schema --flat

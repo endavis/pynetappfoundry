@@ -33,7 +33,7 @@ from pynetappfoundry.doctor import API_NAMES
 from pynetappfoundry.doctor.selection import DATA_TYPE_APIS, SETTINGS_APIS, USER_TYPE_APIS
 
 CACHE_STALE_DAYS = 30
-"""Age in days after which a cache is reported stale (the ``nf cache status`` default)."""
+"""Age in days after which a cache is reported stale (the ``nf cache cluster status`` default)."""
 
 _MAX_LISTED = 5
 
@@ -395,6 +395,7 @@ def _check_one_cache(
     table: str,
     name_column: str | None,
     refresh: str,
+    clear: str,
     ttl_days: int,
     expected_names: set[str] | None = None,
 ) -> list[CheckResult]:
@@ -418,7 +419,7 @@ def _check_one_cache(
                 CheckStatus.ERROR,
                 label,
                 (label,),
-                f"Delete and rebuild it with: nf cache clear, then {refresh}",
+                f"Delete and rebuild it with: {clear}, then {refresh}",
             )
         ]
 
@@ -430,7 +431,7 @@ def _check_one_cache(
                 CheckStatus.ERROR,
                 label,
                 (f"{label}; downgrade is unsupported (ADR-0018)",),
-                f"Upgrade pynetappfoundry, or run nf cache clear and then: {refresh}",
+                f"Upgrade pynetappfoundry, or run {clear} and then: {refresh}",
             )
         ]
 
@@ -522,7 +523,8 @@ def check_caches(
                 expected_version=ClusterMetadataDB.SCHEMA_VERSION,
                 table="cluster_metadata",
                 name_column="cluster_name",
-                refresh="nf cache refresh --all",
+                refresh="nf cache cluster refresh --all",
+                clear="nf cache cluster clear --all",
                 ttl_days=ttl_days,
                 expected_names=set(clusters),
             )
@@ -539,6 +541,7 @@ def check_caches(
                 table="aiqum_collections",
                 name_column=None,
                 refresh="nf cache aiqum refresh --all",
+                clear="nf cache aiqum clear --all",
                 ttl_days=ttl_days,
             )
         )
@@ -569,6 +572,7 @@ def check_caches(
                     table="occm_collections",
                     name_column=None,
                     refresh="nf cache occm refresh",
+                    clear="nf cache occm clear --all",
                     ttl_days=ttl_days,
                 )
             )

@@ -17,7 +17,7 @@ from pynetappfoundry.cache import (
     parse_schema_version,
 )
 from pynetappfoundry.cache.history_db import CacheHistoryDB
-from pynetappfoundry.cli.commands.cache.history import history
+from pynetappfoundry.cli.commands.cache.cluster.history import history
 from pynetappfoundry.models.ontap.cluster.nodes.model import OntapNodeResponse
 
 
@@ -470,7 +470,7 @@ class TestHistoryCLI:
 
     def test_format_summary_brief_initial(self) -> None:
         """Test brief summary format for initial capture."""
-        from pynetappfoundry.cli.commands.cache.history import _format_summary_brief
+        from pynetappfoundry.cli.commands.cache.cluster.history import _format_summary_brief
 
         # Empty summary means initial capture
         result = _format_summary_brief([])
@@ -478,7 +478,7 @@ class TestHistoryCLI:
 
     def test_format_summary_brief_changes(self) -> None:
         """Test brief summary format with changes."""
-        from pynetappfoundry.cli.commands.cache.history import _format_summary_brief
+        from pynetappfoundry.cli.commands.cache.cluster.history import _format_summary_brief
 
         summary: list[dict[str, object]] = [
             {"type": "added"},
@@ -505,7 +505,7 @@ class TestHistoryCLI:
 
     def test_display_snapshot_summary(self) -> None:
         """Test _display_snapshot_summary function."""
-        from pynetappfoundry.cli.commands.cache.history import _display_snapshot_summary
+        from pynetappfoundry.cli.commands.cache.cluster.history import _display_snapshot_summary
 
         # Should not raise with valid data
         data: dict[str, object] = {
@@ -520,7 +520,7 @@ class TestHistoryCLI:
 
     def test_display_snapshot_summary_empty(self) -> None:
         """Test _display_snapshot_summary with empty data."""
-        from pynetappfoundry.cli.commands.cache.history import _display_snapshot_summary
+        from pynetappfoundry.cli.commands.cache.cluster.history import _display_snapshot_summary
 
         # Should handle empty/missing data gracefully
         data: dict[str, object] = {}

@@ -35,9 +35,9 @@ def clear(ctx: click.Context, cluster: str | None, clear_all: bool, force: bool)
 
     Examples:
 
-        nf cache clear cluster1      # Clear single cluster
-        nf cache clear --all         # Clear all cached data
-        nf cache clear --all -f      # Clear all without confirmation
+        nf cache cluster clear cluster1      # Clear single cluster
+        nf cache cluster clear --all         # Clear all cached data
+        nf cache cluster clear --all -f      # Clear all without confirmation
     """
     config_dir = ctx.obj.get("config_dir", "config")
 

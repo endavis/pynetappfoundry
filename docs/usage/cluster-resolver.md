@@ -68,7 +68,7 @@ Each part has `cached_at` and `is_stale` (older than `ttl_days`). Age is reporte
 
 ## Refresh the caches first
 
-A source that was never refreshed is absent. Refresh them with `nf cache refresh`, `nf cache aiqum refresh` and `nf cache occm refresh`.
+A source that was never refreshed is absent. Refresh them with `nf cache cluster refresh`, `nf cache aiqum refresh` and `nf cache occm refresh`.
 
 ## See also
 

@@ -514,7 +514,7 @@ Per [ADR-0018](../decisions/0018-cache-schema-versioning-and-backward-compatibil
 the cache is rebuild-tolerant and deprecate-in-place is not the default —
 remove or rename a field by dropping and recreating the affected table(s)
 in a schema migration. Cached data for that table is lost on upgrade and
-the next `nf cache refresh` repopulates it.
+the next `nf cache cluster refresh` repopulates it.
 
 1. Bump `SCHEMA_VERSION` in `src/pynetappfoundry/cache/db.py`.
 2. Add an `_upgrade_to_vN()` method that drops and recreates the affected

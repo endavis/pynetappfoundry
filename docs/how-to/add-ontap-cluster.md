@@ -161,5 +161,5 @@ On the first connection, `nf` records the cluster's TLS certificate fingerprint 
 ## Next
 
 - [Set up the DII API](setup-dii.md)
-- [Basic Usage: Cluster Metadata Caching](../usage/basics.md#cluster-metadata-caching): fill the cache with `nf cache refresh`
+- [Basic Usage: Cluster Metadata Caching](../usage/basics.md#cluster-metadata-caching): fill the cache with `nf cache cluster refresh`
 - [Config schema: Clusters](../reference/config-schema.md#clusters): every cluster field

@@ -11,13 +11,13 @@ from click.testing import CliRunner
 
 from pynetappfoundry.cache import CachedClusterMetadata
 from pynetappfoundry.cache.db import all_realtime_attrs
-from pynetappfoundry.cli.commands.cache.show import _strip_realtime_fields
+from pynetappfoundry.cli.commands.cache.cluster.show import _strip_realtime_fields
 from pynetappfoundry.cli.main import nf
 from pynetappfoundry.models.ontap.cloud.metadata.model import CloudMetadata
 
 
 class TestCacheShowCommand:
-    """Tests for nf cache show command."""
+    """Tests for nf cache cluster show command."""
 
     @pytest.fixture
     def runner(self) -> CliRunner:
@@ -47,7 +47,7 @@ base_api_path = "/api"
             cloud=[CloudMetadata(provider="AWS", region="us-east-1")],
         )
 
-    @patch("pynetappfoundry.cli.commands.cache.show.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.show.ClusterMetadataDB")
     def test_show_list_clusters(
         self,
         mock_db_class: MagicMock,
@@ -70,13 +70,13 @@ base_api_path = "/api"
         ]
         mock_db_class.return_value = mock_db
 
-        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "show"])
+        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "cluster", "show"])
 
         assert result.exit_code == 0
         assert "cluster1" in result.output
         assert "cluster2" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.show.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.show.ClusterMetadataDB")
     def test_show_empty_cache(
         self,
         mock_db_class: MagicMock,
@@ -88,12 +88,12 @@ base_api_path = "/api"
         mock_db.list_clusters.return_value = []
         mock_db_class.return_value = mock_db
 
-        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "show"])
+        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "cluster", "show"])
 
         assert result.exit_code == 0
         assert "No cached clusters" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.show.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.show.ClusterMetadataDB")
     def test_show_specific_cluster(
         self,
         mock_db_class: MagicMock,
@@ -106,13 +106,15 @@ base_api_path = "/api"
         mock_db.get.return_value = sample_metadata
         mock_db_class.return_value = mock_db
 
-        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "show", "test-cluster"])
+        result = runner.invoke(
+            nf, ["-c", str(mock_config_dir), "cache", "cluster", "show", "test-cluster"]
+        )
 
         assert result.exit_code == 0
         assert "test-cluster" in result.output
         assert "AWS" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.show.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.show.ClusterMetadataDB")
     def test_show_nonexistent_cluster(
         self,
         mock_db_class: MagicMock,
@@ -124,12 +126,14 @@ base_api_path = "/api"
         mock_db.get.return_value = None
         mock_db_class.return_value = mock_db
 
-        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "show", "nonexistent"])
+        result = runner.invoke(
+            nf, ["-c", str(mock_config_dir), "cache", "cluster", "show", "nonexistent"]
+        )
 
         assert result.exit_code != 0
         assert "No cached data found" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.show.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.show.ClusterMetadataDB")
     def test_show_specific_section(
         self,
         mock_db_class: MagicMock,
@@ -144,13 +148,13 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "show", "test-cluster", "-s", "cloud"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "show", "test-cluster", "-s", "cloud"],
         )
 
         assert result.exit_code == 0
         assert "cloud" in result.output.lower()
 
-    @patch("pynetappfoundry.cli.commands.cache.show.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.show.ClusterMetadataDB")
     def test_show_json_output(
         self,
         mock_db_class: MagicMock,
@@ -165,7 +169,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "show", "test-cluster", "--json"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "show", "test-cluster", "--json"],
         )
 
         assert result.exit_code == 0
@@ -176,12 +180,12 @@ base_api_path = "/api"
         """Test show with missing config directory."""
         result = runner.invoke(
             nf,
-            ["-c", str(tmp_path / "nonexistent"), "cache", "show"],
+            ["-c", str(tmp_path / "nonexistent"), "cache", "cluster", "show"],
         )
         assert result.exit_code != 0
         assert "not found" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.show.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.show.ClusterMetadataDB")
     def test_show_invalid_cluster_name(
         self,
         mock_db_class: MagicMock,
@@ -195,7 +199,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "show", "cloud[*].account_id"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "show", "cloud[*].account_id"],
         )
 
         assert result.exit_code != 0
@@ -203,7 +207,7 @@ base_api_path = "/api"
         # Should suggest using data query instead
         assert "nf data query" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.show.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.show.ClusterMetadataDB")
     def test_show_invalid_cluster_name_no_query_suggestion(
         self,
         mock_db_class: MagicMock,
@@ -217,7 +221,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "show", "invalid@name!"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "show", "invalid@name!"],
         )
 
         assert result.exit_code != 0

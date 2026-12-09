@@ -259,8 +259,8 @@ def inspect(ctx: click.Context, cluster: str, object_name: str, object_type: str
 
     \b
     Examples:
-        nf cache inspect PRODCL1 PRODVOL1
-        nf cache inspect PRODCL1 PRODVOL1 --type volume
+        nf cache cluster inspect PRODCL1 PRODVOL1
+        nf cache cluster inspect PRODCL1 PRODVOL1 --type volume
     """
     config_dir = ctx.obj.get("config_dir", "config")
 
@@ -296,10 +296,12 @@ def inspect(ctx: click.Context, cluster: str, object_name: str, object_type: str
         else:
             print_warning(
                 f"Object '{object_name}' not found in cache section '{cache_path}'. "
-                "Try 'nf cache refresh' first."
+                "Try 'nf cache cluster refresh' first."
             )
     else:
-        print_warning(f"No cached data for cluster '{cluster}'. Run 'nf cache refresh' first.")
+        print_warning(
+            f"No cached data for cluster '{cluster}'. Run 'nf cache cluster refresh' first."
+        )
 
     # Build the exact commands that will be executed.
     cli_command = _build_cli_command(mapping, object_name)

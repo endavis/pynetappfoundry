@@ -10,13 +10,13 @@ from unittest.mock import MagicMock, patch
 import pytest
 from click.testing import CliRunner
 
-from pynetappfoundry.cli.commands.cache.refresh import VerboseProgressDisplay
+from pynetappfoundry.cli.commands.cache.cluster.refresh import VerboseProgressDisplay
 from pynetappfoundry.cli.main import nf
 from pynetappfoundry.core.config import Config
 
 
 class TestCacheRefreshCommand:
-    """Tests for nf cache refresh command."""
+    """Tests for nf cache cluster refresh command."""
 
     @pytest.fixture
     def runner(self) -> CliRunner:
@@ -61,7 +61,7 @@ enc = "cGFzc3dvcmQ="
 
     def test_refresh_no_args_shows_error(self, runner: CliRunner, mock_config_dir: Path) -> None:
         """Test that refresh without args shows error."""
-        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "refresh"])
+        result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "cluster", "refresh"])
         assert result.exit_code != 0
         assert "Specify a cluster name or use --all" in result.output
 
@@ -69,7 +69,7 @@ enc = "cGFzc3dvcmQ="
         """Test refresh with nonexistent cluster."""
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "refresh", "nonexistent"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "nonexistent"],
         )
         assert result.exit_code != 0
         assert "not found" in result.output
@@ -77,8 +77,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_refresh_single_cluster(
         self,
         mock_db_class: MagicMock,
@@ -110,7 +110,7 @@ enc = "cGFzc3dvcmQ="
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "refresh", "test-cluster"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "test-cluster"],
         )
 
         assert result.exit_code == 0
@@ -121,8 +121,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_refresh_all_clusters(
         self,
         mock_db_class: MagicMock,
@@ -154,7 +154,7 @@ enc = "cGFzc3dvcmQ="
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "refresh", "--all"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "--all"],
         )
 
         assert result.exit_code == 0
@@ -164,7 +164,7 @@ enc = "cGFzc3dvcmQ="
         """Test refresh with missing config directory."""
         result = runner.invoke(
             nf,
-            ["-c", str(tmp_path / "nonexistent"), "cache", "refresh", "--all"],
+            ["-c", str(tmp_path / "nonexistent"), "cache", "cluster", "refresh", "--all"],
         )
         assert result.exit_code != 0
         assert "not found" in result.output
@@ -172,9 +172,9 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.setup_logger")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.setup_logger")
     def test_refresh_verbose_flag(
         self,
         mock_setup_logger: MagicMock,
@@ -208,7 +208,7 @@ enc = "cGFzc3dvcmQ="
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "refresh", "--all", "-v"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "--all", "-v"],
         )
 
         assert result.exit_code == 0
@@ -218,9 +218,9 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.setup_logger")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.setup_logger")
     def test_refresh_always_logs_to_file(
         self,
         mock_setup_logger: MagicMock,
@@ -254,7 +254,7 @@ enc = "cGFzc3dvcmQ="
         # Without verbose flag
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "refresh", "test-cluster"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "test-cluster"],
         )
 
         assert result.exit_code == 0
@@ -264,8 +264,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.setup_logger")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.setup_logger")
     def test_refresh_displays_log_path(
         self,
         mock_setup_logger: MagicMock,
@@ -290,7 +290,7 @@ enc = "cGFzc3dvcmQ="
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "refresh", "--all"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "--all"],
         )
 
         # Log file path should be shown in output
@@ -446,8 +446,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_aws_sso_config_passed_to_collector(
         self,
         mock_db_class: MagicMock,
@@ -479,7 +479,14 @@ enc = "cGFzc3dvcmQ="
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir_with_aws_sso), "cache", "refresh", "test-cluster"],
+            [
+                "-c",
+                str(mock_config_dir_with_aws_sso),
+                "cache",
+                "cluster",
+                "refresh",
+                "test-cluster",
+            ],
         )
 
         assert result.exit_code == 0
@@ -496,8 +503,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_aws_sso_config_none_when_not_configured(
         self,
         mock_db_class: MagicMock,
@@ -557,7 +564,7 @@ enc = "cGFzc3dvcmQ="
 
         result = runner.invoke(
             nf,
-            ["-c", str(config_dir), "cache", "refresh", "test-cluster"],
+            ["-c", str(config_dir), "cache", "cluster", "refresh", "test-cluster"],
         )
 
         assert result.exit_code == 0
@@ -630,7 +637,15 @@ enc = "cGFzc3dvcmQ="
         """Test that --filter without --all shows an error."""
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir_with_envs), "cache", "refresh", "-f", '{"env": "Prod"}'],
+            [
+                "-c",
+                str(mock_config_dir_with_envs),
+                "cache",
+                "cluster",
+                "refresh",
+                "-f",
+                '{"env": "Prod"}',
+            ],
         )
         assert result.exit_code != 0
         assert "--filter can only be used with --all" in result.output
@@ -641,7 +656,16 @@ enc = "cGFzc3dvcmQ="
         """Test that invalid JSON filter shows an error."""
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir_with_envs), "cache", "refresh", "--all", "-f", "not json"],
+            [
+                "-c",
+                str(mock_config_dir_with_envs),
+                "cache",
+                "cluster",
+                "refresh",
+                "--all",
+                "-f",
+                "not json",
+            ],
         )
         assert result.exit_code != 0
         assert "Invalid filter JSON" in result.output
@@ -649,8 +673,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_filter_by_env(
         self,
         mock_db_class: MagicMock,
@@ -679,6 +703,7 @@ enc = "cGFzc3dvcmQ="
                 "-c",
                 str(mock_config_dir_with_envs),
                 "cache",
+                "cluster",
                 "refresh",
                 "--all",
                 "-f",
@@ -694,8 +719,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_filter_by_multiple_fields(
         self,
         mock_db_class: MagicMock,
@@ -724,6 +749,7 @@ enc = "cGFzc3dvcmQ="
                 "-c",
                 str(mock_config_dir_with_envs),
                 "cache",
+                "cluster",
                 "refresh",
                 "--all",
                 "-f",
@@ -744,6 +770,7 @@ enc = "cGFzc3dvcmQ="
                 "-c",
                 str(mock_config_dir_with_envs),
                 "cache",
+                "cluster",
                 "refresh",
                 "--all",
                 "-f",
@@ -755,7 +782,7 @@ enc = "cGFzc3dvcmQ="
 
 
 class TestParallelClusterRefresh:
-    """Tests for the --parallel-clusters flag on nf cache refresh."""
+    """Tests for the --parallel-clusters flag on nf cache cluster refresh."""
 
     @pytest.fixture
     def runner(self) -> CliRunner:
@@ -812,8 +839,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_parallel_default_uses_executor(
         self,
         mock_db_class: MagicMock,
@@ -844,7 +871,7 @@ enc = "cGFzc3dvcmQ="
             ).ThreadPoolExecutor,
         ) as mock_executor:
             result = runner.invoke(
-                nf, ["-c", str(mock_config_dir_many), "cache", "refresh", "--all"]
+                nf, ["-c", str(mock_config_dir_many), "cache", "cluster", "refresh", "--all"]
             )
 
         assert result.exit_code == 0
@@ -858,8 +885,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_parallel_one_does_not_use_executor(
         self,
         mock_db_class: MagicMock,
@@ -888,6 +915,7 @@ enc = "cGFzc3dvcmQ="
                     "-c",
                     str(mock_config_dir_many),
                     "cache",
+                    "cluster",
                     "refresh",
                     "--all",
                     "--parallel-clusters",
@@ -903,8 +931,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_parallel_writes_on_main_thread(
         self,
         mock_db_class: MagicMock,
@@ -948,6 +976,7 @@ enc = "cGFzc3dvcmQ="
                 "-c",
                 str(mock_config_dir_many),
                 "cache",
+                "cluster",
                 "refresh",
                 "--all",
                 "--parallel-clusters",
@@ -963,8 +992,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_parallel_one_failure_does_not_block_others(
         self,
         mock_db_class: MagicMock,
@@ -1001,6 +1030,7 @@ enc = "cGFzc3dvcmQ="
                 "-c",
                 str(mock_config_dir_many),
                 "cache",
+                "cluster",
                 "refresh",
                 "--all",
                 "--parallel-clusters",
@@ -1018,8 +1048,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_parallel_does_not_pass_db_to_workers(
         self,
         mock_db_class: MagicMock,
@@ -1062,6 +1092,7 @@ enc = "cGFzc3dvcmQ="
                     "-c",
                     str(mock_config_dir_many),
                     "cache",
+                    "cluster",
                     "refresh",
                     "--all",
                     "--parallel-clusters",
@@ -1081,8 +1112,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_parallel_preloads_previous_metadata_on_main_thread(
         self,
         mock_db_class: MagicMock,
@@ -1122,6 +1153,7 @@ enc = "cGFzc3dvcmQ="
                 "-c",
                 str(mock_config_dir_many),
                 "cache",
+                "cluster",
                 "refresh",
                 "--all",
                 "--parallel-clusters",
@@ -1139,8 +1171,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_verbose_parallel_buffers_output_per_cluster(
         self,
         mock_db_class: MagicMock,
@@ -1169,6 +1201,7 @@ enc = "cGFzc3dvcmQ="
                 "-c",
                 str(mock_config_dir_many),
                 "cache",
+                "cluster",
                 "refresh",
                 "--all",
                 "-v",
@@ -1192,8 +1225,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_parallel_clusters_zero_rejected(
         self,
         mock_db_class: MagicMock,
@@ -1211,6 +1244,7 @@ enc = "cGFzc3dvcmQ="
                 "-c",
                 str(mock_config_dir_many),
                 "cache",
+                "cluster",
                 "refresh",
                 "--all",
                 "--parallel-clusters",
@@ -1224,8 +1258,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_filter_combined_with_parallel(
         self,
         mock_db_class: MagicMock,
@@ -1255,6 +1289,7 @@ enc = "cGFzc3dvcmQ="
                 "-c",
                 str(mock_config_dir_many),
                 "cache",
+                "cluster",
                 "refresh",
                 "--all",
                 "-f",
@@ -1272,8 +1307,8 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.CacheHistoryDB")
-    @patch("pynetappfoundry.cli.commands.cache.refresh.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     def test_single_cluster_ignores_parallel_flag(
         self,
         mock_db_class: MagicMock,
@@ -1302,6 +1337,7 @@ enc = "cGFzc3dvcmQ="
                     "-c",
                     str(mock_config_dir_many),
                     "cache",
+                    "cluster",
                     "refresh",
                     "c1",
                     "--parallel-clusters",
@@ -1317,7 +1353,7 @@ enc = "cGFzc3dvcmQ="
 class TestRefreshOrchestrationWiring:
     """Tests for the CLI wiring around ``CacheRefresher`` (#898)."""
 
-    REFRESH = "pynetappfoundry.cli.commands.cache.refresh"
+    REFRESH = "pynetappfoundry.cli.commands.cache.cluster.refresh"
     LIB = "pynetappfoundry.cache.refresher"
 
     @pytest.fixture
@@ -1375,7 +1411,8 @@ class TestRefreshOrchestrationWiring:
             ),
         ):
             result = runner.invoke(
-                nf, [*(global_args or []), "-c", str(config_dir), "cache", "refresh", *args]
+                nf,
+                [*(global_args or []), "-c", str(config_dir), "cache", "cluster", "refresh", *args],
             )
         return result, mock_db, mock_history
 
@@ -1453,7 +1490,8 @@ class TestRefreshSingleErrorLog:
         (config_dir / "settings.toml").write_text("[clusters]\n")
         with caplog.at_level(logging.ERROR):
             result = CliRunner().invoke(
-                nf, ["-c", str(config_dir), "cache", "refresh", "--all", "-f", "not json"]
+                nf,
+                ["-c", str(config_dir), "cache", "cluster", "refresh", "--all", "-f", "not json"],
             )
         assert result.exit_code != 0
         errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
@@ -1468,11 +1506,13 @@ class TestRefreshSingleErrorLog:
         with (
             caplog.at_level(logging.ERROR),
             patch(
-                "pynetappfoundry.cli.commands.cache.refresh.Config",
+                "pynetappfoundry.cli.commands.cache.cluster.refresh.Config",
                 side_effect=ValueError("bad"),
             ),
         ):
-            result = CliRunner().invoke(nf, ["-c", str(config_dir), "cache", "refresh", "--all"])
+            result = CliRunner().invoke(
+                nf, ["-c", str(config_dir), "cache", "cluster", "refresh", "--all"]
+            )
         assert result.exit_code != 0
         errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
         assert len(errors) == 1

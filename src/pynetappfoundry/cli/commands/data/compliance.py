@@ -231,7 +231,7 @@ def compliance(
         cached = db.list_clusters()
         cluster_names = [c["cluster_name"] for c in cached]
         if not cluster_names:
-            print_warning("No cached clusters found. Use 'nf cache refresh' to populate.")
+            print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
             db.close()
             ctx.exit(exit_on_empty)
     elif filter_str:

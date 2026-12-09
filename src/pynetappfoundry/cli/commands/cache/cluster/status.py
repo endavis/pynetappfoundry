@@ -34,8 +34,8 @@ def status(ctx: click.Context, ttl: int) -> None:
 
     Examples:
 
-        nf cache status           # Show status with default TTL
-        nf cache status --ttl 7   # Consider stale after 7 days
+        nf cache cluster status           # Show status with default TTL
+        nf cache cluster status --ttl 7   # Consider stale after 7 days
     """
     config_dir = ctx.obj.get("config_dir", "config")
 
@@ -135,4 +135,4 @@ def status(ctx: click.Context, ttl: int) -> None:
             f"Missing cache for: {', '.join(sorted(uncached)[:5])}"
             + (f" and {len(uncached) - 5} more" if len(uncached) > 5 else "")
         )
-        console.print("Run 'nf cache refresh --all' to populate the cache.")
+        console.print("Run 'nf cache cluster refresh --all' to populate the cache.")

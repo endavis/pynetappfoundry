@@ -256,7 +256,7 @@ class ClusterEntry(MutableMapping[str, Any]):
         """Construct a :class:`LazyClusterMetadata` that fetches every field group live.
 
         Each field group loads through :meth:`MetadataCollector.collect_group`,
-        the same phases ``nf cache refresh`` runs, so the cache database is
+        the same phases ``nf cache cluster refresh`` runs, so the cache database is
         never opened (#869). The collector and its clients are built on the
         first field-group access, not here.
 
@@ -286,7 +286,7 @@ class ClusterEntry(MutableMapping[str, Any]):
     def _build_live_collector(self) -> MetadataCollector:
         """Build a :class:`MetadataCollector` with this cluster's API and CLI clients.
 
-        The clients are built as ``nf cache refresh`` builds them; either may
+        The clients are built as ``nf cache cluster refresh`` builds them; either may
         be unavailable (the CLI client is only needed for cloud metadata).
 
         Raises:

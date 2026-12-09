@@ -370,7 +370,7 @@ jobs:
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
       - run: uv sync
       - name: Refresh cache
-        run: uv run nf cache refresh --all
+        run: uv run nf cache cluster refresh --all
       - name: Run compliance checks
         run: uv run nf data compliance --all
 ```

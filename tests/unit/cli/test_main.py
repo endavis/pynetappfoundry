@@ -89,22 +89,30 @@ class TestHelpShortAlias:
         assert short.output == long.output
 
     # ------------------------------------------------------------------
-    # Nested subcommand: cache show
+    # Nested subcommand: cache cluster show
     # ------------------------------------------------------------------
 
     def test_nested_subcommand_cache_show_help_short_option_exit_code_zero(
         self, runner: CliRunner
     ) -> None:
-        """`nf cache show -h` exits with code 0."""
-        result = runner.invoke(nf, ["cache", "show", "-h"])
+        """`nf cache cluster show -h` exits with code 0."""
+        result = runner.invoke(nf, ["cache", "cluster", "show", "-h"])
         assert result.exit_code == 0
 
     def test_nested_subcommand_cache_show_help_short_option_matches_long(
         self, runner: CliRunner
     ) -> None:
-        """`nf cache show -h` produces the same output as `nf cache show --help`."""
-        short = runner.invoke(nf, ["cache", "show", "-h"])
-        long = runner.invoke(nf, ["cache", "show", "--help"])
+        """`nf cache cluster show -h` produces the same output as `nf cache cluster show --help`."""
+        short = runner.invoke(nf, ["cache", "cluster", "show", "-h"])
+        long = runner.invoke(nf, ["cache", "cluster", "show", "--help"])
+        assert short.exit_code == long.exit_code
+        assert short.output == long.output
+
+    def test_cache_cluster_help_short_option_matches_long(self, runner: CliRunner) -> None:
+        """`nf cache cluster -h` produces the same output as `nf cache cluster --help`."""
+        short = runner.invoke(nf, ["cache", "cluster", "-h"])
+        long = runner.invoke(nf, ["cache", "cluster", "--help"])
+        assert short.exit_code == 0
         assert short.exit_code == long.exit_code
         assert short.output == long.output
 

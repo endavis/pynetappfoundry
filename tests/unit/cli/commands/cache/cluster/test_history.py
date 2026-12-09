@@ -23,7 +23,7 @@ def _config_dir(tmp_path: Path) -> Path:
 class TestShowDiffMarkup:
     """Cached values containing Rich markup must render literally."""
 
-    @patch("pynetappfoundry.cli.commands.cache.history.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
     def test_markup_in_values_is_rendered_literally(
         self, mock_db_class: MagicMock, tmp_path: Path
     ) -> None:
@@ -48,7 +48,7 @@ class TestShowDiffMarkup:
         }
 
         result = CliRunner().invoke(
-            nf, ["-c", str(_config_dir(tmp_path)), "cache", "history", "diff", "1"]
+            nf, ["-c", str(_config_dir(tmp_path)), "cache", "cluster", "history", "diff", "1"]
         )
 
         assert result.exception is None or isinstance(result.exception, SystemExit)

@@ -166,11 +166,11 @@ def refresh(
 
     Examples:
 
-        nf cache refresh cluster1      # Refresh single cluster
-        nf cache refresh --all         # Refresh all clusters
-        nf cache refresh --all -v      # Refresh all with detailed progress
-        nf cache refresh --all -f '{"env": "Prod"}'  # Refresh only Prod clusters
-        nf cache refresh --all --parallel-clusters 8  # More concurrency
+        nf cache cluster refresh cluster1      # Refresh single cluster
+        nf cache cluster refresh --all         # Refresh all clusters
+        nf cache cluster refresh --all -v      # Refresh all with detailed progress
+        nf cache cluster refresh --all -f '{"env": "Prod"}'  # Refresh only Prod clusters
+        nf cache cluster refresh --all --parallel-clusters 8  # More concurrency
     """
     # Always set up file logging
     _, log_file = setup_logger("cache-refresh")

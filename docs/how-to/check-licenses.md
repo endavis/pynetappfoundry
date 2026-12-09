@@ -147,7 +147,7 @@ It ends with `No licensing issues found.`, or lists what to fix.
 
 | You see | Cause | Fix |
 | :--- | :--- | :--- |
-| An empty `Cluster Licenses` table | No license has an owner other than `none`, or the cluster has no cached license data | Run `nf cache refresh cluster1`, then retry, or add `--live`. |
+| An empty `Cluster Licenses` table | No license has an owner other than `none`, or the cluster has no cached license data | Run `nf cache cluster refresh cluster1`, then retry, or add `--live`. |
 | `Could not retrieve licenses for cluster1: ...` | The cluster is unreachable, or has no credentials | Run `nf doctor`. See [Add an ONTAP cluster and validate it](add-ontap-cluster.md). |
 | `Could not find user for type='clusters', object='cluster1'` | No credentials for the cluster | [Add an ONTAP cluster and validate it](add-ontap-cluster.md), step 2. |
 | `License check incomplete: could not read 1 cluster(s): cluster1`, exit 1 | The check could not read the cluster. The cause is the `Could not retrieve licenses` line above it. The cluster is not counted as a licensing issue, and no "No licensing issues" email is sent | Fix that error. |
