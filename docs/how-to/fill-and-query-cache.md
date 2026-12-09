@@ -124,14 +124,14 @@ Summary:
   Stale (>7 days): 1
 ```
 
-`Stale` is only a label. `nf cache query` still returns stale data; refresh it with step 2.
+`Stale` is only a label. `nf data query` still returns stale data; refresh it with step 2.
 
 ### 4. Query a field
 
-Give `nf cache query` a cluster and one or more field paths. Dots walk into nested fields:
+Give `nf data query` a cluster and one or more field paths. Dots walk into nested fields:
 
 ```bash
-nf cache query cluster1 cluster.version.full
+nf data query cluster1 cluster.version.full
 ```
 
 ```
@@ -144,7 +144,7 @@ List the valid paths with `nf cache schema --flat`. It prints one path per line,
 ### 5. Read every item of a list with `[*]`
 
 ```bash
-nf cache query cluster1 'nodes[*].name' 'nodes[*].serial_number'
+nf data query cluster1 'nodes[*].name' 'nodes[*].serial_number'
 ```
 
 The output below is from a scratch cache with two nodes, seeded with placeholder serial numbers:
@@ -162,7 +162,7 @@ cluster1:
 Each item is labelled by its `name`, then `svm.name`, then `uuid`, then its position in the list. Pick the label field yourself with `--key`:
 
 ```bash
-nf cache query cluster1 'storage.volumes["svm.name=svm1"].size' --key uuid
+nf data query cluster1 'storage.volumes["svm.name=svm1"].size' --key uuid
 ```
 
 ```
@@ -179,7 +179,7 @@ Quote paths that contain `[*]` or `["..."]` so the shell does not expand them.
 A predicate in `["field=value"]` keeps only the items whose field matches. Use `||` inside it to match several values:
 
 ```bash
-nf cache query cluster1 'storage.volumes["state=online"].size'
+nf data query cluster1 'storage.volumes["state=online"].size'
 ```
 
 ```
@@ -189,7 +189,7 @@ cluster1:
 ```
 
 ```bash
-nf cache query cluster1 'storage.volumes["state=online || state=offline"].name' --raw
+nf data query cluster1 'storage.volumes["state=online || state=offline"].name' --raw
 ```
 
 ```
@@ -200,7 +200,7 @@ vol2	vol2
 ### 7. Query many clusters
 
 ```bash
-nf cache query --all cluster.version.full --csv
+nf data query --all cluster.version.full --csv
 ```
 
 ```
@@ -213,13 +213,13 @@ cluster4,NetApp Release 9.16.1P12: Wed Mar 11 12:37:44 UTC 2026
 `--all` queries every cluster that is in the cache. A cluster that is not cached is left out without a message, so compare the row count with `nf cache status`. Select clusters by their inventory fields instead with `-f`:
 
 ```bash
-nf cache query -f '{"env": "Prod"}' cluster.version.full --json
+nf data query -f '{"env": "Prod"}' cluster.version.full --json
 ```
 
 With a wildcard or predicate field, `--csv` adds a `key` column and one row per item. From the scratch cache, with two clusters:
 
 ```bash
-nf cache query --all 'nodes[*].name' 'nodes[*].serial_number' --csv
+nf data query --all 'nodes[*].name' 'nodes[*].serial_number' --csv
 ```
 
 ```
@@ -239,7 +239,7 @@ cluster2,node1,node1,SN0003
 | `--raw` | Values only, for scripts. One cluster only; with `--all` or `-f` it stops with `--raw is only valid when querying a single cluster`. For `[*]` and predicate fields it prints `key<TAB>value` per item |
 
 ```bash
-nf cache query cluster1 cluster.version.full --json
+nf data query cluster1 cluster.version.full --json
 ```
 
 ```
@@ -247,7 +247,7 @@ nf cache query cluster1 cluster.version.full --json
 ```
 
 ```bash
-nf cache query cluster1 cluster.version.full --raw
+nf data query cluster1 cluster.version.full --raw
 ```
 
 ```
@@ -259,7 +259,7 @@ NetApp Release 9.18.1P8HF1: Fri Oct 23 20:43:35 UTC 2026
 `--live` reads the fields from the cluster instead of the cache. It returns the same shape as a cached query:
 
 ```bash
-nf cache query cluster1 cluster.version.full --live
+nf data query cluster1 cluster.version.full --live
 ```
 
 ```
@@ -293,7 +293,7 @@ nf cache status
 Every cluster you refreshed reads `Yes`, age `0` and `Fresh`, and the summary's `Cached` count rises. Then read a field back:
 
 ```bash
-nf cache query cluster1 cluster.version.full
+nf data query cluster1 cluster.version.full
 ```
 
 ## If it fails

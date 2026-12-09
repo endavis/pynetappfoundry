@@ -164,3 +164,4 @@ The Issue contains the full discussion; the ADR summarizes the outcome.
 | [0037](0037-digital-advisor-backend-is-live-only-and-generates-curated-graphql-selections-from-its-models.md) | Digital Advisor backend is live-only and generates curated GraphQL selections from its models | Accepted |
 | [0038](0038-nf-config-download-spec-fetches-the-committed-api-specs-of-the-installed-release.md) | nf config download-spec fetches the committed API specs of the installed release | Accepted |
 | [0039](0039-dii-writes-use-a-separate-read-write-key-client-and-extend-mutation.md) | DII writes use a separate read-write key client and extend Mutation | Accepted, amended by #1185, #1184 |
+| [0040](0040-split-cluster-data-commands-out-of-nf-cache-into-nf-data.md) | Split cluster data commands out of nf cache into nf data | Accepted |

@@ -135,22 +135,22 @@ class TestParsing:
 # (command path, option, param name, flags, is_flag, help)
 _F = ("--filter", "-f")
 _SITES: list[tuple[str, tuple[str, ...], str, bool, str]] = [
-    ("cache check", ("--all",), "query_all", True, "Query all cached clusters."),
-    ("cache check", _F, "filter_str", False, FILTER_HELP),
-    ("cache check", ("--json",), "output_json", True, "Output as JSON."),
-    ("cache check", ("--csv",), "output_csv", True, "Output as CSV with header row."),
+    ("data check", ("--all",), "query_all", True, "Query all cached clusters."),
+    ("data check", _F, "filter_str", False, FILTER_HELP),
+    ("data check", ("--json",), "output_json", True, "Output as JSON."),
+    ("data check", ("--csv",), "output_csv", True, "Output as CSV with header row."),
     ("cache clear", ("--all", "-a"), "clear_all", True, "Clear cache for all clusters."),
-    ("cache compliance", ("--all",), "query_all", True, "Check all cached clusters."),
-    ("cache compliance", _F, "filter_str", False, FILTER_HELP),
-    ("cache compliance", ("--json",), "output_json", True, "Output as JSON."),
-    ("cache compliance", ("--csv",), "output_csv", True, "Output as CSV with header row."),
+    ("data compliance", ("--all",), "query_all", True, "Check all cached clusters."),
+    ("data compliance", _F, "filter_str", False, FILTER_HELP),
+    ("data compliance", ("--json",), "output_json", True, "Output as JSON."),
+    ("data compliance", ("--csv",), "output_csv", True, "Output as CSV with header row."),
     ("cache history list", ("--json",), "output_json", True, "Output as JSON."),
     ("cache history show", ("--json",), "output_json", True, "Output as JSON."),
     ("cache history snapshot", ("--json",), "output_json", True, "Output as JSON."),
-    ("cache query", _F, "filter_str", False, FILTER_HELP),
-    ("cache query", ("--all",), "query_all", True, "Query all cached clusters."),
-    ("cache query", ("--json",), "output_json", True, "Output as JSON."),
-    ("cache query", ("--csv",), "output_csv", True, "Output as CSV with header row."),
+    ("data query", _F, "filter_str", False, FILTER_HELP),
+    ("data query", ("--all",), "query_all", True, "Query all cached clusters."),
+    ("data query", ("--json",), "output_json", True, "Output as JSON."),
+    ("data query", ("--csv",), "output_csv", True, "Output as CSV with header row."),
     (
         "cache refresh",
         ("--all", "-a"),
@@ -228,7 +228,7 @@ class TestHelpSmoke:
     @pytest.mark.parametrize(
         ("args", "expected"),
         [
-            (["cache", "query", "--help"], ["-f, --filter", "JSON cluster filter"]),
+            (["data", "query", "--help"], ["-f, --filter", "JSON cluster filter"]),
             (["licenses", "get", "--help"], ["-f, --filter", "JSON cluster filter"]),
             (["cache", "refresh", "--help"], ["-a, --all", "-f, --filter"]),
             (["cifs", "session", "--help"], ["-f, --filter", "-c, --csv PATH"]),

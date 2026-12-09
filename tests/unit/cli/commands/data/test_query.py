@@ -70,7 +70,7 @@ base_api_path = "/api"
             ],
         )
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_single_cluster_single_field(
         self,
         mock_db_class: MagicMock,
@@ -85,14 +85,14 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "query", "test-cluster", "cloud[0].provider"],
+            ["-c", str(mock_config_dir), "data", "query", "test-cluster", "cloud[0].provider"],
         )
 
         assert result.exit_code == 0
         assert "test-cluster:" in result.output
         assert "cloud[0].provider: AWS" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_single_cluster_multiple_fields(
         self,
         mock_db_class: MagicMock,
@@ -110,7 +110,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cloud[0].provider",
@@ -122,7 +122,7 @@ base_api_path = "/api"
         assert "cloud[0].provider: AWS" in result.output
         assert "cluster.version.full: 9.14.1" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_query_all_clusters(
         self,
         mock_db_class: MagicMock,
@@ -153,7 +153,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "query", "--all", "cloud[0].instance_type"],
+            ["-c", str(mock_config_dir), "data", "query", "--all", "cloud[0].instance_type"],
         )
 
         assert result.exit_code == 0
@@ -162,8 +162,8 @@ base_api_path = "/api"
         assert "cluster2:" in result.output
         assert "cloud[0].instance_type: Standard_D4s_v3" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.Config")
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.Config")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_query_with_filter(
         self,
         mock_db_class: MagicMock,
@@ -190,7 +190,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "-f",
                 '{"env":"prod"}',
@@ -204,7 +204,7 @@ base_api_path = "/api"
         assert "cloud[0].provider: AWS" in result.output
         assert "cloud[0].region: us-east-1" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_json_output(
         self,
         mock_db_class: MagicMock,
@@ -222,7 +222,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cloud[0].instance_type",
@@ -234,7 +234,7 @@ base_api_path = "/api"
         output = json.loads(result.output)
         assert output == {"test-cluster": {"cloud[0].instance_type": "m5.xlarge"}}
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_raw_output(
         self,
         mock_db_class: MagicMock,
@@ -252,7 +252,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cluster.version.full",
@@ -274,7 +274,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "--all",
                 "cloud[0].provider",
@@ -285,7 +285,7 @@ base_api_path = "/api"
         assert result.exit_code != 0
         assert "--raw is only valid when querying a single cluster" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_array_index_access(
         self,
         mock_db_class: MagicMock,
@@ -300,13 +300,13 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "query", "test-cluster", "nodes[0].name"],
+            ["-c", str(mock_config_dir), "data", "query", "test-cluster", "nodes[0].name"],
         )
 
         assert result.exit_code == 0
         assert "nodes[0].name: node-01" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_invalid_field_path_error(
         self,
         mock_db_class: MagicMock,
@@ -321,13 +321,13 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "query", "test-cluster", "invalid.path"],
+            ["-c", str(mock_config_dir), "data", "query", "test-cluster", "invalid.path"],
         )
 
         assert result.exit_code != 0
         assert "not found" in result.output.lower()
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_missing_cluster_error(
         self,
         mock_db_class: MagicMock,
@@ -341,7 +341,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "query", "nonexistent", "cloud[0].provider"],
+            ["-c", str(mock_config_dir), "data", "query", "nonexistent", "cloud[0].provider"],
         )
 
         assert result.exit_code != 0
@@ -355,7 +355,7 @@ base_api_path = "/api"
         """Test error when no cluster selection method specified."""
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "query", "cloud[0].provider"],
+            ["-c", str(mock_config_dir), "data", "query", "cloud[0].provider"],
         )
 
         # Click will parse "cloud[0].provider" as the CLUSTER argument but no fields
@@ -370,7 +370,7 @@ base_api_path = "/api"
         """Test error when no fields specified."""
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "query", "--all"],
+            ["-c", str(mock_config_dir), "data", "query", "--all"],
         )
 
         assert result.exit_code != 0
@@ -387,7 +387,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(tmp_path / "nonexistent"),
-                "cache",
+                "data",
                 "query",
                 "cluster1",
                 "cloud[0].provider",
@@ -397,7 +397,7 @@ base_api_path = "/api"
         assert result.exit_code != 0
         assert "not found" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_positional_args_with_all_treated_as_fields(
         self,
         mock_db_class: MagicMock,
@@ -421,7 +421,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "--all",
                 "cloud[0].provider",
@@ -433,7 +433,7 @@ base_api_path = "/api"
         assert "cloud[0].provider: AWS" in result.output
         assert "cloud[0].region: us-east-1" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_empty_cache_with_all(
         self,
         mock_db_class: MagicMock,
@@ -447,14 +447,14 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "query", "--all", "cloud[0].provider"],
+            ["-c", str(mock_config_dir), "data", "query", "--all", "cloud[0].provider"],
         )
 
         assert result.exit_code == 0
         assert "No cached clusters" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.Config")
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.Config")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_filter_no_matches(
         self,
         mock_db_class: MagicMock,
@@ -475,7 +475,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "-f",
                 '{"env":"nonexistent"}',
@@ -497,7 +497,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "-f",
                 "not valid json",
@@ -508,7 +508,7 @@ base_api_path = "/api"
         assert result.exit_code != 0
         assert "Invalid filter JSON" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_multiple_fields_json_output(
         self,
         mock_db_class: MagicMock,
@@ -526,7 +526,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cloud[0].provider",
@@ -546,7 +546,7 @@ base_api_path = "/api"
             }
         }
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_raw_output_multiple_fields(
         self,
         mock_db_class: MagicMock,
@@ -564,7 +564,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cloud[0].provider",
@@ -577,7 +577,7 @@ base_api_path = "/api"
         lines = result.output.strip().split("\n")
         assert lines == ["AWS", "9.14.1"]
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_query_boolean_value(
         self,
         mock_db_class: MagicMock,
@@ -595,7 +595,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cluster_traits.is_ha",
@@ -606,7 +606,7 @@ base_api_path = "/api"
         assert result.exit_code == 0
         assert result.output.strip() == "false"
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_query_nested_array(
         self,
         mock_db_class: MagicMock,
@@ -624,7 +624,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "nodes[1].serial_number",
@@ -634,7 +634,7 @@ base_api_path = "/api"
         assert result.exit_code == 0
         assert "SN002" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_wildcard_array_access(
         self,
         mock_db_class: MagicMock,
@@ -649,7 +649,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "query", "test-cluster", "nodes[*].name"],
+            ["-c", str(mock_config_dir), "data", "query", "test-cluster", "nodes[*].name"],
         )
 
         assert result.exit_code == 0
@@ -659,7 +659,7 @@ base_api_path = "/api"
         assert "node-01: node-01" in result.output
         assert "node-02: node-02" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_wildcard_json_output(
         self,
         mock_db_class: MagicMock,
@@ -677,7 +677,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "nodes[*].name",
@@ -696,7 +696,7 @@ base_api_path = "/api"
             }
         }
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_wildcard_raw_output(
         self,
         mock_db_class: MagicMock,
@@ -714,7 +714,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "nodes[*].name",
@@ -727,7 +727,7 @@ base_api_path = "/api"
         # Raw wildcard output is "key<TAB>value" per item
         assert lines == ["node-01\tnode-01", "node-02\tnode-02"]
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_wildcard_serial_numbers(
         self,
         mock_db_class: MagicMock,
@@ -745,7 +745,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "nodes[*].serial_number",
@@ -758,7 +758,7 @@ base_api_path = "/api"
         # Identifier comes from "name" (not "serial_number"); value is the serial number
         assert lines == ["node-01\tSN001", "node-02\tSN002"]
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_csv_output_single_cluster(
         self,
         mock_db_class: MagicMock,
@@ -776,7 +776,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cloud[0].provider",
@@ -790,7 +790,7 @@ base_api_path = "/api"
         assert lines[0] == "cluster,cloud[0].provider,cloud[0].region"
         assert lines[1] == "test-cluster,AWS,us-east-1"
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_csv_output_multiple_clusters(
         self,
         mock_db_class: MagicMock,
@@ -824,7 +824,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "--all",
                 "cloud[0].provider",
@@ -839,7 +839,7 @@ base_api_path = "/api"
         assert "cluster1,AWS,us-east-1" in lines
         assert "cluster2,Azure,eastus" in lines
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_csv_output_with_wildcard(
         self,
         mock_db_class: MagicMock,
@@ -857,7 +857,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "nodes[*].name",
@@ -873,7 +873,7 @@ base_api_path = "/api"
         assert lines[1] == "test-cluster,node-01,node-01,SN001"
         assert lines[2] == "test-cluster,node-02,node-02,SN002"
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_csv_output_with_boolean(
         self,
         mock_db_class: MagicMock,
@@ -891,7 +891,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cluster_traits.is_ha",
@@ -904,7 +904,7 @@ base_api_path = "/api"
         assert lines[0] == "cluster,cluster_traits.is_ha"
         assert lines[1] == "test-cluster,false"
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_csv_output_with_empty_value(
         self,
         mock_db_class: MagicMock,
@@ -926,7 +926,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cloud[0].provider",
@@ -940,7 +940,7 @@ base_api_path = "/api"
         assert lines[0] == "cluster,cloud[0].provider,cloud[0].region"
         assert lines[1] == "test-cluster,AWS,"
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_default_output_nested_dict_formatting(
         self,
         mock_db_class: MagicMock,
@@ -955,7 +955,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "query", "test-cluster", "cloud[0]"],
+            ["-c", str(mock_config_dir), "data", "query", "test-cluster", "cloud[0]"],
         )
 
         assert result.exit_code == 0
@@ -966,7 +966,7 @@ base_api_path = "/api"
         # Should NOT be compact single-line JSON
         assert '{"provider"' not in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_default_output_scalar_values(
         self,
         mock_db_class: MagicMock,
@@ -984,7 +984,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cloud[0].provider",
@@ -997,7 +997,7 @@ base_api_path = "/api"
         assert "cloud[0].provider: AWS" in result.output
         assert "cluster.version.full: 9.14.1" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_raw_output_unchanged_with_dict(
         self,
         mock_db_class: MagicMock,
@@ -1015,7 +1015,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cloud[0]",
@@ -1034,8 +1034,8 @@ base_api_path = "/api"
     # --live flag tests
     # ------------------------------------------------------------------
 
-    @patch("pynetappfoundry.cli.commands.cache.query._fetch_live_groups")
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query._fetch_live_groups")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_live_basic(
         self,
         mock_db_class: MagicMock,
@@ -1057,7 +1057,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cloud[0].provider",
@@ -1069,8 +1069,8 @@ base_api_path = "/api"
         assert "cloud[0].provider: AWS" in result.output
         mock_fetch_live.assert_called_once()
 
-    @patch("pynetappfoundry.cli.commands.cache.query._fetch_live_groups")
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query._fetch_live_groups")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_live_many_groups_warning(
         self,
         mock_db_class: MagicMock,
@@ -1095,7 +1095,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cloud[0].provider",
@@ -1110,8 +1110,8 @@ base_api_path = "/api"
         assert "field groups" in result.output
         assert "slow" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query._fetch_live_groups")
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query._fetch_live_groups")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_live_json_output(
         self,
         mock_db_class: MagicMock,
@@ -1133,7 +1133,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cloud[0].provider",
@@ -1146,8 +1146,8 @@ base_api_path = "/api"
         output = json.loads(result.output)
         assert output == {"test-cluster": {"cloud[0].provider": "AWS"}}
 
-    @patch("pynetappfoundry.cli.commands.cache.query._fetch_live_groups")
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query._fetch_live_groups")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_live_raw_output(
         self,
         mock_db_class: MagicMock,
@@ -1169,7 +1169,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cluster.version.full",
@@ -1181,7 +1181,7 @@ base_api_path = "/api"
         assert result.exit_code == 0
         assert result.output.strip() == "9.14.1"
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_filter_predicate_text_output(
         self,
         mock_db_class: MagicMock,
@@ -1199,7 +1199,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 'nodes["name=node-01"].serial_number',
@@ -1210,7 +1210,7 @@ base_api_path = "/api"
         assert 'nodes["name=node-01"].serial_number:' in result.output
         assert "node-01: SN001" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_filter_predicate_raw_output(
         self,
         mock_db_class: MagicMock,
@@ -1228,7 +1228,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 'nodes["name=node-01"].serial_number',
@@ -1239,7 +1239,7 @@ base_api_path = "/api"
         assert result.exit_code == 0
         assert result.output.strip() == "node-01\tSN001"
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_key_option_overrides_identifier_order(
         self,
         mock_db_class: MagicMock,
@@ -1257,7 +1257,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "nodes[*].serial_number",
@@ -1271,7 +1271,7 @@ base_api_path = "/api"
         lines = result.output.strip().split("\n")
         assert lines == ["SN001\tSN001", "SN002\tSN002"]
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_wildcard_index_fallback_without_identifier(
         self,
         mock_db_class: MagicMock,
@@ -1296,7 +1296,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "cloud[*].provider",
@@ -1315,7 +1315,7 @@ base_api_path = "/api"
             }
         }
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_csv_no_key_column_without_wildcard(
         self,
         mock_db_class: MagicMock,
@@ -1333,7 +1333,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "nodes[0].name",
@@ -1346,8 +1346,8 @@ base_api_path = "/api"
         assert lines[0] == "cluster,nodes[0].name"
         assert lines[1] == "test-cluster,node-01"
 
-    @patch("pynetappfoundry.cli.commands.cache.query._fetch_live_groups")
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query._fetch_live_groups")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_wildcard_svm_name_identifier(
         self,
         mock_db_class: MagicMock,
@@ -1374,7 +1374,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "protocols.cifs_services[*].security.session_security",
@@ -1394,8 +1394,8 @@ base_api_path = "/api"
             }
         }
 
-    @patch("pynetappfoundry.cli.commands.cache.query._fetch_live_groups")
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query._fetch_live_groups")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_dotted_field_filter_predicate(
         self,
         mock_db_class: MagicMock,
@@ -1422,7 +1422,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 'protocols.cifs_services["security.session_security=none"].svm.name',
@@ -1441,7 +1441,7 @@ base_api_path = "/api"
             }
         }
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_dotted_field_filter_predicate_svm_name(
         self,
         mock_db_class: MagicMock,
@@ -1469,7 +1469,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 'volumes["svm.name=svm1"].name',
@@ -1489,8 +1489,8 @@ base_api_path = "/api"
             }
         }
 
-    @patch("pynetappfoundry.cli.commands.cache.query._fetch_live_groups")
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query._fetch_live_groups")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_nested_wildcard_composes_identifiers(
         self,
         mock_db_class: MagicMock,
@@ -1522,7 +1522,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 "storage.svms[*].volumes[*].size",
@@ -1570,7 +1570,7 @@ base_api_path = "/api"
             nodes=[OntapNodeResponse(name=n, serial_number=f"SN-{n}") for n in node_names],
         )
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_filter_no_match_single_cluster_errors(
         self,
         mock_db_class: MagicMock,
@@ -1587,7 +1587,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "c1",
                 'nodes["name=does-not-exist"].serial_number',
@@ -1597,7 +1597,7 @@ base_api_path = "/api"
         assert result.exit_code != 0
         assert "No results found" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_filter_no_match_all_clusters_skipped(
         self,
         mock_db_class: MagicMock,
@@ -1622,7 +1622,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "--all",
                 'nodes["name=node-01"].serial_number',
@@ -1634,7 +1634,7 @@ base_api_path = "/api"
         assert "c2:" not in result.output
         assert "[]" not in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_filter_no_match_all_clusters_json(
         self,
         mock_db_class: MagicMock,
@@ -1659,7 +1659,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "--all",
                 'nodes["name=node-01"].serial_number',
@@ -1676,7 +1676,7 @@ base_api_path = "/api"
         }
         assert "c2" not in output
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_filter_no_match_all_clusters_csv(
         self,
         mock_db_class: MagicMock,
@@ -1701,7 +1701,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "--all",
                 'nodes["name=node-01"].serial_number',
@@ -1716,7 +1716,7 @@ base_api_path = "/api"
         assert "c1,node-01,SN-node-01" in lines[1:]
         assert not any(ln.startswith("c2,") for ln in lines[1:])
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_empty_wildcard_array_skipped(
         self,
         mock_db_class: MagicMock,
@@ -1741,7 +1741,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "query",
                 "--all",
                 "nodes[*].name",

@@ -179,8 +179,8 @@ def show(ctx: click.Context, cluster: str | None, section: str | None, output_js
         # Check if it looks like a query path
         if "." in cluster or "[" in cluster:
             hints = [
-                "Did you mean to use [cyan]nf cache query[/cyan] instead?",
-                f"  Example: nf cache query --all {escape(cluster)}",
+                "Did you mean to use [cyan]nf data query[/cyan] instead?",
+                f"  Example: nf data query --all {escape(cluster)}",
             ]
         raise CliError(f"Invalid cluster name: '{cluster}'", hints=hints) from e
     db.close()

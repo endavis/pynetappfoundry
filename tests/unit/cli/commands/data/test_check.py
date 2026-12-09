@@ -1,4 +1,4 @@
-"""Tests for cache check CLI command."""
+"""Tests for data check CLI command."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from pynetappfoundry.models.ontap.cluster.nodes.model import OntapNodeResponse
 
 
 class TestCacheCheckCommand:
-    """Tests for nf cache check command."""
+    """Tests for nf data check command."""
 
     @pytest.fixture
     def runner(self) -> CliRunner:
@@ -69,9 +69,9 @@ base_api_path = "/api"
         builder.where.return_value = builder
         return builder
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_single_cluster_with_where(
         self,
         mock_db_class: MagicMock,
@@ -97,7 +97,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "test-cluster",
                 "nodes",
@@ -112,9 +112,9 @@ base_api_path = "/api"
         )
         mock_builder.where.assert_called_once_with("model_ = 'FAS8200'")
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_all_queries_multiple_clusters(
         self,
         mock_db_class: MagicMock,
@@ -150,7 +150,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "--all",
                 "nodes",
@@ -162,9 +162,9 @@ base_api_path = "/api"
         assert result.exit_code == 1
         assert mock_ds.query.call_count == 2
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_fields_projection(
         self,
         mock_db_class: MagicMock,
@@ -191,7 +191,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "test-cluster",
                 "nodes",
@@ -204,9 +204,9 @@ base_api_path = "/api"
         assert "node-01" in result.output
         assert "SN001" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_json_output(
         self,
         mock_db_class: MagicMock,
@@ -233,7 +233,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "test-cluster",
                 "nodes",
@@ -249,9 +249,9 @@ base_api_path = "/api"
         assert output["test-cluster"][0]["name"] == "node-01"
         assert output["test-cluster"][0]["uuid"] == "00000000-0000-0000-0000-000000000001"
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_csv_output(
         self,
         mock_db_class: MagicMock,
@@ -278,7 +278,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "test-cluster",
                 "nodes",
@@ -293,9 +293,9 @@ base_api_path = "/api"
         assert lines[0] == "cluster,name,serial_number"
         assert "test-cluster,node-01,SN001" in lines[1]
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_count_output(
         self,
         mock_db_class: MagicMock,
@@ -322,7 +322,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "test-cluster",
                 "nodes",
@@ -333,9 +333,9 @@ base_api_path = "/api"
         assert result.exit_code == 1  # matches found
         assert "test-cluster: 2" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_exit_code_0_no_matches(
         self,
         mock_db_class: MagicMock,
@@ -361,7 +361,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "test-cluster",
                 "nodes",
@@ -372,9 +372,9 @@ base_api_path = "/api"
 
         assert result.exit_code == 0
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_exit_code_1_matches_found(
         self,
         mock_db_class: MagicMock,
@@ -401,7 +401,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "test-cluster",
                 "nodes",
@@ -410,8 +410,8 @@ base_api_path = "/api"
 
         assert result.exit_code == 1
 
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_exit_code_2_invalid_model_name(
         self,
         mock_db_class: MagicMock,
@@ -431,7 +431,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "test-cluster",
                 "invalid.model",
@@ -442,9 +442,9 @@ base_api_path = "/api"
         assert "Unknown model name" in result.output
         assert "Available models:" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_multiple_where_filters_and_joined(
         self,
         mock_db_class: MagicMock,
@@ -471,7 +471,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "test-cluster",
                 "nodes",
@@ -494,16 +494,16 @@ base_api_path = "/api"
         """Test error when no cluster selection method specified."""
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "check", "nodes"],
+            ["-c", str(mock_config_dir), "data", "check", "nodes"],
         )
 
         # Click will parse "nodes" as cluster, and there's no MODEL.
         # This should trigger a Click missing argument error or our validation.
         assert result.exit_code == 2
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_default_fields_include_name_uuid_where(
         self,
         mock_db_class: MagicMock,
@@ -530,7 +530,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "test-cluster",
                 "nodes",
@@ -545,10 +545,10 @@ base_api_path = "/api"
         assert "uuid" in result.output
         assert "model_" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.Config")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.Config")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_filter_cluster_selection(
         self,
         mock_db_class: MagicMock,
@@ -580,7 +580,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "-f",
                 '{"env":"prod"}',
@@ -595,9 +595,9 @@ base_api_path = "/api"
             OntapNodeResponse, cluster="prod-cluster", source="cache"
         )
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_count_zero_matches(
         self,
         mock_db_class: MagicMock,
@@ -623,7 +623,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "test-cluster",
                 "nodes",
@@ -647,7 +647,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(tmp_path / "nonexistent"),
-                "cache",
+                "data",
                 "check",
                 "cluster1",
                 "nodes",
@@ -657,9 +657,9 @@ base_api_path = "/api"
         assert result.exit_code == 2
         assert "not found" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_empty_cache_with_all(
         self,
         mock_db_class: MagicMock,
@@ -675,7 +675,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "check", "--all", "nodes"],
+            ["-c", str(mock_config_dir), "data", "check", "--all", "nodes"],
         )
 
         assert result.exit_code == 0
@@ -685,9 +685,9 @@ base_api_path = "/api"
     # --live flag tests
     # ------------------------------------------------------------------
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_live_basic(
         self,
         mock_db_class: MagicMock,
@@ -714,7 +714,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "test-cluster",
                 "nodes",
@@ -740,7 +740,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "test-cluster",
                 "nodes",
@@ -753,9 +753,9 @@ base_api_path = "/api"
         assert result.exit_code == 2
         assert "--live and --where cannot be used together" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_live_with_all(
         self,
         mock_db_class: MagicMock,
@@ -788,7 +788,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "--all",
                 "nodes",
@@ -804,9 +804,9 @@ base_api_path = "/api"
         for call in mock_ds.query.call_args_list:
             assert call.kwargs["source"] == "live"
 
-    @patch("pynetappfoundry.cli.commands.cache.check.DataSource")
-    @patch("pynetappfoundry.cli.commands.cache.check._resolve_model_class")
-    @patch("pynetappfoundry.cli.commands.cache.check.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.check.DataSource")
+    @patch("pynetappfoundry.cli.commands.data.check._resolve_model_class")
+    @patch("pynetappfoundry.cli.commands.data.check.ClusterMetadataDB")
     def test_live_with_count(
         self,
         mock_db_class: MagicMock,
@@ -832,7 +832,7 @@ base_api_path = "/api"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "check",
                 "test-cluster",
                 "nodes",

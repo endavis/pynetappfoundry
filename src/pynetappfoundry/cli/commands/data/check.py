@@ -1,4 +1,4 @@
-"""Cache check command for ad-hoc cache queries with filtering.
+"""Data check command for ad-hoc cache queries with filtering.
 
 Exposes the SQL query engine via the CLI, allowing users to filter
 cached model data with expressive ``--where`` expressions and project
@@ -293,28 +293,28 @@ def check(
     \b
     Examples:
         # Find volumes where autosize mode is not grow_shrink
-        nf cache check cluster1 storage.volumes \\
+        nf data check cluster1 storage.volumes \\
             -w "autosize.mode != 'grow_shrink'" \\
             -F name,svm.name,autosize.mode
 
         # Check all clusters
-        nf cache check --all storage.volumes \\
+        nf data check --all storage.volumes \\
             -w "autosize.mode != 'grow_shrink'"
 
         # Filtered cluster selection + data filter
-        nf cache check -f '{"env":"Prod"}' storage.volumes \\
+        nf data check -f '{"env":"Prod"}' storage.volumes \\
             -w "autosize.mode != 'grow_shrink'" \\
             -F name,svm.name,autosize.mode
 
         # Count matches only
-        nf cache check --all storage.volumes \\
+        nf data check --all storage.volumes \\
             -w "size > 1073741824" --count
 
         # JSON output for scripting
-        nf cache check --all nodes -w "model = 'FAS8200'" --json
+        nf data check --all nodes -w "model = 'FAS8200'" --json
 
         # CSV output
-        nf cache check --all storage.volumes \\
+        nf data check --all storage.volumes \\
             -w "state = 'online'" --csv
     """
     config_dir = ctx.obj.get("config_dir", "config")

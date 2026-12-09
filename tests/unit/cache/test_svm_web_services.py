@@ -186,7 +186,7 @@ class TestCli:
         )
         return config_dir
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_documented_query_finds_sysmgr_and_saml(
         self, mock_db_class: MagicMock, config_dir: Path
     ) -> None:
@@ -208,7 +208,7 @@ class TestCli:
             [
                 "-c",
                 str(config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 'storage.svm_web_services["name=sysmgr || name=saml"].enabled',
@@ -225,7 +225,7 @@ class TestCli:
             "svm2/sysmgr\tfalse",
         ]
 
-    @patch("pynetappfoundry.cli.commands.cache.query.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_query_filters_by_enabled(self, mock_db_class: MagicMock, config_dir: Path) -> None:
         """Which services are still enabled, on any SVM."""
         metadata = _metadata(
@@ -240,7 +240,7 @@ class TestCli:
             [
                 "-c",
                 str(config_dir),
-                "cache",
+                "data",
                 "query",
                 "test-cluster",
                 'storage.svm_web_services["enabled=true"].name',

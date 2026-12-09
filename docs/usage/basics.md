@@ -248,17 +248,17 @@ nf cache show cluster1
 nf cache schema --flat
 
 # Query specific fields (useful for scripting)
-nf cache query cluster1 cloud.provider cloud.region
-nf cache query cluster1 cluster.version.full --raw
+nf data query cluster1 cloud.provider cloud.region
+nf data query cluster1 cluster.version.full --raw
 
 # Query all clusters at once
-nf cache query --all cloud.instance_type
+nf data query --all cloud.instance_type
 
 # Query with filtering
-nf cache query -f '{"env":"Prod"}' cluster.version.full
+nf data query -f '{"env":"Prod"}' cluster.version.full
 
 # Bypass cache and fetch live data
-nf cache query cluster1 cloud.provider --live
+nf data query cluster1 cloud.provider --live
 ```
 
 ### License Reporting
