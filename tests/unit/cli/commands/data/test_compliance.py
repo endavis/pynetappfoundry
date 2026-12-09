@@ -110,7 +110,7 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "data", "compliance", "cluster1"],
+            ["-c", str(mock_config_dir), "data", "compliance", "-C", "cluster1"],
         )
 
         assert result.exit_code == 1
@@ -232,6 +232,7 @@ severity = "error"
                 str(mock_config_dir),
                 "data",
                 "compliance",
+                "-C",
                 "cluster1",
                 "-k",
                 "vol_autosize",
@@ -269,7 +270,7 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "data", "compliance", "cluster1", "--json"],
+            ["-c", str(mock_config_dir), "data", "compliance", "-C", "cluster1", "--json"],
         )
 
         assert result.exit_code == 1
@@ -304,7 +305,7 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "data", "compliance", "cluster1", "--csv"],
+            ["-c", str(mock_config_dir), "data", "compliance", "-C", "cluster1", "--csv"],
         )
 
         assert result.exit_code == 1
@@ -337,7 +338,7 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "data", "compliance", "cluster1"],
+            ["-c", str(mock_config_dir), "data", "compliance", "-C", "cluster1"],
         )
 
         assert result.exit_code == 0
@@ -369,7 +370,7 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "data", "compliance", "cluster1"],
+            ["-c", str(mock_config_dir), "data", "compliance", "-C", "cluster1"],
         )
 
         assert result.exit_code == 1
@@ -387,6 +388,7 @@ severity = "error"
                 str(tmp_path / "nonexistent"),
                 "data",
                 "compliance",
+                "-C",
                 "cluster1",
             ],
         )
@@ -406,7 +408,7 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "data", "compliance", "cluster1"],
+            ["-c", str(mock_config_dir), "data", "compliance", "-C", "cluster1"],
         )
 
         assert result.exit_code == 0
@@ -423,9 +425,8 @@ severity = "error"
             ["-c", str(mock_config_dir), "data", "compliance"],
         )
 
-        # Should hit the "Must specify CLUSTER, --all, or --filter" error
-        # or the "No compliance rules" warning depending on config load
-        assert result.exit_code in (0, 2)
+        assert result.exit_code == 2
+        assert "Select clusters with --cluster/-C, --filter/-f or --all/-a." in result.output
 
     @patch("pynetappfoundry.cli.commands.data.compliance.run_compliance_checks")
     @patch("pynetappfoundry.cli.commands.data.compliance.merge_rules")
@@ -479,6 +480,7 @@ severity = "error"
                 str(mock_config_dir),
                 "data",
                 "compliance",
+                "-C",
                 "cluster1",
                 "-s",
                 "error",
@@ -537,7 +539,7 @@ class TestComplianceRuleErrors:
         return _load
 
     def _invoke(self, runner: CliRunner, config_dir: Path, *extra: str):  # type: ignore[no-untyped-def]
-        return runner.invoke(nf, ["-c", str(config_dir), "data", "compliance", "c1", *extra])
+        return runner.invoke(nf, ["-c", str(config_dir), "data", "compliance", "-C", "c1", *extra])
 
     def test_brackets_in_stage_and_message_shown_literally(
         self, runner: CliRunner, config_dir: Path

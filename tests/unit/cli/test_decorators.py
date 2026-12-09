@@ -10,6 +10,7 @@ import pytest
 from click.testing import CliRunner
 
 from pynetappfoundry.cli.decorators import with_config
+from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.core.config import Config
 
 
@@ -32,6 +33,7 @@ class TestWithConfigScriptName:
             pass
 
         @licenses.command()
+        @cluster_selector()
         @with_config("test failed")
         def get(config: Config, clusters: object) -> None:
             # Echo the script_name so we can verify it
@@ -42,6 +44,7 @@ class TestWithConfigScriptName:
             pass
 
         @events.command()
+        @cluster_selector()
         @with_config("test failed")
         def get2(config: Config, clusters: object) -> None:
             click.echo(config.script_name)
@@ -69,7 +72,7 @@ class TestWithConfigScriptName:
 
         runner = CliRunner()
         cli = self._make_cli()
-        result = runner.invoke(cli, ["licenses", "get"])
+        result = runner.invoke(cli, ["licenses", "get", "--all"])
 
         assert result.exit_code == 0
         assert mock_config.script_name == "licenses_get"
@@ -89,7 +92,7 @@ class TestWithConfigScriptName:
 
         runner = CliRunner()
         cli = self._make_cli()
-        result = runner.invoke(cli, ["events", "get"])
+        result = runner.invoke(cli, ["events", "get", "--all"])
 
         assert result.exit_code == 0
         assert mock_config.script_name == "events_get"
@@ -110,6 +113,7 @@ class TestWithConfigLiveFlag:
             ctx.obj["debug"] = False
 
         @nf.command()
+        @cluster_selector()
         @click.option("--live", "live", is_flag=True, default=False)
         @with_config("test failed")
         def cmd(config: Config, clusters: object) -> None:
@@ -132,7 +136,7 @@ class TestWithConfigLiveFlag:
         mock_config_cls.side_effect = capture_config
 
         runner = CliRunner()
-        result = runner.invoke(self._make_cli(), ["cmd", "--live"])
+        result = runner.invoke(self._make_cli(), ["cmd", "--all", "--live"])
 
         assert result.exit_code == 0
         assert captured.get("no_cache") is True
@@ -152,7 +156,7 @@ class TestWithConfigLiveFlag:
         mock_config_cls.side_effect = capture_config
 
         runner = CliRunner()
-        result = runner.invoke(self._make_cli(), ["cmd"])
+        result = runner.invoke(self._make_cli(), ["cmd", "--all"])
 
         assert result.exit_code == 0
         assert captured.get("no_cache") is False
@@ -173,7 +177,7 @@ class TestWithConfigScopeFilter:
         (cfg / "root.toml").write_text(data.format(name="at-root"))
 
         @click.command()
-        @click.option("--filter", "filter")
+        @cluster_selector()
         @with_config("test failed")
         def cmd(config: Config, clusters: dict[str, object]) -> None:
             click.echo(",".join(sorted(clusters)))
@@ -191,7 +195,7 @@ class TestWithConfigErrorHandling:
     @staticmethod
     def _cli(body: object) -> click.Command:
         @click.command()
-        @click.option("--filter", "filter")
+        @cluster_selector()
         @with_config("test failed")
         def cmd(config: Config, clusters: object) -> None:
             body()  # type: ignore[operator]
@@ -205,7 +209,7 @@ class TestWithConfigErrorHandling:
         def body() -> None:
             json.loads("{bad")
 
-        result = CliRunner().invoke(self._cli(body), [], obj={})
+        result = CliRunner().invoke(self._cli(body), ["--all"], obj={})
         assert result.exit_code != 0
         assert "Invalid filter JSON" not in result.output
 
@@ -214,7 +218,7 @@ class TestWithConfigErrorHandling:
         def body() -> None:
             raise click.ClickException("inner")
 
-        result = CliRunner().invoke(self._cli(body), [], obj={})
+        result = CliRunner().invoke(self._cli(body), ["--all"], obj={})
         assert result.exit_code == 1
         assert "Error: inner" in result.output
         assert "test failed" not in result.output
@@ -222,11 +226,39 @@ class TestWithConfigErrorHandling:
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_non_dict_filter_rejected(self, _cfg: MagicMock) -> None:
         result = CliRunner().invoke(self._cli(lambda: None), ["--filter", "[1]"], obj={})
-        assert result.exit_code != 0
+        assert result.exit_code == 2
         assert "Invalid filter JSON" in result.output
 
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_invalid_filter_json(self, _cfg: MagicMock) -> None:
         result = CliRunner().invoke(self._cli(lambda: None), ["--filter", "{bad"], obj={})
-        assert result.exit_code != 0
+        assert result.exit_code == 2
         assert "Invalid filter JSON" in result.output
+
+
+class TestWithConfigSelection:
+    """with_config enforces the cluster selection before it builds Config."""
+
+    @staticmethod
+    def _cli() -> click.Command:
+        @click.command()
+        @cluster_selector()
+        @with_config("test failed")
+        def cmd(config: Config, clusters: dict[str, object]) -> None:
+            click.echo(",".join(sorted(clusters)))
+
+        return cmd
+
+    @patch("pynetappfoundry.cli.decorators.Config")
+    def test_no_selector_exits_2_before_config_is_built(self, cfg: MagicMock) -> None:
+        result = CliRunner().invoke(self._cli(), [], obj={})
+        assert result.exit_code == 2
+        assert "Select clusters with --cluster/-C, --filter/-f or --all/-a." in result.output
+        cfg.assert_not_called()
+
+    @patch("pynetappfoundry.cli.decorators.Config")
+    def test_cluster_injects_only_that_cluster(self, cfg: MagicMock) -> None:
+        cfg.return_value.get_clusters.return_value = {"known": {}, "other": {}}
+        result = CliRunner().invoke(self._cli(), ["-C", "known"], obj={})
+        assert result.exit_code == 0, result.output
+        assert result.output.strip() == "known"

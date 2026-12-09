@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from collections.abc import Callable
 from functools import wraps
@@ -10,6 +9,7 @@ from typing import Any, TypeVar
 
 import click
 
+from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.core.logging import setup_logger
 
@@ -35,7 +35,7 @@ def with_config(action: str) -> Callable[[F], F]:
             config_dir = ctx.obj.get("config_dir", "config")
             output_dir = ctx.obj.get("output_dir", "")
             debug = ctx.obj.get("debug", False)
-            filter_str = kwargs.pop("filter", None)
+            selection = ClusterSelection.pop_from(kwargs)
             live = kwargs.pop("live", False)
 
             # Build script_name from full command path (e.g., "licenses_get")
@@ -55,17 +55,6 @@ def with_config(action: str) -> Callable[[F], F]:
                     handler.setLevel(logging.DEBUG)
 
             try:
-                # Parse filter
-                filter_dict: dict[str, str] = {}
-                if filter_str:
-                    parsed = json.loads(filter_str)
-                    if not isinstance(parsed, dict):
-                        raise click.ClickException(
-                            "Invalid filter JSON: expected a JSON object, "
-                            f"got {type(parsed).__name__}"
-                        )
-                    filter_dict = parsed
-
                 # Create config
                 config = Config(
                     config_dir,
@@ -73,11 +62,9 @@ def with_config(action: str) -> Callable[[F], F]:
                     script_name=script_name,
                     no_cache=live,
                 )
-                clusters = config.get_clusters(filter_dict)
+                clusters = resolve_clusters(config, selection)
             except click.ClickException:
                 raise
-            except json.JSONDecodeError as e:
-                raise click.ClickException(f"Invalid filter JSON: {e}") from e
             except Exception as e:
                 raise click.ClickException(f"{action}: {e}") from e
 

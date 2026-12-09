@@ -221,7 +221,7 @@ the DB applies the following upgrades on open:
 
 !!! warning "v3 → v4 is destructive"
     The v4 migration deletes existing cached rows. After upgrading,
-    `nf cache cluster refresh` (or `--all`) must be run to repopulate the cache.
+    `nf cache cluster refresh --all` must be run to repopulate the cache.
 
 ## Lazy Loading and On-Demand Fetch
 
@@ -535,13 +535,13 @@ Changes are tracked as a list of change entries:
 
 ```bash
 # Refresh single cluster
-nf cache cluster refresh cluster1
+nf cache cluster refresh -C cluster1
 
 # Refresh all clusters
 nf cache cluster refresh --all
 
 # Refresh with filter
-nf cache cluster refresh --all -f '{"env": "Prod"}'
+nf cache cluster refresh -f '{"env": "Prod"}'
 
 # Verbose mode (show phase-by-phase progress)
 nf cache cluster refresh --all -v
@@ -615,7 +615,7 @@ makes it suitable for CI scripts.
 
 ```bash
 # Find volumes where autosize mode is not grow_shrink on one cluster
-nf data check cluster1 storage.volumes \
+nf data check -C cluster1 storage.volumes \
     -w "autosize.mode != 'grow_shrink'" \
     -F name,svm.name,autosize.mode
 
@@ -636,10 +636,10 @@ match `nf data check` (0 = clean, 1 = violations, 2 = error).
 
 ```bash
 # Run all compliance rules against one cluster
-nf data compliance cluster1
+nf data compliance -C cluster1
 
 # Run against every cached Prod cluster, errors only
-nf data compliance --all -f '{"env":"Prod"}' -s error
+nf data compliance -f '{"env":"Prod"}' -s error
 
 # Run a single named rule
 nf data compliance --all -k vol_autosize
@@ -659,13 +659,13 @@ Filter predicates select array items by field value using bracket syntax.
 nf data query --all storage.volumes -F name,svm.name,size
 
 # Filter predicate — select items matching a field value
-nf data query cluster1 'volumes["name=vol1"].size'
+nf data query -C cluster1 'volumes["name=vol1"].size'
 
 # OR filter — match multiple values
-nf data query cluster1 'volumes["name=vol1 || name=vol2"].size'
+nf data query -C cluster1 'volumes["name=vol1 || name=vol2"].size'
 
 # Glob pattern — match by substring or pattern (* and ? supported)
-nf data query cluster1 'volumes["name=*PROD*"].size'
+nf data query -C cluster1 'volumes["name=*PROD*"].size'
 ```
 
 ### Raw cache views (`nf cache cluster show` and `nf cache cluster inspect`)
@@ -708,12 +708,13 @@ nf cache cluster status --ttl 7
 
 ### Clearing the cache (`nf cache cluster clear`)
 
-`nf cache cluster clear` removes cached rows for a single cluster or every
-cluster. Cached history is **not** touched.
+`nf cache cluster clear` removes cached rows for the clusters you select with
+`-C`, `-f` or `--all`. Cached history is **not** touched.
 
 ```bash
-nf cache cluster clear cluster1         # Single cluster (prompts for confirmation)
-nf cache cluster clear --all --force    # All clusters, no prompt
+nf cache cluster clear -C cluster1       # Single cluster (prompts for confirmation)
+nf cache cluster clear -f '{"env":"Dev"}' # Matching clusters, one prompt
+nf cache cluster clear --all --force     # All clusters, no prompt (-y)
 ```
 
 ## Schema Compatibility
@@ -1082,7 +1083,7 @@ AIQUM has its own cache, separate from the ONTAP files above ([ADR-0026](../deci
 - Rows are keyed by the `[aiqums]` instance name. A refresh is all or nothing per instance: any failed request raises `CollectionError` and leaves the database unchanged; success replaces the instance's rows in one transaction.
 - Records are stored as raw JSON and parsed on read. AIQUM models subclass `AiqumModel`, so a `null` field parses to its default instead of failing validation ([#1102](https://github.com/endavis/pynetappfoundry/issues/1102)). Cache filters are exact matches on the JSON path (no `*` wildcard), and `.where()` is not supported.
 - Staleness: `AiqumCacheDB.is_stale(instance, ttl_days=30)` compares the oldest `cached_at` with the TTL and returns `None` for an instance never collected. Age never changes routing.
-- Rebuilding: delete the file, or call `refresh_aiqum_cache` again. The CLI is `nf cache aiqum refresh INSTANCE|--all`, `nf cache aiqum status [--ttl DAYS]` and `nf cache aiqum clear INSTANCE|--all [-f]` ([#1072](https://github.com/endavis/pynetappfoundry/issues/1072)); `AiqumCacheDB.list_collections(instance=None)` returns the sorted `(instance, mapping, cached_at)` rows that `status` prints.
+- Rebuilding: delete the file, or call `refresh_aiqum_cache` again. The CLI is `nf cache aiqum refresh INSTANCE|--all`, `nf cache aiqum status [--ttl DAYS]` and `nf cache aiqum clear INSTANCE|--all [-y]` ([#1072](https://github.com/endavis/pynetappfoundry/issues/1072)); `AiqumCacheDB.list_collections(instance=None)` returns the sorted `(instance, mapping, cached_at)` rows that `status` prints.
 
 ## OCCM Cache
 
@@ -1171,7 +1172,7 @@ Enable verbose logging to see cache operations:
 
 ```bash
 # Verbose refresh shows phase timings
-nf cache cluster refresh cluster1 -v
+nf cache cluster refresh -C cluster1 -v
 
 # Check the log file for detailed information
 # The log path is shown at the start of refresh

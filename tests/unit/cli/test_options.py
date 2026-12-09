@@ -14,21 +14,27 @@ from click.testing import CliRunner
 import pynetappfoundry.cli
 from pynetappfoundry.cli.main import nf
 from pynetappfoundry.cli.options import (
+    ALL_CONFIGURED_HELP,
     ALL_HELP,
+    CLUSTER_HELP,
     CSV_HELP,
     FILTER_HELP,
     JSON_HELP,
     all_option,
+    cluster_selector,
     csv_option,
     filter_option,
     json_option,
 )
 
 CLI_DIR = Path(pynetappfoundry.cli.__file__).parent
-SHARED_FLAGS = {"--filter", "--json", "--csv", "--all"}
+SHARED_FLAGS = {"--filter", "--json", "--csv", "--all", "--cluster"}
 # Whatever this click version reports for an option declared without a default.
 _UNSET_DEFAULT = click.Option(["--x"]).default
-ALLOWED_LOCAL = {("commands/cifs/session.py", "--csv")}
+ALLOWED_LOCAL = {
+    ("commands/cifs/session.py", "--csv"),
+    ("commands/config/credentials.py", "--cluster"),
+}
 
 
 def _option(decorator: Callable[[Any], Any]) -> click.Option:
@@ -135,37 +141,17 @@ class TestParsing:
 # (command path, option, param name, flags, is_flag, help)
 _F = ("--filter", "-f")
 _SITES: list[tuple[str, tuple[str, ...], str, bool, str]] = [
-    ("data check", ("--all",), "query_all", True, "Query all cached clusters."),
-    ("data check", _F, "filter_str", False, FILTER_HELP),
     ("data check", ("--json",), "output_json", True, "Output as JSON."),
     ("data check", ("--csv",), "output_csv", True, "Output as CSV with header row."),
-    ("cache cluster clear", ("--all", "-a"), "clear_all", True, "Clear cache for all clusters."),
-    ("data compliance", ("--all",), "query_all", True, "Check all cached clusters."),
-    ("data compliance", _F, "filter_str", False, FILTER_HELP),
     ("data compliance", ("--json",), "output_json", True, "Output as JSON."),
     ("data compliance", ("--csv",), "output_csv", True, "Output as CSV with header row."),
     ("cache cluster history list", ("--json",), "output_json", True, "Output as JSON."),
     ("cache cluster history show", ("--json",), "output_json", True, "Output as JSON."),
     ("cache cluster history snapshot", ("--json",), "output_json", True, "Output as JSON."),
-    ("data query", _F, "filter_str", False, FILTER_HELP),
-    ("data query", ("--all",), "query_all", True, "Query all cached clusters."),
     ("data query", ("--json",), "output_json", True, "Output as JSON."),
     ("data query", ("--csv",), "output_csv", True, "Output as CSV with header row."),
-    (
-        "cache cluster refresh",
-        ("--all", "-a"),
-        "refresh_all",
-        True,
-        "Refresh cache for all configured clusters.",
-    ),
-    ("cache cluster refresh", _F, "filter_str", False, FILTER_HELP),
     ("cache schema", ("--json",), "output_json", True, "Output as JSON schema."),
     ("cache cluster show", ("--json",), "output_json", True, "Output as JSON."),
-    ("cifs session", _F, "filter", False, FILTER_HELP),
-    ("events get", _F, "filter", False, FILTER_HELP),
-    ("events save-azure", _F, "filter", False, FILTER_HELP),
-    ("licenses check", _F, "filter", False, FILTER_HELP),
-    ("licenses get", _F, "filter", False, FILTER_HELP),
     (
         "licenses get",
         ("--csv",),
@@ -173,14 +159,6 @@ _SITES: list[tuple[str, tuple[str, ...], str, bool, str]] = [
         True,
         "Output to CSV file instead of console table.",
     ),
-    ("licenses savings", _F, "filter", False, FILTER_HELP),
-    ("metrics dump-dii", _F, "filter", False, FILTER_HELP),
-    ("reports space-usage", _F, "filter", False, FILTER_HELP),
-    ("reports locks", _F, "filter", False, FILTER_HELP),
-    ("reports html", _F, "filter", False, FILTER_HELP),
-    ("reports inventory", _F, "filter", False, FILTER_HELP),
-    ("utils validate", _F, "filter", False, FILTER_HELP),
-    ("utils run-cmd", _F, "filter", False, FILTER_HELP),
 ]
 
 
@@ -228,10 +206,17 @@ class TestHelpSmoke:
     @pytest.mark.parametrize(
         ("args", "expected"),
         [
-            (["data", "query", "--help"], ["-f, --filter", "JSON cluster filter"]),
-            (["licenses", "get", "--help"], ["-f, --filter", "JSON cluster filter"]),
-            (["cache", "cluster", "refresh", "--help"], ["-a, --all", "-f, --filter"]),
-            (["cifs", "session", "--help"], ["-f, --filter", "-c, --csv PATH"]),
+            (["data", "query", "--help"], ["-C, --cluster", "-f, --filter", "JSON cluster filter"]),
+            (
+                ["licenses", "get", "--help"],
+                ["-C, --cluster", "-f, --filter", "JSON cluster filter"],
+            ),
+            (
+                ["cache", "cluster", "refresh", "--help"],
+                ["-C, --cluster", "-a, --all", "-f, --filter"],
+            ),
+            (["reports", "locks", "--help"], ["-C, --cluster", "-a, --all", "-f, --filter"]),
+            (["cifs", "session", "--help"], ["-C, --cluster", "-f, --filter", "-c, --csv PATH"]),
         ],
     )
     def test_help(self, args: list[str], expected: list[str]) -> None:
@@ -239,6 +224,96 @@ class TestHelpSmoke:
         assert result.exit_code == 0
         for text in expected:
             assert text in result.output
+
+
+# (command path, extra arguments a valid invocation needs)
+SELECTOR_COMMANDS: list[tuple[str, list[str]]] = [
+    ("data query", ["a.b"]),
+    ("data check", ["storage.volumes"]),
+    ("data compliance", []),
+    ("cache cluster refresh", []),
+    ("cache cluster clear", []),
+    ("reports html", []),
+    ("reports inventory", []),
+    ("reports locks", []),
+    ("reports space-usage", []),
+    ("licenses get", []),
+    ("licenses check", []),
+    ("licenses savings", []),
+    ("events get", []),
+    ("events save-azure", []),
+    ("cifs session", []),
+    ("metrics dump-dii", ["--date", "2025-01-01"]),
+    ("utils run-cmd", ["version"]),
+    ("utils validate", []),
+]
+
+
+class TestClusterSelector:
+    """The selector declaration and the 18 commands that carry it."""
+
+    def test_declares_three_options(self) -> None:
+        @click.command()
+        @cluster_selector()
+        def cmd(**kwargs: object) -> None:
+            pass
+
+        opts = {p.name: p for p in cmd.params if isinstance(p, click.Option)}
+        assert list(opts) == ["cluster_names", "filter_str", "select_all"]
+        assert opts["cluster_names"].opts == ["--cluster", "-C"]
+        assert opts["cluster_names"].multiple is True
+        assert opts["cluster_names"].help == CLUSTER_HELP
+        assert opts["filter_str"].opts == ["--filter", "-f"]
+        assert opts["filter_str"].help == FILTER_HELP
+        assert opts["select_all"].opts == ["--all", "-a"]
+        assert opts["select_all"].is_flag is True
+        assert opts["select_all"].help == ALL_CONFIGURED_HELP
+
+    def test_all_help_override(self) -> None:
+        @click.command()
+        @cluster_selector(all_help="Custom.")
+        def cmd(**kwargs: object) -> None:
+            pass
+
+        (opt,) = [p for p in cmd.params if isinstance(p, click.Option) and p.name == "select_all"]
+        assert opt.help == "Custom."
+
+    @pytest.mark.parametrize(("path", "extra"), SELECTOR_COMMANDS)
+    def test_command_declares_selector(self, path: str, extra: list[str]) -> None:
+        names = {p.opts[0]: p for p in _resolve(path).params if isinstance(p, click.Option)}
+        assert names["--cluster"].opts == ["--cluster", "-C"]
+        assert names["--cluster"].multiple is True
+        assert names["--filter"].opts == ["--filter", "-f"]
+        assert names["--all"].opts == ["--all", "-a"]
+
+    @pytest.mark.parametrize(("path", "extra"), SELECTOR_COMMANDS)
+    def test_no_selector_exits_2(self, path: str, extra: list[str]) -> None:
+        result = CliRunner().invoke(nf, [*path.split(), *extra])
+        assert result.exit_code == 2, result.output
+        assert "Select clusters with --cluster/-C, --filter/-f or --all/-a." in result.output
+
+    @pytest.mark.parametrize(("path", "extra"), SELECTOR_COMMANDS)
+    def test_cluster_with_all_exits_2(self, path: str, extra: list[str]) -> None:
+        result = CliRunner().invoke(nf, [*path.split(), "-C", "x", "--all", *extra])
+        assert result.exit_code == 2, result.output
+        assert "Use only one of --cluster/-C, --filter/-f and --all/-a." in result.output
+
+    @pytest.mark.parametrize(
+        "path", ["cache cluster clear", "cache aiqum clear", "cache occm clear"]
+    )
+    def test_clear_commands_force_is_y(self, path: str) -> None:
+        (opt,) = [
+            p for p in _resolve(path).params if isinstance(p, click.Option) and p.name == "force"
+        ]
+        assert opt.opts == ["--force", "-y"]
+
+    def test_every_with_config_file_uses_the_selector(self) -> None:
+        missing = []
+        for path in sorted(CLI_DIR.rglob("commands/**/*.py")):
+            text = path.read_text(encoding="utf-8")
+            if "@with_config(" in text and "@cluster_selector(" not in text:
+                missing.append(path.relative_to(CLI_DIR).as_posix())
+        assert missing == []
 
 
 def _shared_flag_hits(root: Path) -> set[tuple[str, str]]:

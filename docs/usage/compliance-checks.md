@@ -156,16 +156,18 @@ severity    = "error"
 ## CLI usage
 
 ```text
-Usage: nf data compliance [OPTIONS] [CLUSTER]
+Usage: nf data compliance [OPTIONS]
 
   Run compliance checks against cached cluster metadata.
 ```
 
 | Option | Description |
 |--------|-------------|
-| `CLUSTER` (positional) | Run checks against a single cached cluster by name. |
-| `--all` | Run checks against every cached cluster. Mutually exclusive with `CLUSTER`. |
+| `-C, --cluster NAME` | Run checks against a cached cluster by name. Repeat it for several. |
+| `-a, --all` | Run checks against every cached cluster. |
 | `-f, --filter TEXT` | JSON object filter for cluster selection, e.g. `'{"bu":"Business","env":"Prod"}'`. Matches against cluster entry metadata. |
+
+Give exactly one of `-C`, `--all` and `-f`; with none, or with more than one, the command exits 2.
 | `-k, --check TEXT` | Run only the named compliance rule (the TOML key). |
 | `-s, --severity [info\|warning\|error]` | Minimum severity to report. `warning` hides `info`; `error` hides everything below. |
 | `--json` | Emit results as JSON. |
@@ -176,7 +178,7 @@ Usage: nf data compliance [OPTIONS] [CLUSTER]
 
 ```bash
 # Single cluster, all rules
-nf data compliance cluster1
+nf data compliance -C cluster1
 
 # All cached clusters
 nf data compliance --all

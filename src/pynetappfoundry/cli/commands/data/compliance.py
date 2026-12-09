@@ -23,8 +23,9 @@ from rich.markup import escape
 from rich.table import Table
 
 from pynetappfoundry.cache import ClusterMetadataDB
+from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import all_option, csv_option, filter_option, json_option
+from pynetappfoundry.cli.options import cluster_selector, csv_option, json_option
 from pynetappfoundry.cli.utils import print_warning
 from pynetappfoundry.compliance.config import (
     get_cluster_overrides,
@@ -142,9 +143,7 @@ def _output_csv(results: list[ComplianceResult]) -> str:
 
 
 @click.command()
-@click.argument("cluster", required=False)
-@all_option(help_text="Check all cached clusters.")
-@filter_option("filter_str")
+@cluster_selector(all_help="Check all cached clusters.")
 @click.option(
     "--check",
     "-k",
@@ -163,9 +162,9 @@ def _output_csv(results: list[ComplianceResult]) -> str:
 @click.pass_context
 def compliance(
     ctx: click.Context,
-    cluster: str | None,
-    query_all: bool,
+    cluster_names: tuple[str, ...],
     filter_str: str | None,
+    select_all: bool,
     check_name: str | None,
     min_severity: str | None,
     output_json: bool,
@@ -183,7 +182,7 @@ def compliance(
     \b
     Examples:
         # Check a single cluster
-        nf data compliance cluster1
+        nf data compliance -C cluster1
 
         # Check all cached clusters
         nf data compliance --all
@@ -197,6 +196,7 @@ def compliance(
         # JSON output for scripting
         nf data compliance --all --json
     """
+    selection = ClusterSelection.from_params(cluster_names, filter_str, select_all)
     config_dir = ctx.obj.get("config_dir", "config")
 
     config_path = Path.cwd() / config_dir
@@ -222,39 +222,22 @@ def compliance(
         ctx.exit(exit_on_empty)
 
     # Determine cluster list (same logic as check.py)
-    cluster_names: list[str] = []
     db = ClusterMetadataDB(config=config)
-
-    if cluster:
-        cluster_names = [cluster]
-    elif query_all:
-        cached = db.list_clusters()
-        cluster_names = [c["cluster_name"] for c in cached]
-        if not cluster_names:
+    cached_names = [c["cluster_name"] for c in db.list_clusters()]
+    resolved = resolve_clusters(config, selection, cached_names=cached_names)
+    if not resolved:
+        if selection.select_all:
             print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
-            db.close()
-            ctx.exit(exit_on_empty)
-    elif filter_str:
-        try:
-            filter_dict = json.loads(filter_str)
-        except json.JSONDecodeError as e:
-            db.close()
-            raise CliError(f"Invalid filter JSON: {e}", exit_code=2) from e
-
-        filtered = config.get_clusters(filter_dict)
-        if not filtered:
+        else:
             print_warning("No clusters match the filter criteria.")
-            db.close()
-            ctx.exit(exit_on_empty)
-        cluster_names = list(filtered.keys())
-    else:
         db.close()
-        raise CliError("Must specify CLUSTER, --all, or --filter/-f", exit_code=2)
+        ctx.exit(exit_on_empty)
+    target_names = list(resolved)
 
     # Run checks for each cluster
     all_results: list[ComplianceResult] = []
 
-    for name in cluster_names:
+    for name in target_names:
         cluster_entry = config.data.get("clusters", {}).get(name)
         if cluster_entry is not None:
             cluster_errors: list[ComplianceRuleError] = []

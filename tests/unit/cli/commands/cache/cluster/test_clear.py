@@ -38,8 +38,93 @@ base_api_path = "/api"
     def test_clear_no_args_shows_error(self, runner: CliRunner, mock_config_dir: Path) -> None:
         """Test that clear without args shows error."""
         result = runner.invoke(nf, ["-c", str(mock_config_dir), "cache", "cluster", "clear"])
-        assert result.exit_code != 0
-        assert "Specify a cluster name or use --all" in result.output
+        assert result.exit_code == 2
+        assert "Select clusters with --cluster/-C, --filter/-f or --all/-a." in result.output
+
+    def test_clear_cluster_with_all_is_usage_error(
+        self, runner: CliRunner, mock_config_dir: Path
+    ) -> None:
+        """Test that --cluster and --all together exit 2."""
+        result = runner.invoke(
+            nf,
+            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "-C", "c1", "--all"],
+        )
+        assert result.exit_code == 2
+        assert "Use only one of" in result.output
+
+    def test_clear_force_short_flag_is_y(self, runner: CliRunner) -> None:
+        """Test that --force is -y and -f is no longer the force flag."""
+        result = runner.invoke(nf, ["cache", "cluster", "clear", "--help"])
+        assert "--force" in result.output
+        assert "-y," in result.output
+        assert "-f, --filter" in result.output
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.clear.ClusterMetadataDB")
+    def test_clear_filter_clears_only_matching_cached_clusters(
+        self,
+        mock_db_class: MagicMock,
+        runner: CliRunner,
+        mock_config_dir: Path,
+    ) -> None:
+        """Test that -f clears the matching clusters that have cached data."""
+        mock_db = MagicMock()
+        mock_db.list_clusters.return_value = [{"cluster_name": "a"}, {"cluster_name": "b"}]
+        mock_db.get.side_effect = lambda name: (
+            CachedClusterMetadata(cluster_name=name, cached_at=datetime.now(UTC))
+            if name == "a"
+            else None
+        )
+        mock_db.clear.return_value = 1
+        mock_db_class.return_value = mock_db
+
+        with patch(
+            "pynetappfoundry.cli.cluster_selection.Config.get_clusters",
+            return_value={"a": {}, "b": {}},
+        ):
+            result = runner.invoke(
+                nf,
+                [
+                    "-c",
+                    str(mock_config_dir),
+                    "cache",
+                    "cluster",
+                    "clear",
+                    "-f",
+                    '{"env":"Prod"}',
+                    "-y",
+                ],
+            )
+
+        assert result.exit_code == 0
+        assert "No cached data found for cluster 'b'" in result.output
+        mock_db.clear.assert_called_once_with("a")
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.clear.ClusterMetadataDB")
+    def test_clear_two_clusters_shows_list_and_one_prompt(
+        self,
+        mock_db_class: MagicMock,
+        runner: CliRunner,
+        mock_config_dir: Path,
+    ) -> None:
+        """Test that two -C names show a list and ask once."""
+        mock_db = MagicMock()
+        mock_db.list_clusters.return_value = []
+        mock_db.get.side_effect = lambda name: CachedClusterMetadata(
+            cluster_name=name, cached_at=datetime.now(UTC)
+        )
+        mock_db.clear.return_value = 1
+        mock_db_class.return_value = mock_db
+
+        result = runner.invoke(
+            nf,
+            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "-C", "a", "-C", "b"],
+            input="y\n",
+        )
+
+        assert result.exit_code == 0
+        assert "This will clear cache for 2 cluster(s):" in result.output
+        assert result.output.count("Proceed?") == 1
+        assert mock_db.clear.call_count == 2
 
     @patch("pynetappfoundry.cli.commands.cache.cluster.clear.ClusterMetadataDB")
     def test_clear_single_cluster(
@@ -59,7 +144,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "test-cluster", "-f"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "-C", "test-cluster", "-y"],
         )
 
         assert result.exit_code == 0
@@ -85,7 +170,7 @@ base_api_path = "/api"
         # Confirm yes
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "test-cluster"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "-C", "test-cluster"],
             input="y\n",
         )
 
@@ -110,7 +195,7 @@ base_api_path = "/api"
         # Confirm no
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "test-cluster"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "-C", "test-cluster"],
             input="n\n",
         )
 
@@ -132,7 +217,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "nonexistent", "-f"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "-C", "nonexistent", "-y"],
         )
 
         assert result.exit_code == 0
@@ -156,7 +241,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "--all", "-f"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "--all", "-y"],
         )
 
         assert result.exit_code == 0
@@ -177,7 +262,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "--all", "-f"],
+            ["-c", str(mock_config_dir), "cache", "cluster", "clear", "--all", "-y"],
         )
 
         assert result.exit_code == 0

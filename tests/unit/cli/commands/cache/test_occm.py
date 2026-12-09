@@ -221,13 +221,13 @@ class TestClear:
 
     def test_clear_agent_with_force(self, tmp_path: Path) -> None:
         _populate(tmp_path, [_agent("a1", [{"publicId": "p1"}]), _agent("a2", [])])
-        result = _run(tmp_path, "clear", "a1", "-f")
+        result = _run(tmp_path, "clear", "a1", "-y")
         assert result.exit_code == 0, result.output
         assert self._agents(tmp_path) == ["a2"]
 
     def test_unknown_agent_warns_exit_0(self, tmp_path: Path) -> None:
         _populate(tmp_path, [_agent("a1", [])])
-        result = _run(tmp_path, "clear", "zzz", "-f")
+        result = _run(tmp_path, "clear", "zzz", "-y")
         assert result.exit_code == 0
         assert "No cached data found for agent" in result.output
         assert self._agents(tmp_path) == ["a1"]
@@ -247,7 +247,7 @@ class TestClear:
 
     def test_all_force(self, tmp_path: Path) -> None:
         _populate(tmp_path, [_agent("a1", [])])
-        result = _run(tmp_path, "clear", "--all", "-f")
+        result = _run(tmp_path, "clear", "--all", "-y")
         assert result.exit_code == 0
         assert self._agents(tmp_path) == []
 

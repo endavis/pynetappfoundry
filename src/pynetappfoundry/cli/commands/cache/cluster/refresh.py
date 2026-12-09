@@ -9,7 +9,6 @@ orchestration (clients, collection, diffing, persistence) lives in
 from __future__ import annotations
 
 import io
-import json
 import logging
 import time
 from pathlib import Path
@@ -27,8 +26,9 @@ from pynetappfoundry.cache import (
     CollectionPhase,
     ProgressInfo,
 )
+from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import all_option, filter_option
+from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import (
     print_error,
     print_exception,
@@ -125,13 +125,7 @@ class VerboseProgressDisplay:
 
 
 @click.command()
-@click.argument("cluster", required=False)
-@all_option(
-    param_name="refresh_all",
-    help_text="Refresh cache for all configured clusters.",
-    short_flag=True,
-)
-@filter_option("filter_str")
+@cluster_selector(all_help="Refresh cache for all configured clusters.")
 @click.option(
     "--verbose",
     "-v",
@@ -145,33 +139,34 @@ class VerboseProgressDisplay:
     default=4,
     show_default=True,
     help=(
-        "Number of clusters to process in parallel (with --all). "
+        "Number of clusters to process in parallel (with --all or --filter). "
         "Use 1 to disable parallelism and preserve strictly sequential behaviour."
     ),
 )
 @click.pass_context
 def refresh(
     ctx: click.Context,
-    cluster: str | None,
-    refresh_all: bool,
+    cluster_names: tuple[str, ...],
     filter_str: str | None,
+    select_all: bool,
     verbose: bool,
     parallel_clusters: int,
 ) -> None:
     """Refresh the metadata cache for cluster(s).
 
-    If CLUSTER is specified, refresh only that cluster.
-    Use --all to refresh all configured clusters.
-    Use --filter with --all to refresh only matching clusters.
+    Select the clusters with exactly one of --cluster/-C (repeatable),
+    --filter/-f or --all/-a.
 
     Examples:
 
-        nf cache cluster refresh cluster1      # Refresh single cluster
+        nf cache cluster refresh -C cluster1   # Refresh single cluster
         nf cache cluster refresh --all         # Refresh all clusters
         nf cache cluster refresh --all -v      # Refresh all with detailed progress
-        nf cache cluster refresh --all -f '{"env": "Prod"}'  # Refresh only Prod clusters
+        nf cache cluster refresh -f '{"env": "Prod"}'  # Refresh only Prod clusters
         nf cache cluster refresh --all --parallel-clusters 8  # More concurrency
     """
+    selection = ClusterSelection.from_params(cluster_names, filter_str, select_all)
+
     # Always set up file logging
     _, log_file = setup_logger("cache-refresh")
     logger.info("Starting cache refresh operation")
@@ -192,35 +187,13 @@ def refresh(
     except Exception as e:
         raise CliError(f"Failed to load configuration: {e}", exc=e) from e
 
-    # Parse filter if provided
-    filter_dict: dict[str, str] = {}
-    if filter_str:
-        if not refresh_all:
-            raise CliError("--filter can only be used with --all")
-        try:
-            filter_dict = json.loads(filter_str)
-        except json.JSONDecodeError as e:
-            raise CliError(f"Invalid filter JSON: {e}") from e
-
-    # Determine clusters to refresh
-    if cluster:
-        if cluster not in config.data.get("clusters", {}):
-            available = list(config.data.get("clusters", {}).keys())
-            hints = [f"Available clusters: {escape(', '.join(available))}"] if available else []
-            raise CliError(f"Cluster '{cluster}' not found in configuration.", hints=hints)
-        clusters_to_refresh = [cluster]
-    elif refresh_all:
-        # Apply filter if provided, otherwise get all clusters
-        matching_clusters = config.get_clusters(filter_dict)
-        clusters_to_refresh = list(matching_clusters.keys())
-        if not clusters_to_refresh:
-            if filter_dict:
-                print_warning(f"No clusters match filter: {filter_str}")
-            else:
-                print_warning("No clusters configured.")
-            ctx.exit(0)
-    else:
-        raise CliError("Specify a cluster name or use --all to refresh all clusters.")
+    clusters_to_refresh = list(resolve_clusters(config, selection))
+    if not clusters_to_refresh:
+        if selection.filter:
+            print_warning(f"No clusters match filter: {filter_str}")
+        else:
+            print_warning("No clusters configured.")
+        ctx.exit(0)
 
     from pynetappfoundry.cache.refresher import CacheRefresher, effective_workers
 
@@ -233,7 +206,7 @@ def refresh(
         history_db = CacheHistoryDB(config=config)
         try:
             console.print(f"\nRefreshing cache for {len(clusters_to_refresh)} cluster(s)...")
-            if filter_dict:
+            if selection.filter:
                 console.print(f"[dim]Filter: {escape(filter_str or '')}[/dim]")
                 logger.info(
                     "Refreshing cache for %d cluster(s) with filter: %s",

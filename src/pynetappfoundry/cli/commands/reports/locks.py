@@ -8,7 +8,7 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import filter_option
+from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_debug, print_error, print_info, print_success
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
 from pynetappfoundry.core.config import Config
@@ -18,7 +18,7 @@ from pynetappfoundry.utils.excel import ExcelWorkbook
 
 
 @click.command()
-@filter_option()
+@cluster_selector()
 @with_config("Locks report failed")
 def locks(
     config: Config,

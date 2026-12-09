@@ -11,7 +11,7 @@ import click
 
 from pynetappfoundry.cli.decorators import with_config
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import filter_option
+from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_error, print_info, print_success
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
 from pynetappfoundry.core.config import Config
@@ -36,7 +36,7 @@ def clean_message(log_message: str, event_name: str) -> str:
 
 
 @click.command()
-@filter_option()
+@cluster_selector()
 @click.option(
     "--severity",
     "-s",
@@ -87,9 +87,9 @@ def get(
     and writes them to a CSV file.
 
     Examples:
-        nf events get -s error
-        nf events get -n vsa.mlx.nic.detach -n vsa.mlx.nic.attach
-        nf events get --output events.csv --sort -time
+        nf events get --all -s error
+        nf events get -C cluster1 -n vsa.mlx.nic.detach -n vsa.mlx.nic.attach
+        nf events get -f '{"env":"Prod"}' --output events.csv --sort -time
     """
     all_events: list[dict[str, Any]] = []
     output_path = Path(output)

@@ -85,7 +85,15 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "data", "query", "test-cluster", "cloud[0].provider"],
+            [
+                "-c",
+                str(mock_config_dir),
+                "data",
+                "query",
+                "-C",
+                "test-cluster",
+                "cloud[0].provider",
+            ],
         )
 
         assert result.exit_code == 0
@@ -112,6 +120,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cloud[0].provider",
                 "cluster.version.full",
@@ -224,6 +233,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cloud[0].instance_type",
                 "--json",
@@ -254,6 +264,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cluster.version.full",
                 "--raw",
@@ -300,7 +311,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "data", "query", "test-cluster", "nodes[0].name"],
+            ["-c", str(mock_config_dir), "data", "query", "-C", "test-cluster", "nodes[0].name"],
         )
 
         assert result.exit_code == 0
@@ -321,7 +332,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "data", "query", "test-cluster", "invalid.path"],
+            ["-c", str(mock_config_dir), "data", "query", "-C", "test-cluster", "invalid.path"],
         )
 
         assert result.exit_code != 0
@@ -341,7 +352,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "data", "query", "nonexistent", "cloud[0].provider"],
+            ["-c", str(mock_config_dir), "data", "query", "-C", "nonexistent", "cloud[0].provider"],
         )
 
         assert result.exit_code != 0
@@ -358,9 +369,47 @@ base_api_path = "/api"
             ["-c", str(mock_config_dir), "data", "query", "cloud[0].provider"],
         )
 
-        # Click will parse "cloud[0].provider" as the CLUSTER argument but no fields
-        # So we expect an error about missing fields
-        assert result.exit_code != 0
+        assert result.exit_code == 2
+        assert "Select clusters with --cluster/-C, --filter/-f or --all/-a." in result.output
+
+    def test_cluster_with_all_is_usage_error(
+        self,
+        runner: CliRunner,
+        mock_config_dir: Path,
+    ) -> None:
+        """Test that --cluster and --all together exit 2."""
+        result = runner.invoke(
+            nf,
+            ["-c", str(mock_config_dir), "data", "query", "-C", "c1", "--all", "cloud[0].provider"],
+        )
+
+        assert result.exit_code == 2
+        assert "Use only one of --cluster/-C, --filter/-f and --all/-a." in result.output
+
+    def test_raw_with_two_clusters_is_error(
+        self,
+        runner: CliRunner,
+        mock_config_dir: Path,
+    ) -> None:
+        """Test that --raw needs exactly one --cluster."""
+        result = runner.invoke(
+            nf,
+            [
+                "-c",
+                str(mock_config_dir),
+                "data",
+                "query",
+                "-C",
+                "c1",
+                "-C",
+                "c2",
+                "cloud[0].provider",
+                "--raw",
+            ],
+        )
+
+        assert result.exit_code == 1
+        assert "--raw is only valid when querying a single cluster" in result.output
 
     def test_no_fields_error(
         self,
@@ -389,6 +438,7 @@ base_api_path = "/api"
                 str(tmp_path / "nonexistent"),
                 "data",
                 "query",
+                "-C",
                 "cluster1",
                 "cloud[0].provider",
             ],
@@ -398,13 +448,13 @@ base_api_path = "/api"
         assert "not found" in result.output
 
     @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
-    def test_positional_args_with_all_treated_as_fields(
+    def test_all_with_several_positional_fields(
         self,
         mock_db_class: MagicMock,
         runner: CliRunner,
         mock_config_dir: Path,
     ) -> None:
-        """Test that positional args with --all are treated as fields, not cluster."""
+        """Test that with --all every positional argument is a field."""
         mock_db = MagicMock()
         mock_db.list_clusters.return_value = [{"cluster_name": "cluster1"}]
         metadata = CachedClusterMetadata(
@@ -415,7 +465,6 @@ base_api_path = "/api"
         mock_db.get_lazy.return_value = _make_lazy_mock(metadata)
         mock_db_class.return_value = mock_db
 
-        # With --all, both positional args should be treated as fields
         result = runner.invoke(
             nf,
             [
@@ -528,6 +577,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cloud[0].provider",
                 "cloud[0].region",
@@ -566,6 +616,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cloud[0].provider",
                 "cluster.version.full",
@@ -597,6 +648,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cluster_traits.is_ha",
                 "--raw",
@@ -626,6 +678,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "nodes[1].serial_number",
             ],
@@ -649,7 +702,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "data", "query", "test-cluster", "nodes[*].name"],
+            ["-c", str(mock_config_dir), "data", "query", "-C", "test-cluster", "nodes[*].name"],
         )
 
         assert result.exit_code == 0
@@ -679,6 +732,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "nodes[*].name",
                 "--json",
@@ -716,6 +770,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "nodes[*].name",
                 "--raw",
@@ -747,6 +802,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "nodes[*].serial_number",
                 "--raw",
@@ -778,6 +834,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cloud[0].provider",
                 "cloud[0].region",
@@ -859,6 +916,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "nodes[*].name",
                 "nodes[*].serial_number",
@@ -893,6 +951,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cluster_traits.is_ha",
                 "--csv",
@@ -928,6 +987,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cloud[0].provider",
                 "cloud[0].region",
@@ -955,7 +1015,7 @@ base_api_path = "/api"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "data", "query", "test-cluster", "cloud[0]"],
+            ["-c", str(mock_config_dir), "data", "query", "-C", "test-cluster", "cloud[0]"],
         )
 
         assert result.exit_code == 0
@@ -986,6 +1046,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cloud[0].provider",
                 "cluster.version.full",
@@ -1017,6 +1078,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cloud[0]",
                 "--raw",
@@ -1059,6 +1121,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cloud[0].provider",
                 "--live",
@@ -1097,6 +1160,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cloud[0].provider",
                 "cluster.version.full",
@@ -1135,6 +1199,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cloud[0].provider",
                 "--live",
@@ -1171,6 +1236,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cluster.version.full",
                 "--live",
@@ -1201,6 +1267,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 'nodes["name=node-01"].serial_number',
             ],
@@ -1230,6 +1297,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 'nodes["name=node-01"].serial_number',
                 "--raw",
@@ -1259,6 +1327,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "nodes[*].serial_number",
                 "--key",
@@ -1298,6 +1367,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "cloud[*].provider",
                 "--json",
@@ -1335,6 +1405,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "nodes[0].name",
                 "--csv",
@@ -1376,6 +1447,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "protocols.cifs_services[*].security.session_security",
                 "--live",
@@ -1424,6 +1496,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 'protocols.cifs_services["security.session_security=none"].svm.name',
                 "--live",
@@ -1471,6 +1544,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 'volumes["svm.name=svm1"].name',
                 "--json",
@@ -1524,6 +1598,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "test-cluster",
                 "storage.svms[*].volumes[*].size",
                 "--live",
@@ -1589,6 +1664,7 @@ base_api_path = "/api"
                 str(mock_config_dir),
                 "data",
                 "query",
+                "-C",
                 "c1",
                 'nodes["name=does-not-exist"].serial_number',
             ],

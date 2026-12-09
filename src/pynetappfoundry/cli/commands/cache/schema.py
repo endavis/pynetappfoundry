@@ -203,7 +203,7 @@ def schema(output_json: bool, output_flat: bool) -> None:
         for path, type_name in paths:
             console.print(f"  [cyan]{path}[/cyan]: [green]{type_name}[/green]")
         console.print()
-        console.print("[dim]Use with: nf data query <cluster> <path>[/dim]")
+        console.print("[dim]Use with: nf data query -C <cluster> <path>[/dim]")
         console.print("[dim]For arrays, replace [N] with index (e.g., nodes[0].name)[/dim]")
     else:
         # Output as tree

@@ -166,3 +166,4 @@ The Issue contains the full discussion; the ADR summarizes the outcome.
 | [0039](0039-dii-writes-use-a-separate-read-write-key-client-and-extend-mutation.md) | DII writes use a separate read-write key client and extend Mutation | Accepted, amended by #1185, #1184 |
 | [0040](0040-split-cluster-data-commands-out-of-nf-cache-into-nf-data.md) | Split cluster data commands out of nf cache into nf data | Accepted |
 | [0041](0041-group-cluster-cache-commands-under-nf-cache-cluster.md) | Group cluster cache commands under nf cache cluster | Accepted |
+| [0042](0042-one-cluster-selector-for-every-multi-cluster-command.md) | One cluster selector for every multi-cluster command | Accepted |

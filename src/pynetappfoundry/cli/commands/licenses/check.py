@@ -9,7 +9,7 @@ import click
 
 from pynetappfoundry.cli.decorators import with_config
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import filter_option
+from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_error, print_info, print_warning
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
 from pynetappfoundry.core.config import Config
@@ -19,7 +19,7 @@ from pynetappfoundry.utils.email import send_email
 
 
 @click.command()
-@filter_option()
+@cluster_selector()
 @click.option(
     "--send-email/--no-send-email",
     "send_email_flag",

@@ -1,0 +1,81 @@
+---
+title: "ADR-0042: One cluster selector for every multi-cluster command"
+description: Every multi-cluster command takes one selector, --cluster/-C, --filter/-f or --all/-a, and exactly one of them is required.
+date: 2026-12-09
+audience:
+  - contributors
+tags:
+  - adr
+---
+
+# ADR-0042: One cluster selector for every multi-cluster command
+
+## Status
+
+Accepted
+
+## Context
+
+Commands that run across clusters picked clusters in two different ways. `nf data query|check|compliance` and `nf cache cluster refresh|clear` took a positional `CLUSTER`, `--all` and `--filter`, with rules that differed from command to command: `refresh` rejected `--filter` without `--all`, while `data` accepted `--filter` alone. `nf reports`, `licenses`, `events`, `cifs session`, `metrics dump-dii` and `utils run-cmd|validate` took only `--filter`, and with no option they ran on every cluster. A positional cluster also collides with `FIELDS...` on `data query` and with `OBJECT` on `inspect`.
+
+## Decision
+
+Every command that runs across a set of clusters takes the same selector, declared by `cluster_selector()` in `pynetappfoundry.cli.options`:
+
+- `--cluster/-C NAME`, repeatable
+- `--filter/-f JSON`
+- `--all/-a`
+
+`ClusterSelection.from_params()` in `pynetappfoundry.cli.cluster_selection` enforces one rule, and `resolve_clusters()` turns the selection into clusters:
+
+- Exactly one selector is required. With none, or with two or more, the command exits 2 with a usage error, before any configuration is loaded. Invalid filter JSON also exits 2.
+- `-C` replaces the positional `CLUSTER`. Duplicate names are removed and their order is kept.
+- Commands that work on configured clusters check `-C` names against the configuration (an unknown name exits 2 and lists the available clusters). Commands that read the cache (`data query|check|compliance`, `cache cluster clear`) take `--all` to mean every cached cluster and do not check `-C` names against the configuration, so a cluster removed from the configuration can still be cleared.
+- A command that runs across a set of clusters takes the selector. A command that reads one cluster's record keeps a positional `CLUSTER`: `cache cluster show`, `cache cluster inspect`, `cache cluster history list|snapshot`.
+- `--force` on `cache cluster|aiqum|occm clear` becomes `--force/-y`, because `-f` now means `--filter`.
+- `nf doctor` is excluded. It keeps its optional `-f`, which narrows the checks; with no filter it checks every cluster (issue #1244).
+
+There is no deprecation period. The change is breaking and carries a `BREAKING CHANGE:` footer.
+
+## Rationale
+
+- One rule is learned once and holds for 18 commands.
+- Running on every cluster by default is unsafe for `refresh` and `clear`, and a silent default hides mistakes in the other commands.
+- A flag for the cluster name removes the positional clash and lets a command take several clusters.
+
+## Alternatives considered
+
+- Run on every cluster by default: rejected as unsafe for `refresh` and `clear`.
+- A positional list of clusters: rejected, because it collides with `FIELDS...` and `OBJECT`.
+- A deprecation period: rejected, because the admin chose a single breaking change.
+
+## Migration
+
+| Old | New |
+| :-- | :-- |
+| `nf data query CLUSTER FIELD...` | `nf data query -C CLUSTER FIELD...` |
+| `nf data check CLUSTER MODEL ...` | `nf data check -C CLUSTER MODEL ...` |
+| `nf data compliance CLUSTER` | `nf data compliance -C CLUSTER` |
+| `nf data ... --all -f F` | error: use one of them |
+| `nf cache cluster refresh CLUSTER` | `nf cache cluster refresh -C CLUSTER` |
+| `nf cache cluster refresh --all -f F` | `nf cache cluster refresh -f F` |
+| `nf cache cluster clear CLUSTER [-f]` | `nf cache cluster clear -C CLUSTER [-y]` |
+| `nf cache cluster clear --all -f` | `nf cache cluster clear --all -y` |
+| `nf cache aiqum clear ... -f`, `nf cache occm clear ... -f` | `... -y` |
+| `nf reports *`, `licenses *`, `events *`, `cifs session`, `metrics dump-dii`, `utils run-cmd`, `utils validate` with no option | add `--all`, `-C` or `-f`; with none they exit 2 |
+| Unknown cluster on `refresh`, no selection on `data query`, invalid filter JSON | exit code 1 becomes 2 |
+| `cache cluster show`, `inspect`, `history list`, `history snapshot`, `nf doctor -f` | unchanged |
+
+## Related Issues
+
+- Issue #1242: one shared cluster selector for every multi-cluster command
+- Issues #1243, #1244, #1245, #1246 and #1247: the rest of the CLI usability review
+
+## Related Documentation
+
+- [CLI reference: cluster selection](../reference/cli.md#cluster-selection)
+- [Cluster resolver](../usage/cluster-resolver.md)
+- [Using the CLI](../usage/cli.md)
+- [ADR-0022](0022-one-cli-error-exit-convention-raise-clierror.md)
+- [ADR-0040](0040-split-cluster-data-commands-out-of-nf-cache-into-nf-data.md)
+- [ADR-0041](0041-group-cluster-cache-commands-under-nf-cache-cluster.md)

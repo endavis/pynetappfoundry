@@ -16,8 +16,9 @@ from rich.markup import escape
 
 from pynetappfoundry.cache import ClusterMetadataDB
 from pynetappfoundry.cache._registry import model_registry
+from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import all_option, csv_option, filter_option, json_option
+from pynetappfoundry.cli.options import ALL_HELP, cluster_selector, csv_option, json_option
 from pynetappfoundry.cli.utils import (
     format_value_markup,
     print_warning,
@@ -344,10 +345,8 @@ def _fetch_live_groups(
 
 
 @click.command()
-@click.argument("cluster", required=False)
 @click.argument("fields", nargs=-1)
-@filter_option("filter_str")
-@all_option()
+@cluster_selector(all_help=ALL_HELP)
 @json_option()
 @click.option(
     "--raw",
@@ -382,10 +381,10 @@ def _fetch_live_groups(
 @click.pass_context
 def query(
     ctx: click.Context,
-    cluster: str | None,
     fields: tuple[str, ...],
+    cluster_names: tuple[str, ...],
     filter_str: str | None,
-    query_all: bool,
+    select_all: bool,
     output_json: bool,
     raw: bool,
     output_csv: bool,
@@ -404,10 +403,10 @@ def query(
     \b
     Examples:
         # Single cluster, single field
-        nf data query cluster1 cloud.instance_type
+        nf data query -C cluster1 cloud.instance_type
 
         # Single cluster, multiple fields
-        nf data query cluster1 cloud.instance_type cluster.version.full
+        nf data query -C cluster1 cloud.instance_type cluster.version.full
 
         # All cached clusters
         nf data query --all cloud.instance_type
@@ -416,41 +415,42 @@ def query(
         nf data query -f '{"bu":"Business"}' cloud.provider cloud.region
 
         # JSON output
-        nf data query cluster1 cloud.instance_type --json
+        nf data query -C cluster1 cloud.instance_type --json
 
         # Raw output (single cluster only, for scripting)
-        nf data query cluster1 cluster.version.full --raw
+        nf data query -C cluster1 cluster.version.full --raw
 
         # Array access
-        nf data query cluster1 nodes[0].name
+        nf data query -C cluster1 nodes[0].name
 
         # Wildcard array access (get field from all items)
-        nf data query cluster1 nodes[*].name
+        nf data query -C cluster1 nodes[*].name
 
         # Wildcard with --raw (one key<TAB>value line per item, for scripting)
-        nf data query cluster1 nodes[*].name --raw
+        nf data query -C cluster1 nodes[*].name --raw
 
         # Choose the identifier field explicitly (default: name, svm.name, uuid)
-        nf data query cluster1 nodes[*].serial_number --key name
+        nf data query -C cluster1 nodes[*].serial_number --key name
 
         # CSV output
         nf data query --all cloud.provider cloud.region --csv
 
         # CSV with wildcards (expands to multiple rows, labelled by a key column)
-        nf data query cluster1 nodes[*].name nodes[*].serial_number --csv
+        nf data query -C cluster1 nodes[*].name nodes[*].serial_number --csv
 
         # Filter predicate (select items by field value)
-        nf data query cluster1 'volumes["name=vol1"].size'
+        nf data query -C cluster1 'volumes["name=vol1"].size'
 
         # OR filter (match multiple values)
-        nf data query cluster1 'volumes["name=vol1 || name=vol2"].size'
+        nf data query -C cluster1 'volumes["name=vol1 || name=vol2"].size'
 
         # Single-quoted predicate (alternative syntax)
-        nf data query cluster1 "volumes['state=online'].name"
+        nf data query -C cluster1 "volumes['state=online'].name"
 
         # Dotted field in a filter predicate (resolves a nested field inside each item)
-        nf data query cluster1 'volumes["svm.name=svm1"].name'
+        nf data query -C cluster1 'volumes["svm.name=svm1"].name'
     """
+    selection = ClusterSelection.from_params(cluster_names, filter_str, select_all)
     config_dir = ctx.obj.get("config_dir", "config")
 
     # Check if config directory exists
@@ -458,28 +458,12 @@ def query(
     if not config_path.exists():
         raise CliError(f"Configuration directory not found: {config_path}")
 
-    # When --all or --filter is used, Click still parses the first positional arg as 'cluster'.
-    # We need to treat it as a field in that case and combine with any additional fields.
-    effective_fields: tuple[str, ...]
-    effective_cluster: str | None
-
-    if query_all or filter_str:
-        # Treat cluster as first field if provided
-        effective_fields = (cluster, *fields) if cluster else fields
-        effective_cluster = None
-    else:
-        effective_fields = fields
-        effective_cluster = cluster
-
-    # Validate arguments
-    if not effective_cluster and not query_all and not filter_str:
-        raise CliError("Must specify CLUSTER, --all, or --filter/-f")
-
+    effective_fields = fields
     if not effective_fields:
         raise CliError("Must specify at least one FIELD to query")
 
     # Raw output only valid with single cluster
-    if raw and (query_all or filter_str):
+    if raw and len(selection.names) != 1:
         raise CliError("--raw is only valid when querying a single cluster")
 
     try:
@@ -490,29 +474,16 @@ def query(
     db = ClusterMetadataDB(config=config)
 
     # Determine which clusters to query
-    cluster_names: list[str] = []
-    if effective_cluster:
-        cluster_names = [effective_cluster]
-    elif query_all:
-        cached = db.list_clusters()
-        cluster_names = [c["cluster_name"] for c in cached]
-        if not cluster_names:
+    cached_names = [c["cluster_name"] for c in db.list_clusters()]
+    resolved = resolve_clusters(config, selection, cached_names=cached_names)
+    if not resolved:
+        if selection.select_all:
             print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
-            db.close()
-            ctx.exit(0)
-    elif filter_str:
-        try:
-            filter_dict = json.loads(filter_str)
-        except json.JSONDecodeError as e:
-            db.close()
-            raise CliError(f"Invalid filter JSON: {e}") from e
-
-        filtered = config.get_clusters(filter_dict)
-        if not filtered:
+        else:
             print_warning("No clusters match the filter criteria.")
-            db.close()
-            ctx.exit(0)
-        cluster_names = list(filtered.keys())
+        db.close()
+        ctx.exit(0)
+    target_names = list(resolved)
 
     # Warn if --live requests many field groups
     if live:
@@ -531,7 +502,7 @@ def query(
     results: dict[str, dict[str, Any]] = {}
     errors: list[str] = []
 
-    for name in cluster_names:
+    for name in target_names:
         if live:
             live_groups = _extract_field_groups(effective_fields)
             data = _fetch_live_groups(config, name, live_groups)

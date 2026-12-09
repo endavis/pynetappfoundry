@@ -242,7 +242,7 @@ def agents(ctx: click.Context, public_id: str | None) -> None:
 @occm.command("clear")
 @click.argument("agent_id", required=False)
 @all_option(param_name="clear_all", help_text="Clear the whole OCCM cache.", short_flag=True)
-@click.option("--force", "-f", is_flag=True, help="Skip confirmation prompt.")
+@click.option("--force", "-y", is_flag=True, help="Skip confirmation prompt.")
 @click.pass_context
 def clear(ctx: click.Context, agent_id: str | None, clear_all: bool, force: bool) -> None:
     """Clear the OCCM cache.
@@ -253,7 +253,7 @@ def clear(ctx: click.Context, agent_id: str | None, clear_all: bool, force: bool
     Examples:
 
         nf cache occm clear AGENT_ID     # One agent
-        nf cache occm clear --all -f     # Everything, no prompt
+        nf cache occm clear --all -y     # Everything, no prompt
     """
     config = _load_config(ctx, "cache-occm")
     if not agent_id and not clear_all:

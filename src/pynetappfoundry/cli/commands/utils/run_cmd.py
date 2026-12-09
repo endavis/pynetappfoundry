@@ -8,7 +8,7 @@ import click
 from rich.markup import escape
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import filter_option
+from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import console, print_exception, print_info
 from pynetappfoundry.clients.ontap.cli import ONTAPCLI
 from pynetappfoundry.core.config import Config
@@ -16,7 +16,7 @@ from pynetappfoundry.core.config import Config
 
 @click.command("run-cmd")
 @click.argument("command")
-@filter_option()
+@cluster_selector()
 @with_config("Run command failed")
 def run_cmd(
     config: Config,
@@ -28,7 +28,7 @@ def run_cmd(
     Executes the given ONTAP CLI command on all matching clusters
     via SSH.
 
-    Example: nf utils run-cmd "vol show"
+    Example: nf utils run-cmd -C cluster1 "vol show"
     """
     failed: list[str] = []
     for name, details in clusters.items():
