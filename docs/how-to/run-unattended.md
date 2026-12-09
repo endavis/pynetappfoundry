@@ -47,7 +47,7 @@ SOPS_AGE_KEY_FILE=/srv/nf/keys.txt
 30 2 * * * cd /srv/nf && nf cache cluster refresh --all >> /srv/nf/cache-refresh.out 2>&1
 ```
 
-Existing jobs that still run `nf cache refresh --all` keep working: it is a deprecated alias of `nf cache cluster refresh --all` that prints a warning on stderr, so a job that mails or logs stderr will show one extra line until it is switched.
+`nf cache refresh --all` no longer exists. A job that still runs it fails with "No such command" until it is switched to `nf cache cluster refresh --all`.
 
 With a systemd timer, the service unit sets the same things:
 

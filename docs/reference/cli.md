@@ -281,7 +281,7 @@ nf cache aiqum status --ttl 7
 nf cache aiqum clear aiqum1 -f
 ```
 
-`nf cache refresh`, `nf cache status`, `nf cache clear`, `nf cache show`, `nf cache inspect` and `nf cache history` are likewise deprecated, hidden aliases of the same commands under `nf cache cluster` (removal is tracked in #1238). Existing scripts and cron jobs keep working; the warning goes to stderr only.
+`nf cache refresh`, `nf cache status`, `nf cache clear`, `nf cache show`, `nf cache inspect` and `nf cache history` were removed without a deprecation period, because they never shipped in a release. Use `nf cache cluster refresh|status|clear|show|inspect|history` instead; the old paths now fail with "No such command".
 
 `cache cluster inspect` takes a cluster name and an object name, and accepts
 `-t, --type` to choose the object type (default: `volume`; other values include
