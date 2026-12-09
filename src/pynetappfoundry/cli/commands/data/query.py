@@ -1,4 +1,4 @@
-"""Cache query command for querying specific fields from cached metadata."""
+"""Data query command for querying specific fields from cached metadata."""
 
 from __future__ import annotations
 
@@ -404,52 +404,52 @@ def query(
     \b
     Examples:
         # Single cluster, single field
-        nf cache query cluster1 cloud.instance_type
+        nf data query cluster1 cloud.instance_type
 
         # Single cluster, multiple fields
-        nf cache query cluster1 cloud.instance_type cluster.version.full
+        nf data query cluster1 cloud.instance_type cluster.version.full
 
         # All cached clusters
-        nf cache query --all cloud.instance_type
+        nf data query --all cloud.instance_type
 
         # Filtered clusters
-        nf cache query -f '{"bu":"Business"}' cloud.provider cloud.region
+        nf data query -f '{"bu":"Business"}' cloud.provider cloud.region
 
         # JSON output
-        nf cache query cluster1 cloud.instance_type --json
+        nf data query cluster1 cloud.instance_type --json
 
         # Raw output (single cluster only, for scripting)
-        nf cache query cluster1 cluster.version.full --raw
+        nf data query cluster1 cluster.version.full --raw
 
         # Array access
-        nf cache query cluster1 nodes[0].name
+        nf data query cluster1 nodes[0].name
 
         # Wildcard array access (get field from all items)
-        nf cache query cluster1 nodes[*].name
+        nf data query cluster1 nodes[*].name
 
         # Wildcard with --raw (one key<TAB>value line per item, for scripting)
-        nf cache query cluster1 nodes[*].name --raw
+        nf data query cluster1 nodes[*].name --raw
 
         # Choose the identifier field explicitly (default: name, svm.name, uuid)
-        nf cache query cluster1 nodes[*].serial_number --key name
+        nf data query cluster1 nodes[*].serial_number --key name
 
         # CSV output
-        nf cache query --all cloud.provider cloud.region --csv
+        nf data query --all cloud.provider cloud.region --csv
 
         # CSV with wildcards (expands to multiple rows, labelled by a key column)
-        nf cache query cluster1 nodes[*].name nodes[*].serial_number --csv
+        nf data query cluster1 nodes[*].name nodes[*].serial_number --csv
 
         # Filter predicate (select items by field value)
-        nf cache query cluster1 'volumes["name=vol1"].size'
+        nf data query cluster1 'volumes["name=vol1"].size'
 
         # OR filter (match multiple values)
-        nf cache query cluster1 'volumes["name=vol1 || name=vol2"].size'
+        nf data query cluster1 'volumes["name=vol1 || name=vol2"].size'
 
         # Single-quoted predicate (alternative syntax)
-        nf cache query cluster1 "volumes['state=online'].name"
+        nf data query cluster1 "volumes['state=online'].name"
 
         # Dotted field in a filter predicate (resolves a nested field inside each item)
-        nf cache query cluster1 'volumes["svm.name=svm1"].name'
+        nf data query cluster1 'volumes["svm.name=svm1"].name'
     """
     config_dir = ctx.obj.get("config_dir", "config")
 

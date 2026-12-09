@@ -11,7 +11,7 @@ tags:
 
 # Compliance Checks
 
-`nf cache compliance` evaluates declarative compliance rules against cached
+`nf data compliance` evaluates declarative compliance rules against cached
 cluster metadata. Rules are defined in TOML, target a cache model, and use a
 filter expression — any record that matches the filter is reported as a
 violation.
@@ -28,7 +28,7 @@ Compliance checks are designed for **scheduled, repeatable** policy enforcement
 across many clusters. They read entirely from the local cache database, so
 they are fast, deterministic, and safe to run from CI.
 
-| | `nf cache compliance` | `nf cache check` |
+| | `nf data compliance` | `nf data check` |
 |--|--|--|
 | Source | TOML config (`compliance.toml`) | Ad-hoc CLI flags |
 | Scope | Many rules, many clusters | One filter, one model |
@@ -36,7 +36,7 @@ they are fast, deterministic, and safe to run from CI.
 | Exit code | 0 / 1 / 2 (CI-friendly) | 0 on success |
 | Use case | Scheduled audits, CI gates | Interactive investigation |
 
-Use `nf cache check` when you are exploring; promote a stable expression into
+Use `nf data check` when you are exploring; promote a stable expression into
 `compliance.toml` once you want it enforced everywhere.
 
 ## Quick start
@@ -55,7 +55,7 @@ severity = "warning"
 Then run it against every cached cluster:
 
 ```bash
-nf cache compliance --all
+nf data compliance --all
 ```
 
 If any volume on any cached cluster has the wrong autosize mode, the command
@@ -156,7 +156,7 @@ severity    = "error"
 ## CLI usage
 
 ```text
-Usage: nf cache compliance [OPTIONS] [CLUSTER]
+Usage: nf data compliance [OPTIONS] [CLUSTER]
 
   Run compliance checks against cached cluster metadata.
 ```
@@ -176,22 +176,22 @@ Usage: nf cache compliance [OPTIONS] [CLUSTER]
 
 ```bash
 # Single cluster, all rules
-nf cache compliance cluster1
+nf data compliance cluster1
 
 # All cached clusters
-nf cache compliance --all
+nf data compliance --all
 
 # Filter clusters and run a specific rule
-nf cache compliance -f '{"env":"Prod"}' -k vol_autosize
+nf data compliance -f '{"env":"Prod"}' -k vol_autosize
 
 # Errors only
-nf cache compliance --all -s error
+nf data compliance --all -s error
 
 # JSON for scripting
-nf cache compliance --all --json
+nf data compliance --all --json
 
 # CSV for spreadsheets / Splunk ingest
-nf cache compliance --all --csv > violations.csv
+nf data compliance --all --csv > violations.csv
 ```
 
 ### Example output
@@ -350,7 +350,7 @@ CI gates), while every other cluster keeps the global `warning` severity.
 
 ## CI integration
 
-`nf cache compliance` is designed to be a one-line CI gate. The command
+`nf data compliance` is designed to be a one-line CI gate. The command
 exits non-zero on violations (`1`) **and** on errors (`2`), so a simple
 GitHub Actions step is enough:
 
@@ -372,16 +372,16 @@ jobs:
       - name: Refresh cache
         run: uv run nf cache refresh --all
       - name: Run compliance checks
-        run: uv run nf cache compliance --all
+        run: uv run nf data compliance --all
 ```
 
-If `nf cache compliance --all` exits `1` (violations) or `2` (error), the
+If `nf data compliance --all` exits `1` (violations) or `2` (error), the
 job fails and the workflow turns red. Pipe `--json` or `--csv` into an
 artifact upload step if you want to publish the report.
 
 ## Related
 
-- [`nf cache check`](../reference/cli.md#cache) — interactive,
+- [`nf data check`](../reference/cli.md#data) — interactive,
   one-shot variant for ad-hoc investigation.
 - [Query Layer](query-layer.md) — full grammar for `where` expressions.
 - A standalone HTML compliance report is tracked as follow-up

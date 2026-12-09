@@ -1,4 +1,4 @@
-"""Cache compliance command for running compliance checks against cached data.
+"""Data compliance command for running compliance checks against cached data.
 
 Evaluates compliance rules defined in TOML configuration against cached
 cluster metadata and reports violations.
@@ -183,19 +183,19 @@ def compliance(
     \b
     Examples:
         # Check a single cluster
-        nf cache compliance cluster1
+        nf data compliance cluster1
 
         # Check all cached clusters
-        nf cache compliance --all
+        nf data compliance --all
 
         # Filter clusters and run a specific check
-        nf cache compliance -f '{"env":"Prod"}' -k vol_autosize
+        nf data compliance -f '{"env":"Prod"}' -k vol_autosize
 
         # Only show errors
-        nf cache compliance --all -s error
+        nf data compliance --all -s error
 
         # JSON output for scripting
-        nf cache compliance --all --json
+        nf data compliance --all --json
     """
     config_dir = ctx.obj.get("config_dir", "config")
 

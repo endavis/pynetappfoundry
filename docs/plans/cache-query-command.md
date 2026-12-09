@@ -64,10 +64,10 @@ nf cache query cluster1 nodes[0].name
 | File | Action |
 |------|--------|
 | `src/pynetappfoundry/utils/dict_path.py` | Create |
-| `src/pynetappfoundry/cli/commands/cache/query.py` | Create |
+| `src/pynetappfoundry/cli/commands/data/query.py` | Create |
 | `src/pynetappfoundry/cli/commands/cache/__init__.py` | Modify |
 | `tests/unit/utils/test_dict_path.py` | Create |
-| `tests/unit/cli/commands/cache/test_query.py` | Create |
+| `tests/unit/cli/commands/data/test_query.py` | Create |
 
 ## Implementation Details
 
@@ -79,7 +79,7 @@ Utility for nested dict/list access via dot notation:
 - `get_nested_value(data, path)` - traverse dict with dot notation, supports `nodes[0].name` syntax
 - Regex pattern: `^([a-zA-Z_][a-zA-Z0-9_]*)\[(\d+)\]$` for array indices
 
-### 2. `src/pynetappfoundry/cli/commands/cache/query.py`
+### 2. `src/pynetappfoundry/cli/commands/data/query.py`
 
 New Click command following existing patterns:
 

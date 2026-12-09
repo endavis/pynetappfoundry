@@ -200,8 +200,8 @@ base_api_path = "/api"
 
         assert result.exit_code != 0
         assert "Invalid cluster name" in result.output
-        # Should suggest using cache query instead
-        assert "nf cache query" in result.output
+        # Should suggest using data query instead
+        assert "nf data query" in result.output
 
     @patch("pynetappfoundry.cli.commands.cache.show.ClusterMetadataDB")
     def test_show_invalid_cluster_name_no_query_suggestion(
@@ -222,8 +222,8 @@ base_api_path = "/api"
 
         assert result.exit_code != 0
         assert "Invalid cluster name" in result.output
-        # Should NOT suggest cache query for names without dots/brackets
-        assert "nf cache query" not in result.output
+        # Should NOT suggest data query for names without dots/brackets
+        assert "nf data query" not in result.output
 
 
 class TestStripRealtimeFields:

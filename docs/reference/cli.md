@@ -212,9 +212,6 @@ nf cache [OPTIONS] COMMAND [ARGS]...
 |---------|-------------|
 | `refresh` | Refresh the metadata cache for cluster(s) |
 | `show` | Display cached metadata for a cluster |
-| `query` | Query specific fields from cached metadata |
-| `check` | Query cached model data with filtering |
-| `compliance` | Run config-driven compliance checks against cached data |
 | `schema` | Display the cache metadata schema |
 | `status` | Show cache status for all clusters |
 | `clear` | Clear the metadata cache |
@@ -278,10 +275,28 @@ nf cache aiqum status --ttl 7
 nf cache aiqum clear aiqum1 -f
 ```
 
+`nf cache query`, `nf cache check` and `nf cache compliance` are deprecated, hidden aliases of `nf data query`, `nf data check` and `nf data compliance`. They behave the same, print a deprecation warning on stderr (stdout is unchanged), and will be removed in a later release.
+
 `cache inspect` takes a cluster name and an object name, and accepts
 `-t, --type` to choose the object type (default: `volume`; other values include
 `aggregate`, `broadcast_domain`, `cloud_metadata`, `cluster_peer`, `license`,
 `network_lif`, `node`, `svm`).
+
+### data
+
+Query and check cluster data. By default these commands read the local cache; `--live` fetches from the clusters instead. They were `nf cache query`, `nf cache check` and `nf cache compliance`, which remain as deprecated aliases (see [cache](#cache)).
+
+```bash
+nf data [OPTIONS] COMMAND [ARGS]...
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| `query` | Query specific fields from cached metadata |
+| `check` | Query cached model data with filtering |
+| `compliance` | Run config-driven compliance checks against cached data |
 
 ### config
 
@@ -657,30 +672,30 @@ nf cache show cluster1 -s nodes
 nf cache show cluster1 --json
 
 # Query specific fields using dot notation
-nf cache query cluster1 cloud.instance_type
+nf data query cluster1 cloud.instance_type
 
 # Query multiple fields
-nf cache query cluster1 cloud.provider cluster.version.full
+nf data query cluster1 cloud.provider cluster.version.full
 
 # Query all cached clusters
-nf cache query --all cloud.instance_type
+nf data query --all cloud.instance_type
 
 # Query with cluster filter
-nf cache query -f '{"env":"Prod"}' cloud.provider cloud.region
+nf data query -f '{"env":"Prod"}' cloud.provider cloud.region
 
 # Query with JSON output (for scripting)
-nf cache query cluster1 cloud.instance_type --json
+nf data query cluster1 cloud.instance_type --json
 
 # Query with raw output (values only, single cluster)
-nf cache query cluster1 cluster.version.full --raw
+nf data query cluster1 cluster.version.full --raw
 
 # Query array elements
-nf cache query cluster1 nodes[0].name
+nf data query cluster1 nodes[0].name
 
 # Query all array items with wildcard [*] -- each result is labelled with
 # an identifier for the item it came from (name, svm.name, uuid, or the
 # array index as a fallback, in that order)
-nf cache query cluster1 nodes[*].name
+nf data query cluster1 nodes[*].name
 # test-cluster:
 #   nodes[*].name:
 #     node-01: node-01
@@ -688,49 +703,49 @@ nf cache query cluster1 nodes[*].name
 
 # Choose the identifier field explicitly (overrides the default order
 # for every wildcard/filter field in the query)
-nf cache query cluster1 protocols.cifs_services[*].security.session_security --key svm.name
+nf data query cluster1 protocols.cifs_services[*].security.session_security --key svm.name
 
 # Wildcard with raw output (one "key<TAB>value" line per item, for scripting)
-nf cache query cluster1 nodes[*].name --raw
+nf data query cluster1 nodes[*].name --raw
 
 # Wildcard with JSON output: a list of {"key", "value"} records per field
 # (not a flat array -- see ADR-0020; this is a breaking change from
 # versions that returned a flat list for wildcard/filter fields)
-nf cache query cluster1 nodes[*].name --json
+nf data query cluster1 nodes[*].name --json
 # {"cluster1": {"nodes[*].name": [{"key": "node-01", "value": "node-01"}, ...]}}
 
 # CSV output (no identifier column for plain, non-wildcard fields)
-nf cache query --all cloud.provider cloud.region --csv
+nf data query --all cloud.provider cloud.region --csv
 
 # CSV with wildcards: a "key" column is added after "cluster", sourced
 # from the first wildcard/filter field when there are several
-nf cache query cluster1 nodes[*].name nodes[*].serial_number --csv
+nf data query cluster1 nodes[*].name nodes[*].serial_number --csv
 
 # Filter predicate (select items by field value) -- matches are labelled
 # with an identifier the same way wildcard results are
-nf cache query cluster1 'volumes["name=vol1"].size'
+nf data query cluster1 'volumes["name=vol1"].size'
 
 # OR filter (match multiple values)
-nf cache query cluster1 'volumes["name=vol1 || name=vol2"].size'
+nf data query cluster1 'volumes["name=vol1 || name=vol2"].size'
 
 # Glob pattern (match by substring or pattern, * and ? supported)
-nf cache query cluster1 'volumes["name=*PROD*"].size'
+nf data query cluster1 'volumes["name=*PROD*"].size'
 
 # Single-quoted predicate (alternative syntax)
-nf cache query cluster1 "volumes['state=online'].name"
+nf data query cluster1 "volumes['state=online'].name"
 
 # Dotted field in a filter predicate -- the field left of "=" is resolved
 # as a dotted path inside each item; a missing intermediate key is no match
-nf cache query cluster1 'volumes["svm.name=svm1"].name'
-nf cache query --all 'protocols.cifs_services["security.session_security=none"].svm.name'
+nf data query cluster1 'volumes["svm.name=svm1"].name'
+nf data query --all 'protocols.cifs_services["security.session_security=none"].svm.name'
 
 # SVM web services (vserver services web), collected through the private CLI
 # passthrough -- which SVMs have sysmgr or saml enabled? --key service_key
 # labels each result vserver/name (e.g. svm1/sysmgr)
-nf cache query --all 'storage.svm_web_services["name=sysmgr || name=saml"].enabled' --key service_key
+nf data query --all 'storage.svm_web_services["name=sysmgr || name=saml"].enabled' --key service_key
 
 # Nested wildcards compose identifiers with '/' (e.g. svm1/vol1)
-nf cache query cluster1 'storage.svms[*].volumes[*].size' --json
+nf data query cluster1 'storage.svms[*].volumes[*].size' --json
 
 # View cache schema as tree
 nf cache schema
@@ -757,60 +772,60 @@ nf cache clear --all
 nf cache clear --all -f
 
 # Check: find volumes where autosize mode is not grow_shrink
-nf cache check cluster1 storage.volumes \
+nf data check cluster1 storage.volumes \
     -w "autosize.mode != 'grow_shrink'" \
     -F name,svm.name,autosize.mode
 
 # Check all clusters for a model filter
-nf cache check --all storage.volumes \
+nf data check --all storage.volumes \
     -w "autosize.mode != 'grow_shrink'"
 
 # Check with cluster filter and data filter
-nf cache check -f '{"env":"Prod"}' storage.volumes \
+nf data check -f '{"env":"Prod"}' storage.volumes \
     -w "autosize.mode != 'grow_shrink'" \
     -F name,svm.name,autosize.mode
 
 # Count matching records only
-nf cache check --all storage.volumes \
+nf data check --all storage.volumes \
     -w "size > 1073741824" --count
 
 # JSON output for scripting
-nf cache check --all nodes -w "model_ = 'FAS8200'" --json
+nf data check --all nodes -w "model_ = 'FAS8200'" --json
 
 # CSV output
-nf cache check --all storage.volumes \
+nf data check --all storage.volumes \
     -w "state = 'online'" --csv
 
 # Query cloud console links
-nf cache query cluster1 cloud[0].instance_link
+nf data query cluster1 cloud[0].instance_link
 
 # Query AWS SSO link (requires aws.toml config)
-nf cache query cluster1 cloud[0].instance_sso_link
+nf data query cluster1 cloud[0].instance_sso_link
 
 # Query Azure resource group link
-nf cache query cluster1 cloud[0].resource_group_link
+nf data query cluster1 cloud[0].resource_group_link
 ```
 
 ### Compliance Checks
 
 ```bash
 # Run all compliance checks for a single cluster
-nf cache compliance cluster1
+nf data compliance cluster1
 
 # Run compliance checks for all cached clusters
-nf cache compliance --all
+nf data compliance --all
 
 # Filter clusters and run a specific check
-nf cache compliance -f '{"env":"Prod"}' -k vol_autosize
+nf data compliance -f '{"env":"Prod"}' -k vol_autosize
 
 # Only show errors (filter by minimum severity)
-nf cache compliance --all -s error
+nf data compliance --all -s error
 
 # JSON output for scripting
-nf cache compliance --all --json
+nf data compliance --all --json
 
 # CSV output
-nf cache compliance --all --csv
+nf data compliance --all --csv
 ```
 
 See also: [Compliance Checks user guide](../usage/compliance-checks.md) for the full TOML format, per-cluster overrides, and worked examples.
@@ -863,8 +878,8 @@ New fields will have empty/default values until the cluster is refreshed.
 | Code | Description |
 |------|-------------|
 | 0 | Success |
-| 1 | Error, including unexpected errors caught by the top-level handler, `ClickException` and aborted prompts. For `nf cache check` and `nf cache compliance`: matches or violations found |
-| 2 | Usage error (bad option or argument). For `nf cache check` and `nf cache compliance`: an error occurred |
+| 1 | Error, including unexpected errors caught by the top-level handler, `ClickException` and aborted prompts. For `nf data check` and `nf data compliance`: matches or violations found |
+| 2 | Usage error (bad option or argument). For `nf data check` and `nf data compliance`: an error occurred |
 
 `nf licenses check` exits 1 when a selected cluster cannot be read or the notification email cannot be sent, and `nf events get` exits 1 when a selected cluster cannot be read. Both still finish the other clusters (and write the events CSV) first. A real licensing issue alone still exits 0.
 

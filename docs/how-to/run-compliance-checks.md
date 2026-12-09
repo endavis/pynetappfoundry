@@ -1,6 +1,6 @@
 ---
 title: Run Compliance Checks Against Your Fleet
-description: Write compliance rules, run them against the cached cluster metadata with nf cache compliance, and read the results and exit codes
+description: Write compliance rules, run them against the cached cluster metadata with nf data compliance, and read the results and exit codes
 audience:
   - users
 tags:
@@ -11,7 +11,7 @@ tags:
 
 # Run Compliance Checks Against Your Fleet
 
-**Goal:** write a rules file, run `nf cache compliance` against every cached cluster, and use the exit code to see whether any rule found a violation.
+**Goal:** write a rules file, run `nf data compliance` against every cached cluster, and use the exit code to see whether any rule found a violation.
 
 ## Before you start
 
@@ -69,7 +69,7 @@ To skip a rule on one cluster, set `enabled = false` in the same table.
 ### 4. Run it
 
 ```bash
-nf cache compliance --all
+nf data compliance --all
 ```
 
 ```
@@ -91,7 +91,7 @@ Narrow the run with these options:
 
 | Option | Use it to |
 | :--- | :--- |
-| `CLUSTER` | Check one cached cluster: `nf cache compliance cluster1`. |
+| `CLUSTER` | Check one cached cluster: `nf data compliance cluster1`. |
 | `--all` | Check every cached cluster. |
 | `-f JSON` | Check the clusters that match a filter, such as `-f '{"env":"Prod"}'` or `-f '{"scope":"bu1"}'`. |
 | `-k RULE` | Run one rule. |
@@ -104,7 +104,7 @@ One of `CLUSTER`, `--all` or `-f` is required. Without one, the command prints `
 The table counts the matches. To see which records matched, use `--json`. Each result carries the whole record in `matches`, which is long, so the output below keeps only the `name` of each match:
 
 ```bash
-nf cache compliance cluster1 --json
+nf data compliance cluster1 --json
 ```
 
 ```json
@@ -138,7 +138,7 @@ nf cache compliance cluster1 --json
 For a spreadsheet, `--csv` prints one line per result and no matches:
 
 ```bash
-nf cache compliance --all --csv
+nf data compliance --all --csv
 ```
 
 ```
@@ -163,7 +163,7 @@ Treat `1` and `2` as failures in a schedule. See [Run nf unattended](run-unatten
 The run in step 4 exits 1 because it found violations. Run one rule on one cluster to see a single row:
 
 ```bash
-nf cache compliance --all -k node_down
+nf data compliance --all -k node_down
 ```
 
 ```
@@ -178,7 +178,7 @@ nf cache compliance --all -k node_down
 A cluster with no violation prints nothing and exits 0. `cluster2` is one:
 
 ```bash
-nf cache compliance cluster2
+nf data compliance cluster2
 echo "exit $?"
 ```
 
@@ -190,7 +190,7 @@ A row for each rule you expect, with the severity you set, shows that the rules 
 
 ## If it fails
 
-| `nf cache compliance` shows | Cause | Fix |
+| `nf data compliance` shows | Cause | Fix |
 | :--- | :--- | :--- |
 | `No compliance rules defined in configuration.` (exit 0) | No file named `compliance.toml`, or its tables are not at the top level. A `[compliance.vol_autosize]` table in `settings.toml` is not read. | Create `<config>/checks/compliance.toml` as in step 2. |
 | `Compliance rule 'compliance' [load]: model: Field required; where: Field required; vol_autosize: Extra inputs are not permitted` (exit 2) | The rules are under a `[compliance.<name>]` table inside `compliance.toml`, so the table `compliance` is read as one rule | Remove the `compliance.` prefix: write `[vol_autosize]`. |

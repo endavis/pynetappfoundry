@@ -11,7 +11,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from pynetappfoundry.cache.db_schema import _ensure_registry
-from pynetappfoundry.cli.commands.cache.query import _fetch_live_groups
+from pynetappfoundry.cli.commands.data.query import _fetch_live_groups
 
 
 class _Result:
@@ -32,9 +32,9 @@ def _run(
     ds = MagicMock()
     ds.query.side_effect = lambda model_class, **_kw: iter(results.get(model_class.__name__, []))
     with (
-        patch("pynetappfoundry.cli.commands.cache.query.DataSource", return_value=ds),
+        patch("pynetappfoundry.cli.commands.data.query.DataSource", return_value=ds),
         patch(
-            "pynetappfoundry.cli.commands.cache.query.model_registry.get_mapping",
+            "pynetappfoundry.cli.commands.data.query.model_registry.get_mapping",
             return_value=object(),
         ),
     ):

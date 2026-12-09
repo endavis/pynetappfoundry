@@ -53,6 +53,18 @@ class TestHelpShortAlias:
         assert short.exit_code == long.exit_code
         assert short.output == long.output
 
+    def test_subcommand_data_help_short_option_exit_code_zero(self, runner: CliRunner) -> None:
+        """`nf data -h` exits with code 0."""
+        result = runner.invoke(nf, ["data", "-h"])
+        assert result.exit_code == 0
+
+    def test_subcommand_data_help_short_option_matches_long(self, runner: CliRunner) -> None:
+        """`nf data -h` produces the same output as `nf data --help`."""
+        short = runner.invoke(nf, ["data", "-h"])
+        long = runner.invoke(nf, ["data", "--help"])
+        assert short.exit_code == long.exit_code
+        assert short.output == long.output
+
     def test_subcommand_cache_aiqum_help_short_option_matches_long(self, runner: CliRunner) -> None:
         """`nf cache aiqum -h` produces the same output as `nf cache aiqum --help`."""
         short = runner.invoke(nf, ["cache", "aiqum", "-h"])

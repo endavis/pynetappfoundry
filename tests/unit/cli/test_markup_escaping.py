@@ -9,12 +9,12 @@ from collections.abc import Iterator
 import pytest
 from rich.console import Console
 
-from pynetappfoundry.cli.commands.cache.query import _format_display_value
 from pynetappfoundry.cli.commands.cache.show import _format_value
+from pynetappfoundry.cli.commands.data.query import _format_display_value
 
 BAD = "x [/y] z"
 
-check_mod = importlib.import_module("pynetappfoundry.cli.commands.cache.check")
+check_mod = importlib.import_module("pynetappfoundry.cli.commands.data.check")
 session_mod = importlib.import_module("pynetappfoundry.cli.commands.cifs.session")
 get_mod = importlib.import_module("pynetappfoundry.cli.commands.licenses.get")
 

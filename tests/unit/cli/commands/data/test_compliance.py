@@ -1,4 +1,4 @@
-"""Tests for cache compliance CLI command."""
+"""Tests for data compliance CLI command."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from pynetappfoundry.compliance.models import (
 
 
 class TestCacheComplianceCommand:
-    """Tests for nf cache compliance command."""
+    """Tests for nf data compliance command."""
 
     @pytest.fixture
     def runner(self) -> CliRunner:
@@ -83,11 +83,11 @@ severity = "error"
             ),
         }
 
-    @patch("pynetappfoundry.cli.commands.cache.compliance.run_compliance_checks")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.merge_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.get_cluster_overrides")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.load_global_compliance_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.compliance.run_compliance_checks")
+    @patch("pynetappfoundry.cli.commands.data.compliance.merge_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.get_cluster_overrides")
+    @patch("pynetappfoundry.cli.commands.data.compliance.load_global_compliance_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.ClusterMetadataDB")
     def test_single_cluster(
         self,
         mock_db_class: MagicMock,
@@ -110,17 +110,17 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "compliance", "cluster1"],
+            ["-c", str(mock_config_dir), "data", "compliance", "cluster1"],
         )
 
         assert result.exit_code == 1
         mock_run_checks.assert_called_once()
 
-    @patch("pynetappfoundry.cli.commands.cache.compliance.run_compliance_checks")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.merge_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.get_cluster_overrides")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.load_global_compliance_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.compliance.run_compliance_checks")
+    @patch("pynetappfoundry.cli.commands.data.compliance.merge_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.get_cluster_overrides")
+    @patch("pynetappfoundry.cli.commands.data.compliance.load_global_compliance_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.ClusterMetadataDB")
     def test_all_flag(
         self,
         mock_db_class: MagicMock,
@@ -147,18 +147,18 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "compliance", "--all"],
+            ["-c", str(mock_config_dir), "data", "compliance", "--all"],
         )
 
         assert result.exit_code == 1
         assert mock_run_checks.call_count == 2
 
-    @patch("pynetappfoundry.cli.commands.cache.compliance.run_compliance_checks")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.merge_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.get_cluster_overrides")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.Config")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.load_global_compliance_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.compliance.run_compliance_checks")
+    @patch("pynetappfoundry.cli.commands.data.compliance.merge_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.get_cluster_overrides")
+    @patch("pynetappfoundry.cli.commands.data.compliance.Config")
+    @patch("pynetappfoundry.cli.commands.data.compliance.load_global_compliance_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.ClusterMetadataDB")
     def test_filter_flag(
         self,
         mock_db_class: MagicMock,
@@ -190,7 +190,7 @@ severity = "error"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "compliance",
                 "-f",
                 '{"env":"prod"}',
@@ -200,11 +200,11 @@ severity = "error"
         assert result.exit_code == 1
         mock_config.get_clusters.assert_called_once_with({"env": "prod"})
 
-    @patch("pynetappfoundry.cli.commands.cache.compliance.run_compliance_checks")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.merge_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.get_cluster_overrides")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.load_global_compliance_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.compliance.run_compliance_checks")
+    @patch("pynetappfoundry.cli.commands.data.compliance.merge_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.get_cluster_overrides")
+    @patch("pynetappfoundry.cli.commands.data.compliance.load_global_compliance_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.ClusterMetadataDB")
     def test_check_flag(
         self,
         mock_db_class: MagicMock,
@@ -230,7 +230,7 @@ severity = "error"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "compliance",
                 "cluster1",
                 "-k",
@@ -242,11 +242,11 @@ severity = "error"
         call_kwargs = mock_run_checks.call_args
         assert call_kwargs[1]["check_filter"] == "vol_autosize"
 
-    @patch("pynetappfoundry.cli.commands.cache.compliance.run_compliance_checks")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.merge_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.get_cluster_overrides")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.load_global_compliance_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.compliance.run_compliance_checks")
+    @patch("pynetappfoundry.cli.commands.data.compliance.merge_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.get_cluster_overrides")
+    @patch("pynetappfoundry.cli.commands.data.compliance.load_global_compliance_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.ClusterMetadataDB")
     def test_json_output(
         self,
         mock_db_class: MagicMock,
@@ -269,7 +269,7 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "compliance", "cluster1", "--json"],
+            ["-c", str(mock_config_dir), "data", "compliance", "cluster1", "--json"],
         )
 
         assert result.exit_code == 1
@@ -277,11 +277,11 @@ severity = "error"
         assert isinstance(output, list)
         assert output[0]["rule_name"] == "vol_autosize"
 
-    @patch("pynetappfoundry.cli.commands.cache.compliance.run_compliance_checks")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.merge_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.get_cluster_overrides")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.load_global_compliance_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.compliance.run_compliance_checks")
+    @patch("pynetappfoundry.cli.commands.data.compliance.merge_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.get_cluster_overrides")
+    @patch("pynetappfoundry.cli.commands.data.compliance.load_global_compliance_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.ClusterMetadataDB")
     def test_csv_output(
         self,
         mock_db_class: MagicMock,
@@ -304,18 +304,18 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "compliance", "cluster1", "--csv"],
+            ["-c", str(mock_config_dir), "data", "compliance", "cluster1", "--csv"],
         )
 
         assert result.exit_code == 1
         lines = result.output.strip().split("\n")
         assert "cluster,rule,severity,match_count,description" in lines[0]
 
-    @patch("pynetappfoundry.cli.commands.cache.compliance.run_compliance_checks")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.merge_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.get_cluster_overrides")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.load_global_compliance_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.compliance.run_compliance_checks")
+    @patch("pynetappfoundry.cli.commands.data.compliance.merge_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.get_cluster_overrides")
+    @patch("pynetappfoundry.cli.commands.data.compliance.load_global_compliance_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.ClusterMetadataDB")
     def test_exit_code_0_no_violations(
         self,
         mock_db_class: MagicMock,
@@ -337,16 +337,16 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "compliance", "cluster1"],
+            ["-c", str(mock_config_dir), "data", "compliance", "cluster1"],
         )
 
         assert result.exit_code == 0
 
-    @patch("pynetappfoundry.cli.commands.cache.compliance.run_compliance_checks")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.merge_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.get_cluster_overrides")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.load_global_compliance_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.compliance.run_compliance_checks")
+    @patch("pynetappfoundry.cli.commands.data.compliance.merge_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.get_cluster_overrides")
+    @patch("pynetappfoundry.cli.commands.data.compliance.load_global_compliance_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.ClusterMetadataDB")
     def test_exit_code_1_violations_found(
         self,
         mock_db_class: MagicMock,
@@ -369,7 +369,7 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "compliance", "cluster1"],
+            ["-c", str(mock_config_dir), "data", "compliance", "cluster1"],
         )
 
         assert result.exit_code == 1
@@ -385,7 +385,7 @@ severity = "error"
             [
                 "-c",
                 str(tmp_path / "nonexistent"),
-                "cache",
+                "data",
                 "compliance",
                 "cluster1",
             ],
@@ -394,7 +394,7 @@ severity = "error"
         assert result.exit_code == 2
         assert "not found" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cache.compliance.load_global_compliance_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.load_global_compliance_rules")
     def test_missing_compliance_config(
         self,
         mock_load_rules: MagicMock,
@@ -406,7 +406,7 @@ severity = "error"
 
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "compliance", "cluster1"],
+            ["-c", str(mock_config_dir), "data", "compliance", "cluster1"],
         )
 
         assert result.exit_code == 0
@@ -420,18 +420,18 @@ severity = "error"
         """Test error when no cluster selection method specified."""
         result = runner.invoke(
             nf,
-            ["-c", str(mock_config_dir), "cache", "compliance"],
+            ["-c", str(mock_config_dir), "data", "compliance"],
         )
 
         # Should hit the "Must specify CLUSTER, --all, or --filter" error
         # or the "No compliance rules" warning depending on config load
         assert result.exit_code in (0, 2)
 
-    @patch("pynetappfoundry.cli.commands.cache.compliance.run_compliance_checks")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.merge_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.get_cluster_overrides")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.load_global_compliance_rules")
-    @patch("pynetappfoundry.cli.commands.cache.compliance.ClusterMetadataDB")
+    @patch("pynetappfoundry.cli.commands.data.compliance.run_compliance_checks")
+    @patch("pynetappfoundry.cli.commands.data.compliance.merge_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.get_cluster_overrides")
+    @patch("pynetappfoundry.cli.commands.data.compliance.load_global_compliance_rules")
+    @patch("pynetappfoundry.cli.commands.data.compliance.ClusterMetadataDB")
     def test_severity_filter(
         self,
         mock_db_class: MagicMock,
@@ -477,7 +477,7 @@ severity = "error"
             [
                 "-c",
                 str(mock_config_dir),
-                "cache",
+                "data",
                 "compliance",
                 "cluster1",
                 "-s",
@@ -496,7 +496,7 @@ severity = "error"
 class TestComplianceRuleErrors:
     """Rule errors are reported on stderr and set exit 2 (issue #897)."""
 
-    P = "pynetappfoundry.cli.commands.cache.compliance."
+    P = "pynetappfoundry.cli.commands.data.compliance."
 
     @pytest.fixture
     def runner(self) -> CliRunner:
@@ -537,7 +537,7 @@ class TestComplianceRuleErrors:
         return _load
 
     def _invoke(self, runner: CliRunner, config_dir: Path, *extra: str):  # type: ignore[no-untyped-def]
-        return runner.invoke(nf, ["-c", str(config_dir), "cache", "compliance", "c1", *extra])
+        return runner.invoke(nf, ["-c", str(config_dir), "data", "compliance", "c1", *extra])
 
     def test_brackets_in_stage_and_message_shown_literally(
         self, runner: CliRunner, config_dir: Path

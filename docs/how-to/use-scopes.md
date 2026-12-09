@@ -194,7 +194,7 @@ Summary: 8 ok, 0 warning, 0 error, 1 skipped (offline)
 
 The age key line shows the path of your own key.
 
-Commands that take `-f` can select a scope's objects with the built-in `scope` key, for example `nf cache compliance -f '{"scope":"bu1"}'`. `{"scope":""}` selects the objects outside any scope.
+Commands that take `-f` can select a scope's objects with the built-in `scope` key, for example `nf data compliance -f '{"scope":"bu1"}'`. `{"scope":""}` selects the objects outside any scope.
 
 ## If it fails
 
