@@ -16,7 +16,7 @@ Accepted
 
 ## Context
 
-Commands that run across clusters picked clusters in two different ways. `nf data query|check|compliance` and `nf cache cluster refresh|clear` took a positional `CLUSTER`, `--all` and `--filter`, with rules that differed from command to command: `refresh` rejected `--filter` without `--all`, while `data` accepted `--filter` alone. `nf reports`, `licenses`, `events`, `cifs session`, `metrics dump-dii` and `utils run-cmd|validate` took only `--filter`, and with no option they ran on every cluster. A positional cluster also collides with `FIELDS...` on `data query` and with `OBJECT` on `inspect`.
+Commands that run across clusters picked clusters in two different ways. `nf data query|check|compliance` and `nf cache cluster refresh|clear` took a positional `CLUSTER`, `--all` and `--filter`, with rules that differed from command to command: `refresh` rejected `--filter` without `--all`, while `data` accepted `--filter` alone. `nf reports`, `licenses`, `events`, `cifs session`, `metrics dump-dii` and `utils run-cmd` and `utils validate` took only `--filter`, and with no option they ran on every cluster. A positional cluster also collides with `FIELDS...` on `data query` and with `OBJECT` on `inspect`.
 
 ## Decision
 
@@ -33,13 +33,13 @@ Every command that runs across a set of clusters takes the same selector, declar
 - Commands that work on configured clusters check `-C` names against the configuration (an unknown name exits 2 and lists the available clusters). Commands that read the cache (`data query|check|compliance`, `cache cluster clear`) take `--all` to mean every cached cluster and do not check `-C` names against the configuration, so a cluster removed from the configuration can still be cleared.
 - A command that runs across a set of clusters takes the selector. A command that reads one cluster's record keeps a positional `CLUSTER`: `cache cluster show`, `cache cluster inspect`, `cache cluster history list|snapshot`.
 - `--force` on `cache cluster|aiqum|occm clear` becomes `--force/-y`, because `-f` now means `--filter`.
-- `nf doctor` is excluded. It keeps its optional `-f`, which narrows the checks; with no filter it checks every cluster (issue #1244).
+- `nf doctor` is excluded. It keeps its optional `-C` and `-f`, which narrow the checks (intersecting with each other and `--scope`); with neither it checks every cluster (issue #1244).
 
 There is no deprecation period. The change is breaking and carries a `BREAKING CHANGE:` footer.
 
 ## Rationale
 
-- One rule is learned once and holds for 18 commands.
+- One rule is learned once and holds for 17 commands.
 - Running on every cluster by default is unsafe for `refresh` and `clear`, and a silent default hides mistakes in the other commands.
 - A flag for the cluster name removes the positional clash and lets a command take several clusters.
 
@@ -62,9 +62,10 @@ There is no deprecation period. The change is breaking and carries a `BREAKING C
 | `nf cache cluster clear CLUSTER [-f]` | `nf cache cluster clear -C CLUSTER [-y]` |
 | `nf cache cluster clear --all -f` | `nf cache cluster clear --all -y` |
 | `nf cache aiqum clear ... -f`, `nf cache occm clear ... -f` | `... -y` |
-| `nf reports *`, `licenses *`, `events *`, `cifs session`, `metrics dump-dii`, `utils run-cmd`, `utils validate` with no option | add `--all`, `-C` or `-f`; with none they exit 2 |
+| `nf reports *`, `licenses *`, `events *`, `cifs session`, `metrics dump-dii`, `utils run-cmd` with no option | add `--all`, `-C` or `-f`; with none they exit 2 |
+| `nf utils validate [--ssh]` | removed in #1244: `nf doctor --api ontap [-C NAME] [--ssh]` |
 | Unknown cluster on `refresh`, no selection on `data query`, invalid filter JSON | exit code 1 becomes 2 |
-| `cache cluster show`, `inspect`, `history list`, `history snapshot`, `nf doctor -f` | unchanged |
+| `cache cluster show`, `inspect`, `history list`, `history snapshot`, `nf doctor -f` | unchanged (`nf doctor` also gains `-C`) | |
 
 ## Related Issues
 

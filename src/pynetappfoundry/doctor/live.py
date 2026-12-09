@@ -7,8 +7,9 @@ GraphQL query sent as a ``POST``, checked by ``ensure_read_only``. A Digital Adv
 refresh-token client also ``POST`` s to its token endpoint and writes the rotated tokens
 to ``digitaladvisorapi.toml``, but only when the stored access token is missing, expired
 or rejected by the server. The first contact with
-an ONTAP or AIQUM host records its TLS fingerprint in the local trust store, as
-``nf utils validate`` does.
+an ONTAP or AIQUM host records its TLS fingerprint in the local trust store. With ``--ssh``, the
+first SSH contact with an ONTAP host likewise records its host key (trust on first use),
+and ``node show`` is the one read-only SSH command sent.
 
 A result describes a failure only as ``HTTP <status>`` or the exception class name.
 Only ``ConfigurationError``, ``ConsoleAuthError`` and Digital Advisor token refresh
@@ -45,6 +46,7 @@ class Factories:
 
     Attributes:
         ontap: Called as ``factory(cluster=..., config=...)``.
+        ontap_ssh: Called as ``factory(name, ip, user, password, trust_store=...)``.
         aiqum: Called as ``factory(name, config)``.
         dii: Called as ``factory(config, name)``, and as
             ``factory(config, name, read_write=True)`` for the read-write key row.
@@ -55,6 +57,7 @@ class Factories:
     """
 
     ontap: Callable[..., Any] | None = None
+    ontap_ssh: Callable[..., Any] | None = None
     aiqum: Callable[..., Any] | None = None
     dii: Callable[..., Any] | None = None
     console_api: Callable[..., Any] | None = None
@@ -195,6 +198,102 @@ def check_ontap(
                     hint="Rename the [clusters] key or check its ip.",
                 )
             )
+    return results
+
+
+def _ssh_failure(exc: BaseException, name: str) -> tuple[str, str | None, CheckStatus]:
+    """Describe a failed SSH check without quoting the exception text.
+
+    A ``CLICommandError`` message can contain device output, so only the class
+    name is shown. Anything not recognised falls through to ``_failure``.
+
+    Args:
+        exc: The exception raised while connecting or running ``node show``.
+        name: The cluster name, for the credentials hint.
+
+    Returns:
+        ``(label, hint, status)``.
+    """
+    import paramiko
+
+    from pynetappfoundry.clients.ontap.cli import CLICommandError, CLITimeoutError
+
+    for item in _chain(exc):
+        if isinstance(item, HostIdentityChangedError):
+            return _failure(exc)
+    if isinstance(exc, paramiko.AuthenticationException):
+        return (
+            "authentication failed",
+            f"Set them with: nf config set-credential --cluster {name} --user USER",
+            CheckStatus.ERROR,
+        )
+    if isinstance(exc, CLITimeoutError):
+        return "node show timed out", "Re-run, and check the cluster load.", CheckStatus.ERROR
+    if isinstance(exc, CLICommandError):
+        return (
+            f"node show failed ({type(exc).__name__})",
+            "The account logged in but `node show` failed; check its role.",
+            CheckStatus.ERROR,
+        )
+    if isinstance(exc, paramiko.SSHException):
+        return (
+            f"SSH error ({type(exc).__name__})",
+            "Re-run with --debug for the traceback.",
+            CheckStatus.ERROR,
+        )
+    if isinstance(exc, (TimeoutError, OSError)):
+        return (
+            f"unreachable ({type(exc).__name__})",
+            "Check the ip, that SSH (port 22) is reachable, and any firewall.",
+            CheckStatus.ERROR,
+        )
+    return _failure(exc)
+
+
+def check_ontap_ssh(
+    config: Config,
+    clusters: dict[str, dict[str, Any]],
+    *,
+    client_factory: Callable[..., Any] | None = None,
+) -> list[CheckResult]:
+    """Connect to each cluster over SSH and run the read-only ``node show``."""
+    results: list[CheckResult] = []
+    for name, details in clusters.items():
+        subject = f"live.ontap_ssh.{name}"
+        if "ip" not in details:
+            results.append(
+                CheckResult(
+                    subject,
+                    CheckStatus.SKIPPED,
+                    f"{name}: no ip configured; SSH not checked",
+                    hint=f"Add `ip` to [clusters.{name}].",
+                )
+            )
+            continue
+        cli: Any = None
+        try:
+            factory = client_factory
+            if factory is None:
+                from pynetappfoundry.clients.ontap.cli import ONTAPCLI
+
+                factory = ONTAPCLI
+            user, password = config.get_user("clusters", name)
+            cli = factory(name, details["ip"], user, password, trust_store=config.get_trust_store())
+            cli.connect()
+            cli.run_command("node show")
+        except Exception as e:
+            detail, hint, status = _ssh_failure(e, name)
+            label = f"{name}: {detail}"
+            errors = (label,) if status is CheckStatus.ERROR else ()
+            results.append(CheckResult(subject, status, label, errors, hint))
+        else:
+            results.append(CheckResult(subject, CheckStatus.OK, f"{name}: connected"))
+        finally:
+            if cli is not None:
+                try:
+                    cli.disconnect()
+                except Exception:
+                    logger.debug("SSH disconnect failed", exc_info=True)
     return results
 
 
@@ -671,13 +770,24 @@ def run_live_checks(
     scope: str | None,
     clusters: dict[str, dict[str, Any]],
     factories: Factories | None = None,
+    ssh: bool = False,
 ) -> list[CheckSection]:
-    """Run the live checks of the selected APIs; a section appears only when it has rows."""
+    """Run the live checks of the selected APIs; a section appears only when it has rows.
+
+    ``ssh`` adds the "ONTAP SSH" section, and only when ``ontap`` is selected.
+    """
     f = factories or Factories()
     sections: list[CheckSection] = []
     if "ontap" in apis:
         sections.append(
             CheckSection("ONTAP", tuple(check_ontap(config, clusters, client_factory=f.ontap)))
+        )
+    if ssh and "ontap" in apis:
+        sections.append(
+            CheckSection(
+                "ONTAP SSH",
+                tuple(check_ontap_ssh(config, clusters, client_factory=f.ontap_ssh)),
+            )
         )
     if "aiqum" in apis:
         sections.append(

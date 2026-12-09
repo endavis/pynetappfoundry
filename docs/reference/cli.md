@@ -42,14 +42,14 @@ that is not in the configuration exits 2 and lists the available clusters.
 The commands are `data query|check|compliance`, `cache cluster refresh|clear`,
 `reports html|inventory|locks|space-usage`, `licenses get|check|savings`,
 `events get|save-azure`, `cifs session`, `metrics dump-dii` and
-`utils run-cmd|validate`. `data query|check|compliance` and `cache cluster clear`
+`utils run-cmd`. `data query|check|compliance` and `cache cluster clear`
 read the cache, so `--all` means every cached cluster there, and `--cluster`
 names are not checked against the configuration.
 
 A command that reads one cluster's record keeps a positional `CLUSTER`:
 `cache cluster show`, `cache cluster inspect`, `cache cluster history list` and
-`cache cluster history snapshot`. `nf doctor` keeps its optional `-f, --filter`,
-which narrows the checks.
+`cache cluster history snapshot`. `nf doctor` keeps its optional `-C, --cluster` and
+`-f, --filter`, which narrow the checks; with neither it checks every cluster.
 
 ```bash
 -C cluster1 -C cluster2
@@ -518,7 +518,7 @@ It runs three groups of checks and shows each result as `ok`, `warning`, `error`
 
 1. **Config:** the static checks of `nf config validate`, with section titles prefixed `Config:`.
 2. **Environment (offline):** `sops` on PATH, the age key, that every `SOPS[...]` value decrypts (no value is printed), a warning for each known secret field that holds a plaintext value, with the `nf config set-credential` command that encrypts it (the value is never printed; a warning does not fail doctor), each cache (ONTAP, AIQUM, OCCM) by presence, age (stale after 30 days) and schema version, and that your `[clusters]` names match Console's. Caches are opened read-only: doctor never creates or migrates one.
-3. **Live:** one read-only `GET` per configured API: ONTAP `/cluster` (and that the configured name matches), AIQUM `/datacenter/cluster/clusters?max_records=1`, DII `/assets/storages/count` (and a second row for the optional read-write key, the same `GET` sent with it; it is skipped when no key is set, or when the read-only request failed for a reason other than an HTTP error), Digital Advisor one GraphQL query (`volumes(pageSize: 1) { cursor }`), and for Console a token per account, the organizations, the agents and each active agent's `about`. The Console OAuth token request is a `POST` to the token endpoint (it changes no Console resource); accounts with a static token make none. The Digital Advisor query is a `POST` that reads only. A personal access token is only probed; with both credentials a rejected PAT falls back to the refresh pair and the row is a WARNING with a PAT renewal hint; a refresh-token pair is probed with the stored access token, and only a missing, expired or rejected one is refreshed, with the rotated tokens written to `digitaladvisorapi.toml` (the row says so). No Digital Advisor row appears when it is not configured. The first contact with an ONTAP or AIQUM host records its TLS fingerprint in the local trust store, as `nf utils validate` does.
+3. **Live:** one read-only `GET` per configured API: ONTAP `/cluster` (and that the configured name matches), AIQUM `/datacenter/cluster/clusters?max_records=1`, DII `/assets/storages/count` (and a second row for the optional read-write key, the same `GET` sent with it; it is skipped when no key is set, or when the read-only request failed for a reason other than an HTTP error), Digital Advisor one GraphQL query (`volumes(pageSize: 1) { cursor }`), and for Console a token per account, the organizations, the agents and each active agent's `about`. The Console OAuth token request is a `POST` to the token endpoint (it changes no Console resource); accounts with a static token make none. The Digital Advisor query is a `POST` that reads only. A personal access token is only probed; with both credentials a rejected PAT falls back to the refresh pair and the row is a WARNING with a PAT renewal hint; a refresh-token pair is probed with the stored access token, and only a missing, expired or rejected one is refreshed, with the rotated tokens written to `digitaladvisorapi.toml` (the row says so). No Digital Advisor row appears when it is not configured. The first contact with an ONTAP or AIQUM host records its TLS fingerprint in the local trust store. With `--ssh`, an opt-in "ONTAP SSH" row per selected cluster connects over SSH and runs the read-only `node show`; a cluster with no `ip` is `skipped`, and the first SSH contact records the host key in the local trust store (trust on first use). Node and volume counts are not reported.
 
 **`doctor` options:**
 
@@ -527,10 +527,12 @@ It runs three groups of checks and shows each result as `ok`, `warning`, `error`
 | `--offline` | Skip the live checks: no network request is made |
 | `--api TEXT` | Limit every check to these APIs: `ontap`, `aiqum`, `dii`, `console`, `digitaladvisor` (comma-separated, case-insensitive). Each API keeps its settings, credentials, SOPS and plaintext secret values, cache and live check, plus the shared `sops` and age-key checks when it has SOPS values. SMTP, Licensing, Monitoring, Azure and IBM rows are hidden. An unknown name exits 2 |
 | `--scope TEXT` | Check only this scope's settings, objects and Console account. An unknown scope exits 1 |
+| `-C, --cluster NAME` | Narrow the ONTAP checks to this cluster. Repeat to select several. Combines with `-f` and `--scope` by intersection. An unknown name exits 2 and lists the available clusters |
 | `-f, --filter TEXT` | JSON cluster filter for the ONTAP live and cache checks and the Console cluster comparison |
+| `--ssh` | Also connect to each selected cluster over SSH and run `node show` (ONTAP only; skipped by `--offline`) |
 | `--format [table\|json]` | `json` prints one JSON document: `sections` (each with `title`, `group` and `results`), `summary` and `offline` |
 
-**Console cluster names:** a `[clusters.NAME]` key must equal the cluster's name in Console; when Console reports no cluster name for a working environment (seen on some Azure working environments), the working environment name is used instead. With `--api ontap` or `--api console` (or neither), the "Console clusters" section compares the config with the OCCM cache, per Console account, offline. A key Console knows under another name (found by cluster UUID, then by any management IP, node LIFs included) is an `error`, with a hint to rename the key. A key not found in Console, and a Console cluster not in your config, are `warning`s. A missing or stale OCCM cache is a `warning` with the hint `nf cache occm refresh`; nothing is compared then. With `-f`, Console-only clusters are not reported.
+**Console cluster names:** a `[clusters.NAME]` key must equal the cluster's name in Console; when Console reports no cluster name for a working environment (seen on some Azure working environments), the working environment name is used instead. With `--api ontap` or `--api console` (or neither), the "Console clusters" section compares the config with the OCCM cache, per Console account, offline. A key Console knows under another name (found by cluster UUID, then by any management IP, node LIFs included) is an `error`, with a hint to rename the key. A key not found in Console, and a Console cluster not in your config, are `warning`s. A missing or stale OCCM cache is a `warning` with the hint `nf cache occm refresh`; nothing is compared then. With `-f` or `-C`, Console-only clusters are not reported.
 
 Exit code 1 when any result is an `error`; warnings do not fail. No output contains a credential, a token or a ciphertext. A DII `403` is a warning (the token authenticated but lacks the Assets read scope); a `401` is an error. The same holds for the DII read-write key row; an unset key is `skipped`, because it is optional.
 
@@ -540,6 +542,7 @@ nf doctor --offline
 nf doctor --api console --scope Org1
 nf doctor --offline --api console
 nf doctor --api digitaladvisor
+nf doctor --api ontap -C cluster1 --ssh
 nf doctor --format json
 ```
 
@@ -557,20 +560,8 @@ nf utils [OPTIONS] COMMAND [ARGS]...
 
 | Command | Description |
 |---------|-------------|
-| `validate` | Validate cluster connectivity and configuration |
 | `run-cmd` | Run an ONTAP CLI command on matching clusters via SSH |
 | `sqlite-to-excel` | Convert a SQLite database to an Excel workbook |
-
-**`utils validate` options:**
-
-| Option | Description |
-|--------|-------------|
-| `-C, --cluster NAME` | Select a cluster by name. Repeat to select several |
-| `-f, --filter TEXT` | JSON cluster filter |
-| `-a, --all` | Select every cluster |
-| `--ssh / --no-ssh` | Also validate SSH connectivity (default: disabled) |
-
-For a broader check with fix hints, see [`nf doctor`](#doctor).
 
 **`utils run-cmd`**: takes a single quoted ONTAP CLI command as its argument,
 and takes the [cluster selector](#cluster-selection) to select clusters.
@@ -738,11 +729,9 @@ nf config set-credential --setting settings.smtp_password
 ### Utilities
 
 ```bash
-# Validate connectivity and configuration for all clusters
-nf utils validate --all
-
-# Also validate SSH connectivity (required for `utils run-cmd`)
-nf utils validate --all --ssh
+# Check connectivity for all clusters; add --ssh to check SSH (needed by `utils run-cmd`)
+nf doctor --api ontap
+nf doctor --api ontap --ssh
 
 # Run an ONTAP CLI command across matching clusters
 nf utils run-cmd "vol show" -f '{"env":"Prod"}'

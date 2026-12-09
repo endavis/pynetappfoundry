@@ -12,8 +12,9 @@ from rich.markup import escape
 from rich.panel import Panel
 from rich.tree import Tree
 
+from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import filter_option, output_options
+from pynetappfoundry.cli.options import cluster_option, filter_option, output_options
 from pynetappfoundry.cli.output import OutputSpec, write_json
 from pynetappfoundry.core.config import Config, ConfigurationError
 from pynetappfoundry.core.config_checks import (
@@ -122,7 +123,14 @@ def _render(groups: list[_Group], tree: Tree) -> tuple[list[str], list[str]]:
     type=str,
     help="Check only this scope's settings, objects and accounts.",
 )
+@cluster_option()
 @filter_option()
+@click.option(
+    "--ssh",
+    is_flag=True,
+    help="Also connect to each selected cluster over SSH and run 'node show' "
+    "(ONTAP only; skipped by --offline).",
+)
 @output_options("table", "json")
 @click.pass_context
 def doctor(
@@ -130,7 +138,9 @@ def doctor(
     offline: bool,
     api: str | None,
     scope: str | None,
+    cluster_names: tuple[str, ...],
     filter: str | None,  # click parameter name set by filter_option()
+    ssh: bool,
     output: OutputSpec,
 ) -> None:
     """Check configuration, environment and API access, with a fix hint per problem.
@@ -139,6 +149,10 @@ def doctor(
     key, every SOPS value and the caches, that config clusters match
     Console's by name, then sends one read-only request to
     each configured API. Warnings do not fail; any error exits 1.
+
+    -C NAME (repeatable) narrows the ONTAP checks to the named clusters; it
+    combines with -f and --scope by intersection. --ssh also runs 'node show'
+    over SSH on each selected cluster.
     """
     apis = _parse_apis(api)
     selected = apis if api else None
@@ -166,6 +180,11 @@ def doctor(
         }
     except Exception as e:
         raise CliError(f"Failed to select clusters: {e}", exc=e) from e
+    if cluster_names:
+        named = resolve_clusters(
+            config, ClusterSelection(names=tuple(dict.fromkeys(cluster_names)))
+        )
+        clusters = {name: clusters[name] for name in named if name in clusters}
 
     groups: list[_Group] = []
     from pynetappfoundry.doctor.selection import select_sections
@@ -183,7 +202,7 @@ def doctor(
             apis=apis,
             sops_apis=selected,
             clusters=clusters,
-            cluster_filter_active=bool(filter_dict),
+            cluster_filter_active=bool(filter_dict) or bool(cluster_names),
         )
     )
     if not offline:
@@ -191,7 +210,9 @@ def doctor(
 
         groups.extend(
             ("live", section)
-            for section in run_live_checks(config, apis=apis, scope=scope, clusters=clusters)
+            for section in run_live_checks(
+                config, apis=apis, scope=scope, clusters=clusters, ssh=ssh
+            )
         )
 
     counts = _counts(groups)

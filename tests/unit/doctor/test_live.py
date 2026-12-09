@@ -27,6 +27,7 @@ from pynetappfoundry.doctor.live import (
     check_digitaladvisor,
     check_dii,
     check_ontap,
+    check_ontap_ssh,
     run_live_checks,
 )
 from pynetappfoundry.models.console_types import ConsoleAgentInfo
@@ -940,3 +941,172 @@ def test_missing_spec_row_names_the_download_command(tmp_path: Path) -> None:
 
     assert results[0].hint is not None
     assert "nf config download-spec --api aiqum" in results[0].hint
+
+
+# --- ONTAP SSH (#1244) ---
+
+
+def _ssh_config(user: tuple[str, str] = ("u", "p")) -> MagicMock:
+    config = MagicMock()
+    config.get_user.return_value = user
+    config.get_trust_store.return_value = "TRUST"
+    return config
+
+
+def _ssh_factory(*, connect: Exception | None = None, run: Exception | None = None) -> MagicMock:
+    cli = MagicMock()
+    cli.connect.side_effect = connect
+    cli.run_command.side_effect = run
+    return MagicMock(return_value=cli)
+
+
+def test_ssh_ok_runs_node_show_and_disconnects() -> None:
+    factory = _ssh_factory()
+
+    results = check_ontap_ssh(_ssh_config(), CLUSTERS, client_factory=factory)
+
+    assert [(r.subject, r.status, r.label) for r in results] == [
+        ("live.ontap_ssh.c1", CheckStatus.OK, "c1: connected")
+    ]
+    factory.assert_called_once_with("c1", "192.0.2.1", "u", "p", trust_store="TRUST")
+    cli = factory.return_value
+    cli.connect.assert_called_once_with()
+    cli.run_command.assert_called_once_with("node show")
+    cli.disconnect.assert_called_once_with()
+
+
+def test_ssh_without_ip_is_skipped() -> None:
+    factory = _ssh_factory()
+
+    results = check_ontap_ssh(_ssh_config(), {"c1": {}}, client_factory=factory)
+
+    assert results[0].status is CheckStatus.SKIPPED
+    assert results[0].label == "c1: no ip configured; SSH not checked"
+    assert results[0].hint == "Add `ip` to [clusters.c1]."
+    factory.assert_not_called()
+
+
+def test_ssh_authentication_failure_hints_credentials() -> None:
+    import paramiko
+
+    factory = _ssh_factory(connect=paramiko.AuthenticationException(SENTINEL))
+
+    (result,) = check_ontap_ssh(_ssh_config(), CLUSTERS, client_factory=factory)
+
+    assert result.status is CheckStatus.ERROR
+    assert result.label == "c1: authentication failed"
+    assert result.hint is not None
+    assert "nf config set-credential --cluster c1" in result.hint
+    assert SENTINEL not in _rendered([result])
+
+
+@pytest.mark.parametrize("error", [TimeoutError(SENTINEL), OSError(SENTINEL)])
+def test_ssh_unreachable(error: Exception) -> None:
+    factory = _ssh_factory(connect=error)
+
+    (result,) = check_ontap_ssh(_ssh_config(), CLUSTERS, client_factory=factory)
+
+    assert result.label == f"c1: unreachable ({type(error).__name__})"
+    assert SENTINEL not in _rendered([result])
+
+
+def test_ssh_no_valid_connections_is_unreachable() -> None:
+    from paramiko.ssh_exception import NoValidConnectionsError
+
+    error = NoValidConnectionsError({("192.0.2.1", 22): OSError(SENTINEL)})
+
+    (result,) = check_ontap_ssh(_ssh_config(), CLUSTERS, client_factory=_ssh_factory(connect=error))
+
+    assert result.label == "c1: unreachable (NoValidConnectionsError)"
+
+
+def test_ssh_identity_changed_uses_reset_hint() -> None:
+    error = HostIdentityChangedError("192.0.2.1", Path("known"), "run the reset step")
+
+    (result,) = check_ontap_ssh(_ssh_config(), CLUSTERS, client_factory=_ssh_factory(connect=error))
+
+    assert result.status is CheckStatus.ERROR
+    assert result.label == "c1: identity changed"
+    assert result.hint == "run the reset step"
+
+
+def test_ssh_command_error_hides_output_and_disconnects() -> None:
+    from pynetappfoundry.clients.ontap.cli import CLICommandError
+
+    factory = _ssh_factory(run=CLICommandError(SENTINEL))
+
+    (result,) = check_ontap_ssh(_ssh_config(), CLUSTERS, client_factory=factory)
+
+    assert result.status is CheckStatus.ERROR
+    assert result.label == "c1: node show failed (CLICommandError)"
+    assert SENTINEL not in _rendered([result])
+    factory.return_value.disconnect.assert_called_once_with()
+
+
+def test_ssh_command_timeout() -> None:
+    from pynetappfoundry.clients.ontap.cli import CLITimeoutError
+
+    factory = _ssh_factory(run=CLITimeoutError(SENTINEL, 5.0))
+
+    (result,) = check_ontap_ssh(_ssh_config(), CLUSTERS, client_factory=factory)
+
+    assert result.label == "c1: node show timed out"
+    assert SENTINEL not in _rendered([result])
+
+
+def test_ssh_generic_error_shows_class_name_only() -> None:
+    (result,) = check_ontap_ssh(
+        _ssh_config(), CLUSTERS, client_factory=_ssh_factory(run=ValueError(SENTINEL))
+    )
+
+    assert result.label == "c1: failed (ValueError)"
+    assert SENTINEL not in _rendered([result])
+
+
+def test_ssh_disconnect_failure_does_not_change_result() -> None:
+    factory = _ssh_factory()
+    factory.return_value.disconnect.side_effect = RuntimeError(SENTINEL)
+
+    (result,) = check_ontap_ssh(_ssh_config(), CLUSTERS, client_factory=factory)
+
+    assert result.status is CheckStatus.OK
+
+
+def test_ssh_configuration_error_skips_factory() -> None:
+    from pynetappfoundry.core.config import ConfigurationError
+
+    config = _ssh_config()
+    config.get_user.side_effect = ConfigurationError("no user for c1")
+    factory = _ssh_factory()
+
+    (result,) = check_ontap_ssh(config, CLUSTERS, client_factory=factory)
+
+    assert result.status is CheckStatus.ERROR
+    assert result.label == "c1: no user for c1"
+    factory.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("ssh", "apis", "titles"),
+    [
+        (True, ("ontap",), ["ONTAP", "ONTAP SSH"]),
+        (False, ("ontap",), ["ONTAP"]),
+        (True, ("aiqum",), ["AIQUM"]),
+    ],
+)
+def test_run_live_checks_ssh_section(
+    tmp_path: Path, ssh: bool, apis: tuple[str, ...], titles: list[str]
+) -> None:
+    config = _config(tmp_path, {"inv.toml": AIQUM_FILES["inv.toml"]})
+    ssh_factory = _ssh_factory()
+    factories = Factories(
+        ontap=_ontap_factory(response={"name": "c1"}),
+        ontap_ssh=ssh_factory,
+        aiqum=MagicMock(return_value=MagicMock()),
+    )
+    with patch.object(Config, "get_user", return_value=("u", "p")):
+        sections = run_live_checks(
+            config, apis=apis, scope=None, clusters=CLUSTERS, factories=factories, ssh=ssh
+        )
+
+    assert [s.title for s in sections] == titles

@@ -222,7 +222,6 @@ When `cluster_entry.ontap.<field_group>` is available, prefer that — see Patte
 - `nf licenses get/check/savings` - License management
 - `nf events get/save-azure` - EMS event retrieval
 - `nf reports locks/space-usage/html` - Report generation
-- `nf utils validate` - Cluster validation
 
 **Configuration Required:**
 

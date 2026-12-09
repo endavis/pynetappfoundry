@@ -1,6 +1,6 @@
 """Shared click option decorators for flags repeated across commands.
 
-``--filter``, ``--all``, ``--format`` and ``--output`` were declared by hand in many
+``--cluster``, ``--filter``, ``--all``, ``--format`` and ``--output`` were declared by hand in many
 commands. These factories declare each once so names, flags and help text stay
 consistent. Each factory returns ``click.option(...)`` directly, so it sits in a
 decorator stack exactly where the hand-written option did.
@@ -56,6 +56,18 @@ def all_option(
     return click.option(*names, is_flag=True, help=help_text)
 
 
+def cluster_option(param_name: str = "cluster_names") -> Callable[[_FC], _FC]:
+    """Declare the repeatable ``--cluster/-C``, the cluster name.
+
+    Args:
+        param_name: Name of the parameter passed to the command function.
+
+    Returns:
+        A decorator adding the option.
+    """
+    return click.option("--cluster", "-C", param_name, multiple=True, help=CLUSTER_HELP)
+
+
 def cluster_selector(all_help: str = ALL_CONFIGURED_HELP) -> Callable[[_FC], _FC]:
     """Declare the cluster selector: ``--cluster/-C``, ``--filter/-f`` and ``--all/-a``.
 
@@ -74,9 +86,7 @@ def cluster_selector(all_help: str = ALL_CONFIGURED_HELP) -> Callable[[_FC], _FC
         # Applied bottom-up, so --help lists --cluster, --filter, then --all.
         func = all_option("select_all", all_help, short_flag=True)(func)
         func = filter_option("filter_str")(func)
-        func = click.option("--cluster", "-C", "cluster_names", multiple=True, help=CLUSTER_HELP)(
-            func
-        )
+        func = cluster_option()(func)
         return func
 
     return decorator

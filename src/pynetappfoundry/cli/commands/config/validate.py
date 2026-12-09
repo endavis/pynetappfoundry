@@ -70,6 +70,8 @@ def validate(ctx: click.Context, scope: str | None) -> None:
     Checks that all configuration files are properly formatted and contain
     valid values. Reports any validation errors found. With --scope, checks
     that one scope's own files instead of the root settings.
+
+    For the environment, cache and live API checks, run 'nf doctor'.
     """
     config_dir = ctx.obj.get("config_dir", "config")
 

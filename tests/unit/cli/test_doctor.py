@@ -613,3 +613,95 @@ def test_plaintext_secret_json_api_dii_is_warning(tmp_path: Path) -> None:
     }
     assert rows["sops.settings.diiapi.general.api_ro_token"]["status"] == "warning"
     assert SENTINEL not in result.output
+
+
+# --- -C / --ssh (#1244) ---
+
+
+def test_cluster_option_narrows_clusters_in_given_order(tmp_path: Path) -> None:
+    _write(tmp_path, VALID)
+    with patch(LIVE, _ok_live()) as live:
+        result = _run("-C", "c2", "-C", "c1", "-C", "c1")
+
+    assert result.exit_code == 0, result.output
+    assert list(live.call_args.kwargs["clusters"]) == ["c2", "c1"]
+
+
+def test_unknown_cluster_is_usage_error(tmp_path: Path) -> None:
+    _write(tmp_path, VALID)
+    with patch(LIVE, _ok_live()) as live:
+        result = _run("-C", "nope")
+
+    assert result.exit_code == 2
+    assert "Cluster 'nope' not found in configuration." in result.output
+    assert "c1" in result.output
+    live.assert_not_called()
+
+
+def test_cluster_option_intersects_with_filter(tmp_path: Path) -> None:
+    _write(tmp_path, VALID)
+    with patch(LIVE, _ok_live()) as live:
+        result = _run("-C", "c1", "-C", "c2", "-f", '{"env":"Prod"}')
+
+    assert result.exit_code == 0, result.output
+    assert list(live.call_args.kwargs["clusters"]) == ["c1"]
+
+
+def test_cluster_option_intersects_with_scope(tmp_path: Path) -> None:
+    _write(tmp_path, VALID)
+    with patch(LIVE, _ok_live()) as live:
+        assert _run("-C", "o1", "--scope", "Org1").exit_code == 0
+        assert list(live.call_args.kwargs["clusters"]) == ["o1"]
+        result = _run("-C", "c1", "--scope", "Org1")
+
+    assert result.exit_code == 0, result.output
+    assert list(live.call_args.kwargs["clusters"]) == []
+
+
+@pytest.mark.parametrize(("args", "active"), [(["-C", "c1"], True), ([], False)])
+def test_cluster_option_sets_cluster_filter_active(
+    tmp_path: Path, args: list[str], active: bool
+) -> None:
+    _write(tmp_path, VALID)
+    with (
+        patch(LIVE, _ok_live()),
+        patch("pynetappfoundry.doctor.environment.run_environment_checks", return_value=[]) as env,
+    ):
+        result = _run(*args)
+
+    assert result.exit_code == 0, result.output
+    assert env.call_args.kwargs["cluster_filter_active"] is active
+
+
+def test_ssh_flag_is_passed_to_live_checks(tmp_path: Path) -> None:
+    _write(tmp_path, VALID)
+    with patch(LIVE, _ok_live()) as live:
+        assert _run().exit_code == 0
+        assert live.call_args.kwargs["ssh"] is False
+        assert _run("--ssh").exit_code == 0
+
+    assert live.call_args.kwargs["ssh"] is True
+
+
+def test_offline_ssh_never_runs_live_checks(tmp_path: Path) -> None:
+    _write(tmp_path, VALID)
+    with patch(LIVE, _ok_live()) as live:
+        result = _run("--offline", "--ssh")
+
+    assert result.exit_code == 0, result.output
+    live.assert_not_called()
+
+
+def test_ssh_section_is_a_live_group_in_json(tmp_path: Path) -> None:
+    _write(tmp_path, VALID)
+    with patch(LIVE, _ok_live(["ONTAP", "ONTAP SSH"])):
+        result = _run("--ssh", "--format", "json")
+
+    assert result.exit_code == 0, result.output
+    sections = json.loads(result.output)["sections"]
+    assert [s["group"] for s in sections if s["title"] == "ONTAP SSH"] == ["live"]
+
+
+def test_utils_validate_is_removed() -> None:
+    assert "validate" not in CliRunner().invoke(nf, ["utils", "--help"]).output
+    assert CliRunner().invoke(nf, ["utils", "validate"]).exit_code == 2

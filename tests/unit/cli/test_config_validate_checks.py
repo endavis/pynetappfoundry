@@ -377,3 +377,10 @@ def test_warning_hints_do_not_reach_the_error_hints(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert "nf config set-credential --type aiqums --name aiq1" in tail
     assert "nf config download-spec" not in tail
+
+
+def test_validate_help_points_to_doctor() -> None:
+    result = CliRunner().invoke(nf, ["config", "validate", "--help"])
+
+    assert result.exit_code == 0
+    assert "nf doctor" in " ".join(result.output.split())

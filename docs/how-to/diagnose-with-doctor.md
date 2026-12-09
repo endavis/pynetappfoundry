@@ -51,6 +51,8 @@ Each row ends with its status, and a failing row has a hint under it. Warnings d
 | `--offline` | Skip the live checks, so no request is sent. |
 | `--api NAME` | Limit every check to one API or more (`ontap`, `aiqum`, `dii`, `console`, `digitaladvisor`, comma-separated). Each API keeps its settings, credentials, SOPS values, cache and live check, plus the shared `sops` and age-key checks. |
 | `--scope NAME` | Check only one scope's settings, objects and Console account. See [Use scopes to separate environments](use-scopes.md). |
+| `-C NAME` | Limit the ONTAP checks to this cluster. Repeat for several. It combines with `-f` and `--scope` by intersection. |
+| `--ssh` | Also connect to each selected cluster over SSH and run `node show` (ONTAP only; skipped by `--offline`). |
 | `-f JSON` | Limit the ONTAP live and cache checks to the clusters that match, such as `-f '{"name": "cluster1"}'`. |
 | `--format json` | Print one JSON document instead of the tree. `--output FILE.json` writes it to a file. |
 

@@ -21,6 +21,7 @@ from pynetappfoundry.cli.options import (
     FORMAT_HELP,
     OUTPUT_HELP,
     all_option,
+    cluster_option,
     cluster_selector,
     filter_option,
     output_options,
@@ -261,12 +262,24 @@ SELECTOR_COMMANDS: list[tuple[str, list[str]]] = [
     ("cifs session", []),
     ("metrics dump-dii", ["--date", "2025-01-01"]),
     ("utils run-cmd", ["version"]),
-    ("utils validate", []),
 ]
 
 
+def test_cluster_option_declaration() -> None:
+    @click.command()
+    @cluster_option()
+    def cmd(**kwargs: object) -> None:
+        pass
+
+    (opt,) = [p for p in cmd.params if isinstance(p, click.Option)]
+    assert opt.name == "cluster_names"
+    assert opt.opts == ["--cluster", "-C"]
+    assert opt.multiple is True
+    assert opt.help == CLUSTER_HELP
+
+
 class TestClusterSelector:
-    """The selector declaration and the 18 commands that carry it."""
+    """The selector declaration and the 17 commands that carry it."""
 
     def test_declares_three_options(self) -> None:
         @click.command()
