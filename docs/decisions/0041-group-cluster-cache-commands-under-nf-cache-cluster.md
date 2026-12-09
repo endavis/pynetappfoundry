@@ -22,7 +22,7 @@ After ADR-0040 moved the cluster data commands to `nf data`, `nf cache` still he
 
 Each cache source gets its own subgroup. The ONTAP cluster cache commands move to `nf cache cluster ...` (`refresh`, `status`, `clear`, `show`, `inspect`, `history`). The `nf cache` root lists only `aiqum`, `cluster`, `occm` and `schema`. Options, behaviour, exit codes and log directory names are unchanged.
 
-The old `nf cache refresh|status|clear|show|inspect|history` paths stay as hidden deprecated aliases, next to the `nf cache query|check|compliance` aliases from ADR-0040. Removing all of them is tracked in #1238.
+The old `nf cache refresh|status|clear|show|inspect|history` paths stay as hidden deprecated aliases. The `nf cache query|check|compliance` aliases from ADR-0040 were removed in #1235 before any release shipped them. Removing these cluster aliases is tracked in #1238.
 
 `history` is a `click.Group`, which `DeprecatedAlias` (a `click.Command` copy) cannot wrap. `pynetappfoundry.cli.deprecation` gains `DeprecatedGroupAlias`, a `click.Group` copy that passes the real group's `commands` dict, so the alias and the group share their subcommands. `deprecated_alias()` returns it when given a group. Its `invoke()` warns once on stderr and then runs the group, so stdout is unchanged. As with the other aliases, `--help` and a bare `nf cache history` (which prints help) do not warn.
 

@@ -281,8 +281,6 @@ nf cache aiqum status --ttl 7
 nf cache aiqum clear aiqum1 -f
 ```
 
-`nf cache query`, `nf cache check` and `nf cache compliance` are deprecated, hidden aliases of `nf data query`, `nf data check` and `nf data compliance`. They behave the same, print a deprecation warning on stderr (stdout is unchanged), and will be removed in a later release.
-
 `nf cache refresh`, `nf cache status`, `nf cache clear`, `nf cache show`, `nf cache inspect` and `nf cache history` are likewise deprecated, hidden aliases of the same commands under `nf cache cluster` (removal is tracked in #1238). Existing scripts and cron jobs keep working; the warning goes to stderr only.
 
 `cache cluster inspect` takes a cluster name and an object name, and accepts
@@ -292,7 +290,7 @@ nf cache aiqum clear aiqum1 -f
 
 ### data
 
-Query and check cluster data. By default these commands read the local cache; `--live` fetches from the clusters instead. They were `nf cache query`, `nf cache check` and `nf cache compliance`, which remain as deprecated aliases (see [cache](#cache)).
+Query and check cluster data. By default these commands read the local cache; `--live` fetches from the clusters instead. They were formerly `nf cache query`, `nf cache check` and `nf cache compliance`; those paths were removed with no deprecation period, because no release shipped the aliases.
 
 ```bash
 nf data [OPTIONS] COMMAND [ARGS]...

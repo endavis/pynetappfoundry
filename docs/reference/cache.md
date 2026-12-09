@@ -606,7 +606,7 @@ nf cache cluster history snapshot cluster1 -d 2024-01-15 --restore
 
 ### Query cached data (`nf data check`)
 
-The `check`, `compliance` and `query` commands live in the `nf data` group ([CLI reference](cli.md#data)). `nf cache check|compliance|query` remain as deprecated, hidden aliases.
+The `check`, `compliance` and `query` commands live in the `nf data` group ([CLI reference](cli.md#data)). They were formerly `nf cache check|compliance|query`; those paths were removed with no deprecation period.
 
 `nf data check` runs ad-hoc filter expressions against cached model data
 using the same filter language as `query_with_filters`. Exit codes follow
