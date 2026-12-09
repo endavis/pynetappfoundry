@@ -20,7 +20,7 @@ Accepted
 
 `nf cache query|check|compliance` were first added as hidden, deprecated aliases (#1234). Each ran the same callback as the new command and printed a warning naming the new command to stderr, so `--json` and `--csv` output on stdout was unchanged. No release shipped them, so #1235 removed them with no deprecation period: `nf cache query|check|compliance` now fail with "No such command".
 
-The alias mechanism, a small `click.Command` subclass in `pynetappfoundry.cli.deprecation` (`deprecated_alias`), stays for the cluster cache aliases in [ADR-0041](0041-group-cluster-cache-commands-under-nf-cache-cluster.md).
+The alias mechanism, a small `click.Command` subclass in `pynetappfoundry.cli.deprecation` (`deprecated_alias`), was kept for the cluster cache aliases in [ADR-0041](0041-group-cluster-cache-commands-under-nf-cache-cluster.md), and #1238 deleted it once those aliases were removed too.
 
 ## Rationale
 
