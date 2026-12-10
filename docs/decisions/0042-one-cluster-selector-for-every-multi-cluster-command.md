@@ -14,6 +14,8 @@ tags:
 
 Accepted
 
+`nf data check` is now `nf data find` and `nf metrics dump-dii` is now `nf metrics dump --source dii`; see [ADR-0044](0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md).
+
 ## Context
 
 Commands that run across clusters picked clusters in two different ways. `nf data query|check|compliance` and `nf cache cluster refresh|clear` took a positional `CLUSTER`, `--all` and `--filter`, with rules that differed from command to command: `refresh` rejected `--filter` without `--all`, while `data` accepted `--filter` alone. `nf reports`, `licenses`, `events`, `cifs session`, `metrics dump-dii` and `utils run-cmd` and `utils validate` took only `--filter`, and with no option they ran on every cluster. A positional cluster also collides with `FIELDS...` on `data query` and with `OBJECT` on `inspect`.

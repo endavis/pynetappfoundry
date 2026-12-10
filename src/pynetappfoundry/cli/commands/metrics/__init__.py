@@ -2,7 +2,7 @@
 
 import click
 
-from pynetappfoundry.cli.commands.metrics.dump_dii import dump_dii
+from pynetappfoundry.cli.commands.metrics.dump_dii import dump
 
 
 @click.group()
@@ -11,4 +11,4 @@ def metrics() -> None:
     pass
 
 
-metrics.add_command(dump_dii)
+metrics.add_command(dump)

@@ -75,7 +75,7 @@ TLS certificate validation (`verify_ssl`, `ca_bundle`) is off by default. It can
 The ONTAP client needs the OpenAPI spec, which the installed package does not include:
 
 ```bash
-nf config download-spec --api ontap
+nf config download --api ontap
 ```
 
 ```
@@ -150,7 +150,7 @@ On the first connection, `nf` records the cluster's TLS certificate fingerprint 
 | :--- | :--- | :--- |
 | `No clusters configured` | The data file has no `[settings] type = "data"` | Add it at the top of the file. |
 | `cluster1: Missing credentials` | No user or password for the cluster anywhere in the lookup order | `nf config set-credential --cluster cluster1 --user USER` |
-| `ONTAP spec: missing` | `<config>/apis/ontap/all.json` does not exist | `nf config download-spec --api ontap` |
+| `ONTAP spec: missing` | `<config>/apis/ontap/all.json` does not exist | `nf config download --api ontap` |
 | `cluster1: unreachable (ConnectTimeout)` | The IP is wrong, or the network path or a proxy blocks it | Check the `ip`, routing and any proxy. |
 | `cluster1: HTTP 401` | The cluster rejected the credentials | Store them again with `nf config set-credential --cluster cluster1 --user USER`. |
 | `cluster1: HTTP 403` | The account authenticated but cannot read `/api/cluster` | Use an account with read access to the REST API. |

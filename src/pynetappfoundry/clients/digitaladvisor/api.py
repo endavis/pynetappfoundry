@@ -719,7 +719,7 @@ class DigitalAdvisorAPIClient:
 
         The four required arguments are the ones the service requires. The enum
         *values* for ``product_types`` and ``system_states`` are not known to the
-        client; look them up in the downloaded schema (``nf config download-schema``).
+        client; look them up in the downloaded schema (``nf config download --api digitaladvisor``).
 
         Args:
             product_types: ``ProductType`` values.

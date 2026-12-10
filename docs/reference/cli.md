@@ -39,10 +39,10 @@ With none of them, or with two or more, the command exits 2 with a usage error
 before it does any work. An invalid filter JSON also exits 2. A `--cluster` name
 that is not in the configuration exits 2 and lists the available clusters.
 
-The commands are `data query|check|compliance`, `cache cluster refresh|clear`,
+The commands are `data query|find|compliance`, `cache cluster refresh|clear`,
 `reports html|inventory|locks|space-usage`, `licenses get|check|savings`,
-`events get|save-azure`, `cifs sessions`, `metrics dump-dii` and
-`utils run-cmd`. `data query|check|compliance` and `cache cluster clear`
+`events get|save-azure`, `cifs sessions`, `metrics dump --source dii` and
+`utils run-cmd`. `data query|find|compliance` and `cache cluster clear`
 read the cache, so `--all` means every cached cluster there, and `--cluster`
 names are not checked against the configuration.
 
@@ -92,11 +92,11 @@ The command exits 2 when `--output` has any other extension (and no `--format`),
 
 JSON and CSV are written as plain text. In such a run (`--format json|csv` or any `--output`) warnings, errors and progress lines go to stderr, so stdout holds only the data. With the table format they stay on stdout.
 
-`--raw` (`data query`), `--count` (`data check`) and `--flat` (`cache schema`) only work with the table format. With `--format json|csv` or `--output` they exit 2.
+`--raw` (`data query`), `--count` (`data find`) and `--flat` (`cache schema`) only work with the table format. With `--format json|csv` or `--output` they exit 2.
 
 | Command | Formats (default) |
 |---------|-------------------|
-| `data query`, `data check`, `data compliance`, `licenses get`, `licenses check`, `licenses savings`, `cifs sessions`, `cache cluster status`, `cache occm status`, `cache occm agents`, `cache aiqum status` | `table`, `json`, `csv` (`table`) |
+| `data query`, `data find`, `data compliance`, `licenses get`, `licenses check`, `licenses savings`, `cifs sessions`, `cache cluster status`, `cache occm status`, `cache occm agents`, `cache aiqum status` | `table`, `json`, `csv` (`table`) |
 | `cache cluster show`, `cache cluster history list\|show\|diff\|snapshot`, `cache schema`, `doctor` | `table`, `json` (`table`) |
 | `events get` | `json`, `csv` (`csv`) |
 
@@ -283,20 +283,21 @@ nf metrics [OPTIONS] COMMAND [ARGS]...
 
 | Command | Description |
 |---------|-------------|
-| `dump-dii` | Dump per-volume DII metrics into SQLite |
+| `dump` | Dump per-volume metrics into SQLite. `--source dii` is the only source for now |
 
-**`metrics dump-dii` options:**
+**`metrics dump --source dii` options:**
 
 | Option | Description |
 |--------|-------------|
 | `-C, --cluster NAME` | Select a cluster by name. Repeat to select several |
 | `-f, --filter TEXT` | JSON cluster filter |
 | `-a, --all` | Select every cluster |
+| `--source [dii]` | **Required.** Metrics source. Only `dii` for now |
 | `-d, --date TEXT` | **Required.** Anchor date in `YYYY-MM-DD` format. The query window is centered on this date in UTC (see `--window-days`) |
 | `--interval TEXT` | Aggregation interval forwarded to DII (default: `60s`; accepts e.g. `5m`, `1h`) |
 | `--window-days INTEGER` | Total UTC days in the query window centered on `--date` (default: `3`, yielding `(date - 1 day)` through `(date + 2 days)`) |
 
-`metrics dump-dii` writes one SQLite database per cluster per date (`{cluster}_{date}_metrics.db`) and stores each SVM/volume pair in its own table (`{vserver_name}-{volume_name}`).
+`metrics dump --source dii` writes one SQLite database per cluster per date (`{cluster}_{date}_metrics.db`) and stores each SVM/volume pair in its own table (`{vserver_name}-{volume_name}`).
 
 ### cache
 
@@ -401,7 +402,7 @@ nf data [OPTIONS] COMMAND [ARGS]...
 | Command | Description |
 |---------|-------------|
 | `query` | Query specific fields from cached metadata |
-| `check` | Query cached model data with filtering |
+| `find` | Query cached model data with filtering |
 | `compliance` | Run config-driven compliance checks against cached data |
 
 All three take the [cluster selector](#cluster-selection) (`-C, --cluster`, `-f, --filter` or
@@ -424,8 +425,7 @@ nf config [OPTIONS] COMMAND [ARGS]...
 | `validate` | Validate configuration files |
 | `init-sops` | Initialize SOPS encryption with age for credential storage |
 | `set-credential` | Set encrypted credentials for a cluster, resource type or settings secret |
-| `download-schema` | Download an API's GraphQL schema into the config directory |
-| `download-spec` | Download the committed API specs of the installed release into the config directory |
+| `download` | Download each API's schema (`digitaladvisor`) or committed OpenAPI spec (`ontap`, `aiqum`, `dii`, `console`) into the config directory |
 
 **`config show` options:**
 
@@ -460,7 +460,7 @@ Validate also checks, in root mode, the `aiqumapi.toml` `[general]` section (an 
 inventory exists without it), each `[aiqums]`, `[connectors]` and `[cloudinsights]` entry, the credentials
 of each AIQUM and Cloud Insights tenant, and the spec file of every configured API in `<config>/apis/`.
 These sections appear only when they have rows. A missing credential or an invalid entry is an error
-(exit 1); a missing spec file is a warning (exit 0) whose hint is `nf config download-spec --api API`. An
+(exit 1); a missing spec file is a warning (exit 0) whose hint is `nf config download --api API`. An
 error is followed by a fix hint, for example `nf config set-credential --type aiqums --name NAME --user USER`.
 No check calls the network or prints a secret. To also check the environment and API
 access, use [`nf doctor`](#doctor). See
@@ -493,22 +493,18 @@ Without `--scope`, `--type console` writes the root Console account's refresh to
 
 `nf config encrypt-value` was removed in favour of `--setting` (see [ADR-0031](../decisions/0031-one-command-stores-every-sops-secret-and-encrypt-value-is-removed.md)).
 
-**`config download-schema` options:**
+**`config download` options:**
 
 | Option | Description |
 |--------|-------------|
-| `--api` | API whose schema to download. Only `digitaladvisor` (the default) |
+| `--api` | `ontap`, `aiqum`, `dii`, `console` or `digitaladvisor`. Without it, every configured API whose file is missing |
+| `--force` | Replace a schema or spec that already exists |
 
-Sends the GraphQL introspection query with no `Authorization` header (introspection needs no credentials, so this works before any token is set) and writes `<config>/apis/digitaladvisor/schema.json`, replacing an existing file. It prints the path and the number of types. `graphql_url` and `timeout` come from `digitaladvisorapi.toml` `[general]` when set, otherwise the defaults. A network error, a non-2xx status or a response without `data.__schema` exits 1 and writes nothing. See [Digital Advisor API](../usage/digital-advisor-api.md#schema).
+The API picks the method. `digitaladvisor` sends the GraphQL introspection query with no `Authorization` header (introspection needs no credentials, so this works before any token is set) and writes `<config>/apis/digitaladvisor/schema.json`; `graphql_url` and `timeout` come from `digitaladvisorapi.toml` `[general]` when set, otherwise the defaults. A network error, a non-2xx status or a response without `data.__schema` exits 1 and writes nothing. See [Digital Advisor API](../usage/digital-advisor-api.md#schema).
 
-**`config download-spec` options:**
+`ontap`, `aiqum`, `dii` and `console` download the committed spec from GitHub at the installed release (the tag `v<version>`, or for a development build the commit its version names) and write it verbatim to `<config>/apis/ontap/all.json`, `<config>/apis/aiqum/all.json`, `<config>/apis/dii/all.json` or `<config>/apis/console/console_openapi.yaml`. The download must parse (YAML for `.yaml`, else JSON) and have a `paths` map before it is written. A version with no release or commit, an unknown ref (a development build's commit that was not pushed), an HTTP error, a network error or an unusable body exits 1 and writes nothing for that API. It never writes `apis/occm/`.
 
-| Option | Description |
-|--------|-------------|
-| `--api` | `ontap`, `aiqum`, `dii` or `console`. Without it, every configured API whose spec is missing |
-| `--force` | Replace a spec that already exists |
-
-Downloads the committed spec from GitHub at the installed release (the tag `v<version>`, or for a development build the commit its version names) and writes it verbatim to `<config>/apis/ontap/all.json`, `<config>/apis/aiqum/all.json`, `<config>/apis/dii/all.json` or `<config>/apis/console/console_openapi.yaml`. `--api` handles that API even when it is not configured. An existing file is skipped without `--force`; when nothing is to be done it says so and exits 0. The download must parse (YAML for `.yaml`, else JSON) and have a `paths` map before it is written. A version with no release or commit, an unknown ref (a development build's commit that was not pushed), an HTTP error, a network error or an unusable body exits 1 and writes nothing for that API; the other APIs are still downloaded. It never writes `apis/occm/`. See [Configuration guide: Spec files](../getting-started/configuration.md#spec-files) and [ADR-0038](../decisions/0038-nf-config-download-spec-fetches-the-committed-api-specs-of-the-installed-release.md).
+`--api` handles that API even when it is not configured. Without `--api`, an API counts as configured when its settings file has a `[general]` section, which now includes Digital Advisor. An existing file, schema or spec, is skipped without `--force`; when nothing is to be done it says so and exits 0. One failure does not stop the other downloads; when both a schema and a spec run, the failures are listed together and the exit code is 1. Before [ADR-0044](../decisions/0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md) the schema command replaced the file every time; it now needs `--force`. See [Configuration guide: Spec files](../getting-started/configuration.md#spec-files) and [ADR-0038](../decisions/0038-nf-config-download-spec-fetches-the-committed-api-specs-of-the-installed-release.md).
 
 ### doctor
 
@@ -643,10 +639,10 @@ nf events save-azure -f '{"env":"Prod"}'
 
 ```bash
 # Dump DII metrics for a 3-day window centered on 2025-04-13 for all clusters
-nf metrics dump-dii --all --date 2025-04-13
+nf metrics dump --source dii --all --date 2025-04-13
 
 # Dump the same 3-day window for a filtered set of clusters
-nf metrics dump-dii --date 2025-04-13 -f '{"env":"Prod"}'
+nf metrics dump --source dii --date 2025-04-13 -f '{"env":"Prod"}'
 ```
 
 ### CIFS Inspection
@@ -740,7 +736,7 @@ nf doctor --api ontap --ssh
 # Run an ONTAP CLI command across matching clusters
 nf utils run-cmd "vol show" -f '{"env":"Prod"}'
 
-# Convert a SQLite database produced by `metrics dump-dii` to Excel
+# Convert a SQLite database produced by `metrics dump --source dii` to Excel
 nf utils sqlite-to-excel cluster1_2025-04-13_metrics.db
 
 # Convert with a custom output path
@@ -872,28 +868,28 @@ nf cache cluster clear --all
 nf cache cluster clear --all -y
 
 # Check: find volumes where autosize mode is not grow_shrink
-nf data check -C cluster1 storage.volumes \
+nf data find -C cluster1 storage.volumes \
     -w "autosize.mode != 'grow_shrink'" \
     -F name,svm.name,autosize.mode
 
 # Check all clusters for a model filter
-nf data check --all storage.volumes \
+nf data find --all storage.volumes \
     -w "autosize.mode != 'grow_shrink'"
 
 # Check with cluster filter and data filter
-nf data check -f '{"env":"Prod"}' storage.volumes \
+nf data find -f '{"env":"Prod"}' storage.volumes \
     -w "autosize.mode != 'grow_shrink'" \
     -F name,svm.name,autosize.mode
 
 # Count matching records only
-nf data check --all storage.volumes \
+nf data find --all storage.volumes \
     -w "size > 1073741824" --count
 
 # JSON output for scripting
-nf data check --all nodes -w "model_ = 'FAS8200'" --format json
+nf data find --all nodes -w "model_ = 'FAS8200'" --format json
 
 # CSV output
-nf data check --all storage.volumes \
+nf data find --all storage.volumes \
     -w "state = 'online'" --format csv
 
 # Query cloud console links
@@ -978,8 +974,8 @@ New fields will have empty/default values until the cluster is refreshed.
 | Code | Description |
 |------|-------------|
 | 0 | Success |
-| 1 | Error, including unexpected errors caught by the top-level handler, `ClickException` and aborted prompts. For `nf data check` and `nf data compliance`: matches or violations found |
-| 2 | Usage error (bad option or argument). For `nf data check` and `nf data compliance`: an error occurred |
+| 1 | Error, including unexpected errors caught by the top-level handler, `ClickException` and aborted prompts. For `nf data find` and `nf data compliance`: matches or violations found |
+| 2 | Usage error (bad option or argument). For `nf data find` and `nf data compliance`: an error occurred |
 
 `nf licenses check` exits 1 when a selected cluster cannot be read or the notification email cannot be sent, and `nf events get` exits 1 when a selected cluster cannot be read. Both still finish the other clusters (and write the events CSV) first. A real licensing issue alone still exits 0.
 

@@ -1,6 +1,6 @@
 """Dump metrics from Data Infrastructure Insights.
 
-Rewrites ``nf metrics dump-dii`` to use the DII ``/lake/query/timeseries``
+Rewrites ``nf metrics dump --source dii`` to use the DII ``/lake/query/timeseries``
 POST endpoint with per-volume granularity, matching the sysadmin reference
 script (``dump_cluster_metrics_dii.py``).
 
@@ -55,8 +55,14 @@ _DEFAULT_INTERVAL = "60s"
 _DEFAULT_WINDOW_DAYS = 3
 
 
-@click.command("dump-dii")
+@click.command("dump")
 @cluster_selector()
+@click.option(
+    "--source",
+    type=click.Choice(["dii"]),
+    required=True,
+    help="Metrics source. Only 'dii' for now.",
+)
 @click.option(
     "--date",
     "-d",
@@ -85,9 +91,10 @@ _DEFAULT_WINDOW_DAYS = 3
     ),
 )
 @with_config("Dump DII metrics failed")
-def dump_dii(
+def dump(
     config: Config,
     clusters: dict[str, dict[str, Any]],
+    source: str,
     date: str,
     interval: str,
     window_days: int,

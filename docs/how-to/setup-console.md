@@ -80,7 +80,7 @@ Use one mode per account. `client_id` and `client_secret` must be set together, 
 ### 4. Download the API spec
 
 ```bash
-nf config download-spec --api console
+nf config download --api console
 ```
 
 ```
@@ -157,7 +157,7 @@ Rows are named `<account>/<organization>/<agent>`, where the account is the scop
 | `No Console account configured` | No root account with credentials, and no scope with a `consoleapi.toml` | Add the settings from step 2. For a scope, check that its directory has `scope.toml`. |
 | `Unknown scope 'bu1'` | The directory has no `scope.toml` marker | Add `<config>/bu1/scope.toml`; it may be empty. |
 | `client_id and client_secret must be set together` | Only one of the two is set | Store the secret as in step 3. |
-| `Console spec: missing` | `<config>/apis/console/console_openapi.yaml` does not exist | `nf config download-spec --api console` |
+| `Console spec: missing` | `<config>/apis/console/console_openapi.yaml` does not exist | `nf config download --api console` |
 | `bu1: HTTP 401` | Console rejected the credentials | Check `client_id`, and store the secret or refresh token again. |
 | `bu1: unreachable (ConnectionError)` | The network path or a proxy blocks `base_url` | Check DNS, routing and any proxy. |
 | `bu1/org1/agent1: inactive in Console; not probed` (warning) | The agent is stopped in Console | Start the agent in Console, then re-run. |

@@ -22,6 +22,7 @@ from pynetappfoundry.core.config_checks import CheckResult, CheckStatus
 from pynetappfoundry.doctor.live import (
     PROBE_QUERY,
     Factories,
+    _failure,
     check_aiqum,
     check_console,
     check_digitaladvisor,
@@ -940,7 +941,7 @@ def test_missing_spec_row_names_the_download_command(tmp_path: Path) -> None:
     results = check_aiqum(config, "Org1", client_factory=MagicMock(side_effect=FileNotFoundError))
 
     assert results[0].hint is not None
-    assert "nf config download-spec --api aiqum" in results[0].hint
+    assert "nf config download --api aiqum" in results[0].hint
 
 
 # --- ONTAP SSH (#1244) ---
@@ -1110,3 +1111,10 @@ def test_run_live_checks_ssh_section(
         )
 
     assert [s.title for s in sections] == titles
+
+
+def test_missing_spec_without_api_names_the_digitaladvisor_download() -> None:
+    _, hint, _ = _failure(FileNotFoundError())
+
+    assert hint is not None
+    assert "nf config download --api digitaladvisor" in hint

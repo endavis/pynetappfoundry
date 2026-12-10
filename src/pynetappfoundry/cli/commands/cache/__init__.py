@@ -19,7 +19,7 @@ def cache() -> None:
     Use 'nf cache aiqum ...' for the AIQUM cache.
     Use 'nf cache occm ...' for the OCCM cache.
     Use 'nf cache schema' to print the cache schema.
-    Use 'nf data query|check|compliance' to read cluster data.
+    Use 'nf data query|find|compliance' to read cluster data.
     """
     pass
 

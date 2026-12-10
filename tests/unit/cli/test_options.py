@@ -119,7 +119,7 @@ class TestParsing:
 # (command path, supported formats, default)
 OUTPUT_COMMANDS: list[tuple[str, list[str], str]] = [
     ("data query", ["table", "json", "csv"], "table"),
-    ("data check", ["table", "json", "csv"], "table"),
+    ("data find", ["table", "json", "csv"], "table"),
     ("data compliance", ["table", "json", "csv"], "table"),
     ("cache cluster show", ["table", "json"], "table"),
     ("cache cluster history list", ["table", "json"], "table"),
@@ -195,7 +195,7 @@ class TestOutputOptions:
     ) -> None:
         required = {
             "data query": ["a.b"],
-            "data check": ["storage.volumes"],
+            "data find": ["storage.volumes"],
             "cache cluster history show": ["1"],
             "cache cluster history diff": ["1"],
             "cache cluster history snapshot": ["c1", "--date", "2025-01-01"],
@@ -254,7 +254,7 @@ class TestHelpSmoke:
 # (command path, extra arguments a valid invocation needs)
 SELECTOR_COMMANDS: list[tuple[str, list[str]]] = [
     ("data query", ["a.b"]),
-    ("data check", ["storage.volumes"]),
+    ("data find", ["storage.volumes"]),
     ("data compliance", []),
     ("cache cluster refresh", []),
     ("cache cluster clear", []),
@@ -268,7 +268,7 @@ SELECTOR_COMMANDS: list[tuple[str, list[str]]] = [
     ("events get", []),
     ("events save-azure", []),
     ("cifs sessions", []),
-    ("metrics dump-dii", ["--date", "2025-01-01"]),
+    ("metrics dump", ["--source", "dii", "--date", "2025-01-01"]),
     ("utils run-cmd", ["version"]),
 ]
 

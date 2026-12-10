@@ -385,7 +385,7 @@ response = client.call_endpoint(
 
 **Commands Using This Pattern:**
 
-- `nf metrics dump-dii` - Query per-volume DII metrics via `/lake/query/timeseries`
+- `nf metrics dump --source dii` - Query per-volume DII metrics via `/lake/query/timeseries`
 
 **Configuration Required:**
 

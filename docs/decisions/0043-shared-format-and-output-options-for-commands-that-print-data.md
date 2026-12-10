@@ -14,6 +14,8 @@ tags:
 
 Accepted
 
+`nf data check` is now `nf data find`; see [ADR-0044](0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md).
+
 ## Context
 
 Commands that print data chose their output with their own flags. `--json` and `--csv` were separate booleans, and `--json` silently won over `--raw`, `--count` and `--flat`. `licenses get --csv` wrote a timestamped file in the output directory, `events get --output` defaulted to `ems_output.csv`, and `cifs session --csv/-c PATH` (now `cifs sessions`) printed the table and also wrote a file, or a timestamped file when PATH was a directory. `cache cluster show` ignored `--json` when no cluster was named. Warnings went to stdout, so `--json` output mixed with them could not be parsed.

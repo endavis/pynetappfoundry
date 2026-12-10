@@ -57,7 +57,7 @@ Every refresh returns a new refresh token, so `nf` writes both new tokens back t
 ### 3. Download the GraphQL schema (optional)
 
 ```bash
-nf config download-schema
+nf config download --api digitaladvisor
 ```
 
 It fetches the schema by introspection, with no credentials, and writes `<config>/apis/digitaladvisor/schema.json`. `nf` never reads the file at run time; it is a reference for writing queries, such as looking up filter enum values. See [Digital Advisor API: Schema](../usage/digital-advisor-api.md#schema).

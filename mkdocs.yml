@@ -216,6 +216,7 @@ nav:
       - ADR-0041 Group cluster cache commands under nf cache cluster: decisions/0041-group-cluster-cache-commands-under-nf-cache-cluster.md
       - ADR-0042 One cluster selector for every multi-cluster command: decisions/0042-one-cluster-selector-for-every-multi-cluster-command.md
       - ADR-0043 Shared --format and --output options for commands that print data: decisions/0043-shared-format-and-output-options-for-commands-that-print-data.md
+      - ADR-0044 CLI commands are noun groups with verb subcommands named for what they do: decisions/0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md
       - Template Decisions:
           - ADR-9001 uv Package Management: decisions/9001-use-uv-for-package-management.md
           - ADR-9002 doit Task Automation: decisions/9002-use-doit-for-task-automation.md

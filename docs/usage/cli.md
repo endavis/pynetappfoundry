@@ -99,7 +99,7 @@ src/pynetappfoundry/cli/
     ├── doctor.py      # doctor
     ├── events/        # get, save-azure
     ├── licenses/      # check, get, savings
-    ├── metrics/       # dump-dii
+    ├── metrics/       # dump
     ├── reports/       # html, inventory, locks, space-usage
     └── utils/         # run-cmd, sqlite-to-excel, validate
 ```

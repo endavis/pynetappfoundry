@@ -52,7 +52,7 @@ config/
     │   └── all.json
     ├── digitaladvisor/
     │   ├── digitaladvisorapi.toml  # Active IQ Digital Advisor API settings
-    │   └── schema.json      # GraphQL schema (optional), written by nf config download-schema
+    │   └── schema.json      # GraphQL schema (optional), written by nf config download --api digitaladvisor
     └── console/
         ├── consoleapi.toml  # Console SaaS (BlueXP) API settings (the root account)
         └── console_openapi.yaml

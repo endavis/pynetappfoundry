@@ -12,7 +12,7 @@ Active IQ Digital Advisor API setup. See docs/usage/digital-advisor-api.md.
      nf config set-credential --setting digitaladvisorapi.refresh_token
 
 3. Schema (optional, no credentials needed):
-     nf config download-schema
+     nf config download --api digitaladvisor
    It writes <config>/apis/digitaladvisor/schema.json.
 
 4. Check:

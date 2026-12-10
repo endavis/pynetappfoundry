@@ -1,4 +1,4 @@
-"""Data check command for ad-hoc cache queries with filtering.
+"""Data find command for ad-hoc cache queries with filtering.
 
 Exposes the SQL query engine via the CLI, allowing users to filter
 cached model data with expressive ``--where`` expressions and project
@@ -235,7 +235,7 @@ def _format_display(value: Any) -> str:
     return str(value)
 
 
-@click.command()
+@click.command("find")
 @click.argument("model")
 @click.option(
     "--where",
@@ -268,7 +268,7 @@ def _format_display(value: Any) -> str:
     ),
 )
 @click.pass_context
-def check(
+def find(
     ctx: click.Context,
     model: str,
     where_exprs: tuple[str, ...],
@@ -291,28 +291,28 @@ def check(
     \b
     Examples:
         # Find volumes where autosize mode is not grow_shrink
-        nf data check -C cluster1 storage.volumes \\
+        nf data find -C cluster1 storage.volumes \\
             -w "autosize.mode != 'grow_shrink'" \\
             -F name,svm.name,autosize.mode
 
         # Check all clusters
-        nf data check --all storage.volumes \\
+        nf data find --all storage.volumes \\
             -w "autosize.mode != 'grow_shrink'"
 
         # Filtered cluster selection + data filter
-        nf data check -f '{"env":"Prod"}' storage.volumes \\
+        nf data find -f '{"env":"Prod"}' storage.volumes \\
             -w "autosize.mode != 'grow_shrink'" \\
             -F name,svm.name,autosize.mode
 
         # Count matches only
-        nf data check --all storage.volumes \\
+        nf data find --all storage.volumes \\
             -w "size > 1073741824" --count
 
         # JSON output for scripting
-        nf data check --all nodes -w "model = 'FAS8200'" --format json
+        nf data find --all nodes -w "model = 'FAS8200'" --format json
 
         # CSV output
-        nf data check --all storage.volumes \\
+        nf data find --all storage.volumes \\
             -w "state = 'online'" --format csv
     """
     selection = ClusterSelection.from_params(cluster_names, filter_str, select_all)

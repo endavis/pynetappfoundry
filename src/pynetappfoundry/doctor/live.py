@@ -120,7 +120,10 @@ def _failure(
         hint = (
             spec_download_hint(api)
             if api
-            else "Run: nf config download-schema; see docs/getting-started/configuration.md."
+            else (
+                "Run: nf config download --api digitaladvisor; "
+                "see docs/getting-started/configuration.md."
+            )
         )
         return "spec file missing", hint, CheckStatus.SKIPPED
     if isinstance(exc, (ConfigurationError, ConsoleAuthError)):

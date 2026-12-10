@@ -14,6 +14,8 @@ tags:
 
 Accepted
 
+`nf config download-schema` is now `nf config download --api digitaladvisor`, and an existing schema is replaced only with `--force`; see [ADR-0044](0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md).
+
 ## Context
 
 Issue [#1051](https://github.com/endavis/pynetappfoundry/issues/1051) adds a client for Active IQ Digital Advisor. Facts below are marked as measured (a read-only probe on 2026-11-19), *(docs)* (NetApp documentation) or inferred.

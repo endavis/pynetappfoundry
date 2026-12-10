@@ -76,7 +76,7 @@ Both commands prompt for the password without echoing it.
 ### 4. Download the API spec
 
 ```bash
-nf config download-spec --api aiqum
+nf config download --api aiqum
 ```
 
 ```
@@ -153,7 +153,7 @@ When every instance answers, each AIQUM row reads `connected` and the run exits 
 | :--- | :--- | :--- |
 | `aiqumapi.toml has no [general] section, required by the [aiqums] inventory` | `aiqumapi.toml` is missing, or has no `[general]` table | Create it as in step 1. |
 | `aiqum1: Missing credentials` | No user or password for the instance, on its entry or in `users.toml` `[aiqums]` | `nf config set-credential --type aiqums --name aiqum1 --user USER` |
-| `AIQUM spec: missing` | `<config>/apis/aiqum/all.json` does not exist | `nf config download-spec --api aiqum` |
+| `AIQUM spec: missing` | `<config>/apis/aiqum/all.json` does not exist | `nf config download --api aiqum` |
 | `aiqum1: unreachable (ConnectionError)` | The `ip` is wrong, or the network path or a proxy blocks it | Check the `ip`, routing and any proxy. |
 | `aiqum1: HTTP 401` | The instance rejected the credentials | Store them again with `nf config set-credential --type aiqums --name aiqum1 --user USER`. |
 | `aiqum1: HTTP 403` | The user authenticated but cannot read the clusters endpoint | Use a user with read access to the REST API. |
