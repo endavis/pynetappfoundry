@@ -96,11 +96,11 @@ JSON and CSV are written as plain text. In such a run (`--format json|csv` or an
 
 | Command | Formats (default) |
 |---------|-------------------|
-| `data query`, `data check`, `data compliance`, `licenses get`, `cifs sessions` | `table`, `json`, `csv` (`table`) |
-| `cache cluster show`, `cache cluster history list\|show\|snapshot`, `cache schema`, `doctor` | `table`, `json` (`table`) |
+| `data query`, `data check`, `data compliance`, `licenses get`, `licenses check`, `licenses savings`, `cifs sessions`, `cache cluster status`, `cache occm status`, `cache occm agents`, `cache aiqum status` | `table`, `json`, `csv` (`table`) |
+| `cache cluster show`, `cache cluster history list\|show\|diff\|snapshot`, `cache schema`, `doctor` | `table`, `json` (`table`) |
 | `events get` | `json`, `csv` (`csv`) |
 
-`licenses get` and `cifs sessions` write JSON as a list of objects keyed by their CSV column names. `events get` writes its event objects.
+`licenses get`, `cifs sessions`, `licenses check`, `licenses savings`, `cache cluster status`, `cache occm status`, `cache occm agents` and `cache aiqum status` write JSON as a list of objects keyed by their CSV column names. The JSON and CSV values are raw: no Rich markup, `None` as `null` (an empty CSV field), numbers as numbers and full ISO datetimes. An empty result is `[]` (a header-only CSV) with the warning on stderr and exit 0. `licenses check` always writes its issues, `[]` when there are none, before it sends email or exits 1 for an unreadable cluster; email is unchanged. In a JSON or CSV run the table summaries and `Run 'nf ... refresh'` hints do not reach stdout. `cache occm agents` writes `Agents` as a list in JSON and joined with `, ` in CSV. `cache cluster history diff` has no CSV: it writes one object with `id`, `cluster_name`, `changed_at`, `category` (the `-c` filter or `null`) and `changes`. `events get` writes its event objects.
 
 ```bash
 nf cache schema --format json | python -m json.tool
@@ -166,6 +166,8 @@ nf licenses [OPTIONS] COMMAND [ARGS]...
 | `-f, --filter TEXT` | JSON cluster filter |
 | `-a, --all` | Select every cluster |
 | `--send-email / --no-send-email` | Send email notification (default: enabled) |
+| `--format [table\|json\|csv]` | Output format (default: table) |
+| `--output FILE` | Write the data to a file; the format comes from the extension or `--format` |
 
 **`licenses savings` options:**
 
@@ -174,6 +176,8 @@ nf licenses [OPTIONS] COMMAND [ARGS]...
 | `-C, --cluster NAME` | Select a cluster by name. Repeat to select several |
 | `-f, --filter TEXT` | JSON cluster filter |
 | `-a, --all` | Select every cluster |
+| `--format [table\|json\|csv]` | Output format (default: table) |
+| `--output FILE` | Write the data to a file; the format comes from the extension or `--format` |
 
 ### reports
 
@@ -317,7 +321,7 @@ nf cache [OPTIONS] COMMAND [ARGS]...
 |---------|-------------|
 | `refresh` | Refresh the metadata cache for the selected clusters (`-C`, `-f` or `-a`) |
 | `show` | Display cached metadata for a cluster |
-| `status` | Show cache status for all clusters |
+| `status` | Show cache status for all clusters (`--format table\|json\|csv`, `--output`) |
 | `clear` | Clear the metadata cache for the selected clusters (`-C`, `-f` or `-a`; `-y, --force` skips the prompt) |
 | `history` | View cache change history (see below) |
 | `inspect` | Inspect cache, CLI, and API data for a single object |
@@ -328,7 +332,7 @@ nf cache [OPTIONS] COMMAND [ARGS]...
 |---------|-------------|
 | `list` | List change history events (optionally filtered by cluster, limit, or date range) |
 | `show` | Show full details of a specific change by change ID |
-| `diff` | Show a human-readable formatted diff for a specific change |
+| `diff` | Show a human-readable formatted diff for a specific change (`--format table\|json`, `--output`) |
 | `snapshot` | Get the cache state for a cluster at a specific date (optionally `--restore`) |
 
 ```bash
@@ -347,8 +351,8 @@ nf cache cluster history snapshot cluster1 -d 2024-06-01
 | Command | Description |
 |---------|-------------|
 | `refresh [--scope NAME]` | Discover the Console agents and refresh the OCCM cache; `--scope` limits it to one configured Console account scope and leaves the other scopes' cache untouched. Exits 1 if any agent failed (the cache is still written) |
-| `status [--ttl DAYS]` | Per-agent table: discovery status, mappings, records, oldest `cached_at`, age and Fresh, Stale or Not collected |
-| `agents [PUBLIC_ID]` | The agents that manage a working environment, or every working environment and its agents |
+| `status [--ttl DAYS]` | Per-agent table (`--format table\|json\|csv`, `--output`): discovery status, mappings, records, oldest `cached_at`, age and Fresh, Stale or Not collected |
+| `agents [PUBLIC_ID]` | (`--format table\|json\|csv`, `--output`) The agents that manage a working environment, or every working environment and its agents |
 | `clear [AGENT_ID] [--all] [--force/-y]` | Clear one agent's cached rows, or everything with `--all`; asks for confirmation unless `--force` (`-y`) |
 
 ```bash
@@ -363,7 +367,7 @@ nf cache occm clear --all -y
 | Command | Description |
 |---------|-------------|
 | `refresh` | Collect an AIQUM instance (or `-a, --all` configured instances) into the cache |
-| `status` | Show cached instances and mappings with Fresh, Stale, Not cached or Orphaned status (`-t, --ttl` days, default 30) |
+| `status` | Show cached instances and mappings with Fresh, Stale, Not cached or Orphaned status (`-t, --ttl` days, default 30; `--format table\|json\|csv`, `--output`) |
 | `clear` | Clear one instance or `-a, --all` (`-y, --force` skips the prompt) |
 
 ```bash

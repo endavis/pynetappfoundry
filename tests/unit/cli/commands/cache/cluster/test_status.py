@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -211,3 +213,99 @@ ip = "10.0.0.2"
         )
         assert result.exit_code != 0
         assert "not found" in result.output
+
+
+class TestCacheStatusMachineOutput:
+    """``--format json`` and ``--format csv`` for nf cache cluster status (#1249)."""
+
+    @staticmethod
+    def _config_dir(tmp_path: Path) -> Path:
+        config_dir = tmp_path / "config"
+        config_dir.mkdir()
+        (config_dir / "settings.toml").write_text(
+            '[ontapapi]\n[ontapapi.general]\nbase_api_path = "/api"\n'
+        )
+        (config_dir / "clusters.toml").write_text(
+            '[settings]\ntype = "data"\n\n[clusters.cluster1]\nip = "10.0.0.1"\n'
+            '[clusters.cluster2]\nip = "10.0.0.2"\n[clusters.cluster3]\nip = "10.0.0.3"\n'
+        )
+        return config_dir
+
+    @staticmethod
+    def _status(name: str, age: int, stale: bool) -> dict[str, object]:
+        return {
+            "cluster_name": name,
+            "cached_at": "2024-01-15T10:30:00+00:00",
+            "cache_version": "1.0",
+            "age_days": age,
+            "is_stale": stale,
+        }
+
+    def _invoke(self, tmp_path: Path, mock_db_class: MagicMock, *args: str) -> Any:
+        mock_db_class.return_value.get_status.return_value = [
+            self._status("cluster1", 5, False),
+            self._status("cluster2", 50, True),
+            self._status("gone", 3, False),
+        ]
+        return CliRunner().invoke(
+            nf,
+            ["-c", str(self._config_dir(tmp_path)), "cache", "cluster", "status", *args],
+        )
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.status.ClusterMetadataDB")
+    def test_json_rows(self, mock_db_class: MagicMock, tmp_path: Path) -> None:
+        result = self._invoke(tmp_path, mock_db_class, "--format", "json")
+        assert result.exit_code == 0
+        assert json.loads(result.stdout) == [
+            {
+                "Cluster": "cluster1",
+                "Cached": True,
+                "Age (days)": 5,
+                "Status": "Fresh",
+                "Cache Version": "1.0",
+            },
+            {
+                "Cluster": "cluster2",
+                "Cached": True,
+                "Age (days)": 50,
+                "Status": "Stale",
+                "Cache Version": "1.0",
+            },
+            {
+                "Cluster": "cluster3",
+                "Cached": False,
+                "Age (days)": None,
+                "Status": "Not cached",
+                "Cache Version": None,
+            },
+            {
+                "Cluster": "gone",
+                "Cached": True,
+                "Age (days)": 3,
+                "Status": "Orphaned",
+                "Cache Version": "1.0",
+            },
+        ]
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.status.ClusterMetadataDB")
+    def test_json_has_no_summary_or_markup_and_warns_on_stderr(
+        self, mock_db_class: MagicMock, tmp_path: Path
+    ) -> None:
+        result = self._invoke(tmp_path, mock_db_class, "--format", "json")
+        assert "Summary:" not in result.stdout
+        assert "[green]" not in result.stdout
+        assert "Missing cache for: cluster3" in result.stderr
+        assert "Missing cache" not in result.stdout
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.status.ClusterMetadataDB")
+    def test_csv_header(self, mock_db_class: MagicMock, tmp_path: Path) -> None:
+        result = self._invoke(tmp_path, mock_db_class, "--format", "csv")
+        assert result.exit_code == 0
+        assert result.stdout.splitlines()[0] == "Cluster,Cached,Age (days),Status,Cache Version"
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.status.ClusterMetadataDB")
+    def test_output_file(self, mock_db_class: MagicMock, tmp_path: Path) -> None:
+        target = tmp_path / "out" / "status.json"
+        result = self._invoke(tmp_path, mock_db_class, "--output", str(target))
+        assert result.exit_code == 0
+        assert json.loads(target.read_text(encoding="utf-8"))[0]["Cluster"] == "cluster1"

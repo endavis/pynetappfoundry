@@ -130,6 +130,13 @@ OUTPUT_COMMANDS: list[tuple[str, list[str], str]] = [
     ("licenses get", ["table", "json", "csv"], "table"),
     ("events get", ["json", "csv"], "csv"),
     ("cifs sessions", ["table", "json", "csv"], "table"),
+    ("cache cluster status", ["table", "json", "csv"], "table"),
+    ("cache occm status", ["table", "json", "csv"], "table"),
+    ("cache occm agents", ["table", "json", "csv"], "table"),
+    ("cache aiqum status", ["table", "json", "csv"], "table"),
+    ("licenses check", ["table", "json", "csv"], "table"),
+    ("licenses savings", ["table", "json", "csv"], "table"),
+    ("cache cluster history diff", ["table", "json"], "table"),
 ]
 
 
@@ -143,7 +150,7 @@ def _resolve(path: str) -> click.Command:
 
 
 class TestOutputOptions:
-    """``output_options`` and the 12 commands that carry it."""
+    """``output_options`` and the 19 commands that carry it."""
 
     def test_declaration(self) -> None:
         @click.command()
@@ -190,6 +197,7 @@ class TestOutputOptions:
             "data query": ["a.b"],
             "data check": ["storage.volumes"],
             "cache cluster history show": ["1"],
+            "cache cluster history diff": ["1"],
             "cache cluster history snapshot": ["c1", "--date", "2025-01-01"],
         }.get(path, [])
         result = CliRunner().invoke(

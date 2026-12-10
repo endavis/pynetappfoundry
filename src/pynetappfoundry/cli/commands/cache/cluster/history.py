@@ -251,11 +251,13 @@ def show_change(
     "-c",
     help="Filter to specific category (e.g., 'nodes', 'storage.aggregates').",
 )
+@output_options("table", "json")
 @click.pass_context
 def show_diff(
     ctx: click.Context,
     change_id: int,
     category: str | None,
+    output: OutputSpec,
 ) -> None:
     """Show formatted diff for a specific change.
 
@@ -267,6 +269,7 @@ def show_diff(
         nf cache cluster history diff 5                      # Show all changes
         nf cache cluster history diff 5 -c nodes             # Filter to nodes only
         nf cache cluster history diff 5 -c storage.aggregates  # Filter to aggregates
+        nf cache cluster history diff 5 --format json        # One JSON object
     """
     config_dir = ctx.obj.get("config_dir", "config")
     config_path = Path.cwd() / config_dir
@@ -285,10 +288,13 @@ def show_diff(
     if not record:
         raise CliError(f"Change record #{change_id} not found.")
 
-    console.print()
-    console.print(f"[bold]Change #{record['id']} - {escape(str(record['cluster_name']))}[/bold]")
-    console.print(f"[dim]{record['changed_at']}[/dim]")
-    console.print()
+    if not output.is_machine:
+        console.print()
+        console.print(
+            f"[bold]Change #{record['id']} - {escape(str(record['cluster_name']))}[/bold]"
+        )
+        console.print(f"[dim]{record['changed_at']}[/dim]")
+        console.print()
 
     summary_raw = record.get("summary", [])
     summary: list[dict[str, object]] = summary_raw if isinstance(summary_raw, list) else []
@@ -297,12 +303,28 @@ def show_diff(
     if category:
         summary = [c for c in summary if str(c.get("category", "")).startswith(category)]
 
+    if output.is_machine:
+        write_json(
+            output,
+            {
+                "id": record["id"],
+                "cluster_name": record["cluster_name"],
+                "changed_at": record["changed_at"],
+                "category": category or None,
+                "changes": summary,
+            },
+            indent=2,
+        )
+
     if not summary:
         if category:
             print_warning(f"No changes found in category '{category}'.")
         else:
             print_warning("No changes in this record.")
         ctx.exit(0)
+
+    if output.is_machine:
+        return
 
     # Group by change type
     added = [c for c in summary if c.get("type") == "added"]

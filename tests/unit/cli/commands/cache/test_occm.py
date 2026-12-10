@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -261,3 +262,95 @@ def test_help_lists_commands() -> None:
 
 def test_cache_help_lists_occm() -> None:
     assert "occm" in CliRunner().invoke(nf, ["cache", "--help"]).output
+
+
+def _run_split(tmp_path: Path, *args: str) -> Result:
+    with patch("pynetappfoundry.cli.commands.cache.occm.console", Console(width=250)):
+        return CliRunner().invoke(nf, ["-c", str(_config_dir(tmp_path)), "cache", "occm", *args])
+
+
+class TestMachineOutput:
+    """``--format`` for ``occm status`` and ``occm agents`` (#1249)."""
+
+    def test_status_json_states(self, tmp_path: Path) -> None:
+        now = datetime.now(UTC)
+        _populate(
+            tmp_path,
+            [
+                _agent("fresh", [{"publicId": "p1"}], now),
+                _agent("stale", [{"publicId": "p2"}], now - timedelta(days=40)),
+            ],
+            ConsoleInventory(
+                accounts=[
+                    AccountInventory(
+                        scope="prod",
+                        agents=[
+                            ConsoleAgentInfo(
+                                agentId="nocache", scope="prod", name="n", status="active"
+                            )
+                        ],
+                    )
+                ]
+            ),
+        )
+        result = _run_split(tmp_path, "status", "--format", "json")
+        assert result.exit_code == 0, result.output
+        rows = {r["Agent"]: r for r in json.loads(result.stdout)}
+        assert rows["fresh"]["State"] == "Fresh"
+        assert rows["stale"]["State"] == "Stale"
+        assert rows["nocache"]["State"] == "Not collected"
+        assert rows["nocache"]["Mappings"] is None
+        assert isinstance(rows["fresh"]["Mappings"], int)
+        assert isinstance(rows["fresh"]["Records"], int)
+        assert rows["fresh"]["Scope"] == "prod"
+        assert len(rows["fresh"]["Cached at (oldest)"]) > 19
+        assert "not collected (TTL" not in result.stdout
+
+    def test_status_csv_header(self, tmp_path: Path) -> None:
+        _populate(tmp_path, [_agent("a1", [{"publicId": "p1"}])])
+        result = _run_split(tmp_path, "status", "--format", "csv")
+        assert result.stdout.splitlines()[0] == (
+            "Agent,Name,Scope,Discovery status,Mappings,Records,Cached at (oldest),Age (days),State"
+        )
+
+    def test_status_empty_json(self, tmp_path: Path) -> None:
+        result = _run_split(tmp_path, "status", "--format", "json")
+        assert result.exit_code == 0
+        assert json.loads(result.stdout) == []
+        assert "No OCCM cache data" in result.stderr
+        assert "No OCCM cache data" not in result.stdout
+
+    def test_agents_json_and_csv(self, tmp_path: Path) -> None:
+        _populate(
+            tmp_path,
+            [
+                _agent("a1", [{"publicId": "we1"}]),
+                _agent("a2", [{"publicId": "we1"}]),
+            ],
+        )
+        result = _run_split(tmp_path, "agents", "--format", "json")
+        assert result.exit_code == 0, result.output
+        data = json.loads(result.stdout)
+        assert data == [{"Working environment": "we1", "Agents": ["a1", "a2"]}]
+        csv_result = _run_split(tmp_path, "agents", "--format", "csv")
+        lines = csv_result.stdout.splitlines()
+        assert lines[0] == "Working environment,Agents"
+        assert lines[1] == 'we1,"a1, a2"'
+
+    def test_agents_public_id_single_row(self, tmp_path: Path) -> None:
+        _populate(tmp_path, [_agent("a1", [{"publicId": "we1"}])])
+        result = _run_split(tmp_path, "agents", "we1", "--format", "json")
+        assert json.loads(result.stdout) == [{"Working environment": "we1", "Agents": ["a1"]}]
+
+    def test_agents_unknown_id_fails(self, tmp_path: Path) -> None:
+        _populate(tmp_path, [_agent("a1", [{"publicId": "we1"}])])
+        result = _run_split(tmp_path, "agents", "nope", "--format", "json")
+        assert result.exit_code == 1
+        assert "nope" in result.stderr
+        assert result.stdout == ""
+
+    def test_agents_empty_json(self, tmp_path: Path) -> None:
+        result = _run_split(tmp_path, "agents", "--format", "json")
+        assert result.exit_code == 0
+        assert json.loads(result.stdout) == []
+        assert "No working environments cached" in result.stderr

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -11,6 +12,7 @@ import pytest
 from pynetappfoundry.cli.commands.licenses.check import (
     _build_styled_html,
     _check_cluster_licenses,
+    _issue_row,
     _print_issue,
     _send_license_email,
     _send_no_issues_email,
@@ -540,3 +542,146 @@ class TestEmailRaises:
         _send_license_email(mock_config, [])
         _send_no_issues_email(mock_config)
         assert all(c.kwargs["raise_on_error"] is True for c in mock_send.call_args_list)
+
+
+class TestIssueRow:
+    """``_issue_row`` maps a raw issue dict to machine-readable values (#1249)."""
+
+    def test_expiring_license(self) -> None:
+        expires = datetime(2030, 1, 2, 3, 4, 5, tzinfo=UTC)
+        row = _issue_row(
+            {
+                "cluster": "c1",
+                "owner": "n1",
+                "error": "Expiring license",
+                "days_checked": 5,
+                "serial_number": "9092-1",
+                "expires": expires,
+                "license_type": "ONTAP Cloud Capacity",
+            }
+        )
+        assert row == (
+            "c1",
+            "n1",
+            "Expiring license",
+            "9092-1",
+            "ONTAP Cloud Capacity",
+            5,
+            expires.isoformat(),
+        )
+
+    def test_expired_keeps_negative_one_days(self) -> None:
+        row = _issue_row(
+            {"cluster": "c1", "owner": "n1", "error": "Expiring license", "days_checked": -1}
+        )
+        assert row[5] == -1
+
+    def test_no_license_sentinels_become_none(self) -> None:
+        row = _issue_row(
+            {
+                "cluster": "c1",
+                "node": "node1",
+                "error": "No License",
+                "days_checked": -1,
+                "serial_number": -1,
+                "expires": -1,
+                "license_type": -1,
+            }
+        )
+        assert row == ("c1", "node1", "No License", None, None, None, None)
+
+    def test_could_not_get_licenses(self) -> None:
+        row = _issue_row(
+            {
+                "cluster": "c1",
+                "owner": "",
+                "error": "Could not get licenses",
+                "days_checked": -1,
+                "serial_number": -1,
+                "expires": -1,
+                "license_type": -1,
+            }
+        )
+        assert row == ("c1", None, "Could not get licenses", None, None, None, None)
+
+    def test_synthetic_issue_without_error_keeps_days(self) -> None:
+        assert _issue_row({"cluster": "c1", "days_checked": -1})[5] == -1
+
+
+class TestCheckMachineOutput:
+    """`licenses check --format json|csv` (#1249)."""
+
+    _EXPIRES = datetime(2030, 1, 2, 3, 4, 5, tzinfo=UTC)
+
+    def _issues(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "cluster": "c1",
+                "owner": "n1",
+                "error": "Expiring license",
+                "days_checked": 5,
+                "serial_number": "S1",
+                "expires": self._EXPIRES,
+                "license_type": "ONTAP BYOL",
+            },
+            {
+                "cluster": "c1",
+                "node": "n2",
+                "error": "No License",
+                "days_checked": -1,
+                "serial_number": "S2",
+                "expires": -1,
+                "license_type": "None",
+            },
+        ]
+
+    def test_json_rows_and_stderr_messages(self) -> None:
+        result = TestCheckExitCode._invoke(self._issues(), ["--format", "json", "--no-send-email"])
+        assert result.exit_code == 0
+        data = json.loads(result.stdout)
+        assert data[0] == {
+            "Cluster": "c1",
+            "Node": "n1",
+            "Issue": "Expiring license",
+            "Serial #": "S1",
+            "License Type": "ONTAP BYOL",
+            "Days Left": 5,
+            "Expires": self._EXPIRES.isoformat(),
+        }
+        assert data[1]["Days Left"] is None
+        assert data[1]["Expires"] is None
+        assert "Checking c1" in result.stderr
+        assert "Found 2 licensing issues" in result.stderr
+        assert "Checking" not in result.stdout
+
+    def test_no_issues_writes_empty_list(self) -> None:
+        result = TestCheckExitCode._invoke([], ["--format", "json", "--no-send-email"])
+        assert result.exit_code == 0
+        assert json.loads(result.stdout) == []
+        assert "No licensing issues found" in result.stderr
+
+    def test_csv_header(self) -> None:
+        result = TestCheckExitCode._invoke([], ["--format", "csv", "--no-send-email"])
+        assert result.stdout.splitlines()[0] == (
+            "Cluster,Node,Issue,Serial #,License Type,Days Left,Expires"
+        )
+
+    def test_unreadable_cluster_still_writes_data_then_exits_1(self) -> None:
+        issues = [*self._issues()[:1], {"cluster": "c2", "error": "boom", "unreadable": True}]
+        result = TestCheckExitCode._invoke(issues, ["--format", "json", "--no-send-email"])
+        assert result.exit_code == 1
+        assert len(json.loads(result.stdout)) == 1
+
+    def test_email_still_sent(self) -> None:
+        issues = self._issues()
+        result = TestCheckExitCode._invoke(issues, ["--format", "json"])
+        assert result.exit_code == 0
+        result.mock_license_email.assert_called_once()
+        assert result.mock_license_email.call_args.args[1] == issues
+
+    def test_email_failure_keeps_json_and_exits_1(self) -> None:
+        result = TestCheckExitCode._invoke(
+            self._issues(), ["--format", "json"], email_error=RuntimeError("smtp")
+        )
+        assert result.exit_code == 1
+        assert len(json.loads(result.stdout)) == 2
