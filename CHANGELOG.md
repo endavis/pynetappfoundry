@@ -5,6 +5,104 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.3.0 (2026-12-10)
+
+### BREAKING CHANGE
+
+- nf utils run-cmd is removed with no alias. Replace
+`nf utils run-cmd ...` with `nf cluster exec ...`; the argument and
+options are the same.
+- the old names are removed with no alias.
+- nf data check ... becomes nf data find ...
+- nf config download-spec [--api X] [--force] becomes
+  nf config download [--api X] [--force]
+- nf config download-schema becomes
+  nf config download --api digitaladvisor --force; an existing schema is
+  now replaced only with --force
+- nf metrics dump-dii ... becomes nf metrics dump --source dii ...
+- nf cifs session is renamed to nf cifs sessions, with no
+alias. Replace `nf cifs session ...` with `nf cifs sessions ...`; every
+option is the same.
+- nf utils validate is removed, with no alias.
+Migration: `nf utils validate -C NAME [--ssh]` becomes
+`nf doctor --api ontap -C NAME [--ssh]`; `-f FILTER` and `--all` map to
+`nf doctor --api ontap -f FILTER` and `nf doctor --api ontap`. The node
+and volume counts are dropped (use nf data query), and nf doctor exits 1
+on any error where nf utils validate always exited 0.
+- --json and --csv are removed. Use --format json or
+--format csv on data query|check|compliance, cache cluster show,
+cache cluster history list|show|snapshot, cache schema and doctor.
+licenses get --csv now prints to stdout (use --output F.csv for a file).
+events get prints CSV to stdout instead of writing ems_output.csv; pass
+--output ems_output.csv to keep the file. cifs session --csv/-c PATH is
+now --output F.csv and writes only the file. --raw, --count and --flat
+cannot be combined with --format json|csv or --output (exit 2).
+- every multi-cluster command now needs exactly one of
+--cluster/-C NAME, --filter/-f JSON or --all/-a, and exits 2 without one.
+nf reports *, licenses *, events *, cifs session, metrics dump-dii and
+utils run-cmd|validate no longer default to every cluster: add --all.
+The positional CLUSTER on nf data query|check|compliance and
+nf cache cluster refresh|clear is replaced by -C CLUSTER. --filter alone
+now selects on refresh (drop --all), and combining selectors is an
+error. nf cache cluster|aiqum|occm clear take --force/-y instead of -f.
+Unknown clusters, invalid filter JSON and missing selections exit 2
+instead of 1.
+- nf cache refresh, status, clear, show, inspect and history
+are removed. Use nf cache cluster refresh, status, clear, show, inspect and
+history. No release carried the aliases. Scheduled jobs that run
+`nf cache refresh --all` must switch to `nf cache cluster refresh --all`.
+- nf cache query, nf cache check and nf cache compliance
+are removed. Use nf data query, nf data check and nf data compliance
+instead (nf cache query -> nf data query, nf cache check -> nf data
+check, nf cache compliance -> nf data compliance). No release carried
+the aliases, so they never shipped.
+- nf cache refresh, status, clear, show, inspect and
+history are now nf cache cluster refresh, status, clear, show, inspect
+and history. The old names still work but are hidden, warn on stderr,
+and will be removed (#1238). Scheduled jobs should switch to
+nf cache cluster refresh --all.
+- nf cache query, nf cache check and nf cache compliance
+are now nf data query, nf data check and nf data compliance. The old
+names still work but are hidden, warn on stderr, and will be removed
+(#1235).
+- `nf licenses check` and `nf events get` now exit 1 when
+a cluster cannot be read, and `nf licenses check` exits 1 when the
+notification email cannot be sent. They used to exit 0. Scripts that
+relied on exit 0 must handle exit 1, for example by treating it as
+"check incomplete" and retrying, or by selecting only readable clusters
+with `-f`.
+
+### Feat
+
+- add --format and --output to the status, agents, license and history diff commands (merges PR #1253, addresses #1249)
+- add --format and --output to the status, agents, license and history diff commands (addresses #1249)
+- warn in nf doctor when a secret field holds a plaintext value (merges PR #1209, addresses #1204)
+
+### Fix
+
+- exit non-zero from nf licenses check and nf events get on failure (merges PR #1220, addresses #1214)
+- correct licenses get, events get and cache query help text (merges PR #1219, addresses #1213)
+- name scope Console accounts in nf config validate's root Console row (merges PR #1207, addresses #1206)
+- report an empty inventory type as having no entries in nf config show (merges PR #1205, addresses #1203)
+- decrypt SOPS values with nf's default age key when SOPS_AGE_KEY_FILE is unset (merges PR #1201, addresses #1200)
+- set a data entry's name from its TOML key without requiring searchable_keys (merges PR #1199, addresses #1198)
+
+### Refactor
+
+- move nf utils run-cmd to nf cluster exec (merges PR #1255, addresses #1247)
+- move nf utils run-cmd to nf cluster exec (addresses #1247)
+- name commands for what they do: data find, config download, metrics dump (merges PR #1254, addresses #1245)
+- rename nf cifs session to nf cifs sessions (merges PR #1252, addresses #1246)
+- rename nf cifs session to nf cifs sessions (addresses #1246)
+- fold nf utils validate into nf doctor (merges PR #1251, addresses #1244)
+- fold nf utils validate into nf doctor (addresses #1244)
+- shared --format and --output options for commands that list data (merges PR #1250, addresses #1243)
+- one shared cluster selector for every multi-cluster command (merges PR #1248, addresses #1242)
+- remove the deprecated nf cache refresh, status, clear, show, inspect and history aliases (merges PR #1241, addresses #1238)
+- remove the deprecated nf cache query, check and compliance aliases (merges PR #1240, addresses #1235)
+- move the cluster cache commands into an nf cache cluster subgroup (merges PR #1239, addresses #1237)
+- move nf cache query, check and compliance to a new nf data group (merges PR #1236, addresses #1234)
+
 ## v0.2.0 (2026-11-25)
 
 ### BREAKING CHANGE
