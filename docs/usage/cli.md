@@ -94,14 +94,15 @@ src/pynetappfoundry/cli/
 ├── utils.py           # Rich output helpers: print_info, print_error, print_table, ...
 └── commands/
     ├── cache/         # check, clear, compliance, history, inspect, query, refresh, schema, show, status
-    ├── cifs/          # session
+    ├── cifs/          # sessions
+    ├── cluster/       # exec
     ├── config/        # init-sops, set-credential, show, validate
     ├── doctor.py      # doctor
     ├── events/        # get, save-azure
     ├── licenses/      # check, get, savings
     ├── metrics/       # dump
     ├── reports/       # html, inventory, locks, space-usage
-    └── utils/         # run-cmd, sqlite-to-excel, validate
+    └── utils/         # sqlite-to-excel
 ```
 
 ## How the CLI is structured

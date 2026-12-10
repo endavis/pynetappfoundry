@@ -269,7 +269,7 @@ SELECTOR_COMMANDS: list[tuple[str, list[str]]] = [
     ("events save-azure", []),
     ("cifs sessions", []),
     ("metrics dump", ["--source", "dii", "--date", "2025-01-01"]),
-    ("utils run-cmd", ["version"]),
+    ("cluster exec", ["version"]),
 ]
 
 

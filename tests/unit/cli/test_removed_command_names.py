@@ -1,4 +1,4 @@
-"""Tests that the command names retired by #1245 are gone and the new ones work."""
+"""Tests that the command names retired by #1245 and #1247 are gone and the new ones work."""
 
 from __future__ import annotations
 
@@ -12,11 +12,13 @@ REMOVED = [
     ["config", "download-schema"],
     ["config", "download-spec"],
     ["metrics", "dump-dii"],
+    ["utils", "run-cmd"],
 ]
 NEW = [
     ["data", "find"],
     ["config", "download"],
     ["metrics", "dump"],
+    ["cluster", "exec"],
 ]
 
 

@@ -1,4 +1,4 @@
-"""Run CLI commands on clusters."""
+"""Run CLI commands on clusters (nf cluster exec)."""
 
 from __future__ import annotations
 
@@ -14,11 +14,11 @@ from pynetappfoundry.clients.ontap.cli import ONTAPCLI
 from pynetappfoundry.core.config import Config
 
 
-@click.command("run-cmd")
+@click.command("exec")
 @click.argument("command")
 @cluster_selector()
 @with_config("Run command failed")
-def run_cmd(
+def exec_command(
     config: Config,
     clusters: dict[str, dict[str, Any]],
     command: str,
@@ -28,7 +28,7 @@ def run_cmd(
     Executes the given ONTAP CLI command on all matching clusters
     via SSH.
 
-    Example: nf utils run-cmd -C cluster1 "vol show"
+    Example: nf cluster exec -C cluster1 "vol show"
     """
     failed: list[str] = []
     for name, details in clusters.items():

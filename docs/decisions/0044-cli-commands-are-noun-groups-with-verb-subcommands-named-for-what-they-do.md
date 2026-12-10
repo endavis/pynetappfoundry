@@ -1,6 +1,6 @@
 ---
 title: "ADR-0044: CLI commands are noun groups with verb subcommands named for what they do"
-description: The naming rule for nf commands, and the renames of data check, config download-schema and download-spec, and metrics dump-dii.
+description: The naming rule for nf commands, and the renames of data check, config download-schema and download-spec, and metrics dump-dii, and the move of utils run-cmd to cluster exec.
 date: 2026-12-10
 audience:
   - contributors
@@ -33,6 +33,7 @@ The naming rule: a command group is a noun, and its subcommands are verbs named 
 | `nf config download-schema`, `nf config download-spec` | `nf config download [--api X] [--force]` |
 | `nf metrics dump-dii` | `nf metrics dump --source dii` |
 | `nf events save-azure` | unchanged |
+| `nf utils run-cmd` | `nf cluster exec`. The argument, cluster selector, output and exit codes are unchanged |
 
 `config download`:
 
@@ -45,6 +46,8 @@ The naming rule: a command group is a noun, and its subcommands are verbs named 
 `metrics dump`: `--source` is required and has `dii` as its only choice for now, which leaves room for `--source aiqum`. The other options are unchanged. The module stays `src/pynetappfoundry/cli/commands/metrics/dump_dii.py`, as the DII implementation.
 
 `events save-azure` keeps its name. It tracks the Azure maintenance lifecycle (see [ADR-0002](0002-track-smb-client-impact-azure-maintenance.md)) and is not a generic event store, so `events save` would claim more than it does.
+
+`nf cluster` is a new top-level group for live operations on clusters, and `exec` is its first command. It is separate from `nf cache cluster`, which works on cached cluster data, and the group help points there. `nf utils` stays as the home for generic tools and keeps only `sqlite-to-excel`.
 
 The old names are removed with no alias. They give "No such command" (exit 2), and the change carries a `BREAKING CHANGE:` footer.
 
@@ -75,10 +78,12 @@ The old names are removed with no alias. They give "No such command" (exit 2), a
 | `nf config download-schema` | `nf config download --api digitaladvisor --force` |
 | `nf config download-spec [--api X] [--force]` | `nf config download [--api X] [--force]` |
 | `nf metrics dump-dii ...` | `nf metrics dump --source dii ...` |
+| `nf utils run-cmd ...` | `nf cluster exec ...` |
 
 ## Related Issues
 
 - Issue #1245: clearer names for `nf data check/query`, `config download-*`, `events save-azure` and `metrics dump-dii`
+- Issue #1247: move `nf utils run-cmd` out of the utils grab-bag to `nf cluster exec`
 - Issue #1129: the spec download command
 - Issue #1051: the schema download command
 

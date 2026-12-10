@@ -10,6 +10,7 @@ import click
 from pynetappfoundry._version import __version__
 from pynetappfoundry.cli.commands.cache import cache
 from pynetappfoundry.cli.commands.cifs import cifs
+from pynetappfoundry.cli.commands.cluster import cluster
 from pynetappfoundry.cli.commands.config import config
 from pynetappfoundry.cli.commands.data import data
 from pynetappfoundry.cli.commands.doctor import doctor
@@ -89,6 +90,7 @@ def nf(ctx: click.Context, config_dir: str, output_dir: str, debug: bool) -> Non
 # Explicit registration (infrafoundry pattern)
 nf.add_command(cache)
 nf.add_command(cifs)
+nf.add_command(cluster)
 nf.add_command(config)
 nf.add_command(data)
 nf.add_command(doctor)
