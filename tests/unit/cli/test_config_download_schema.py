@@ -56,7 +56,8 @@ def test_existing_schema_kept_without_force_and_replaced_with_it(config_dir: Pat
     with patch(FETCH_SESSION, return_value=session):
         code, output = _invoke()
     assert code == 0
-    assert "use --force to replace it" in output
+    # Rich wraps a long path (Windows temp dirs), so match on collapsed whitespace.
+    assert "use --force to replace it" in " ".join(output.split())
     assert _target(config_dir).read_text() == "old"
     session.post.assert_not_called()
 
