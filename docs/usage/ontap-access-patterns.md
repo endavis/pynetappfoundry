@@ -300,7 +300,7 @@ finally:
 
 **Commands Using This Pattern:**
 
-- `nf utils run-cmd` - Execute arbitrary CLI commands
+- `nf cluster exec` - Execute arbitrary CLI commands
 
 **Configuration Required:**
 

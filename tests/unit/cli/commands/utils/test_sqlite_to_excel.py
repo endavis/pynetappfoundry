@@ -85,3 +85,25 @@ def test_long_output_writes_file(tmp_path: Path) -> None:
     result, out = _convert(tmp_path)
     assert result.exit_code == 0, result.output  # type: ignore[attr-defined]
     assert out.exists()
+
+
+class TestSqliteToExcelExitCode:
+    def test_empty_db_exits_nonzero(self, tmp_path: Path) -> None:
+        db = tmp_path / "e.db"
+        sqlite3.connect(db).close()
+        assert CliRunner().invoke(sqlite_to_excel, [str(db)]).exit_code != 0
+
+    def test_conversion_error_exits_nonzero(self, tmp_path: Path) -> None:
+        db = tmp_path / "bad.db"
+        db.write_text("not a database")
+        assert CliRunner().invoke(sqlite_to_excel, [str(db)]).exit_code != 0
+
+    def test_success_exits_zero(self, tmp_path: Path) -> None:
+        db = tmp_path / "ok.db"
+        conn = sqlite3.connect(db)
+        conn.execute("CREATE TABLE t (a INTEGER)")
+        conn.execute("INSERT INTO t VALUES (1)")
+        conn.commit()
+        conn.close()
+        result = CliRunner().invoke(sqlite_to_excel, [str(db)])
+        assert result.exit_code == 0, result.output

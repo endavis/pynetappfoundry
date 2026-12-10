@@ -42,7 +42,7 @@ that is not in the configuration exits 2 and lists the available clusters.
 The commands are `data query|find|compliance`, `cache cluster refresh|clear`,
 `reports html|inventory|locks|space-usage`, `licenses get|check|savings`,
 `events get|save-azure`, `cifs sessions`, `metrics dump --source dii` and
-`utils run-cmd`. `data query|find|compliance` and `cache cluster clear`
+`cluster exec`. `data query|find|compliance` and `cache cluster clear`
 read the cache, so `--all` means every cached cluster there, and `--cluster`
 names are not checked against the configuration.
 
@@ -548,6 +548,25 @@ nf doctor --format json
 
 Use `nf config validate` for an offline check in CI. See [ADR-0035](../decisions/0035-nf-doctor-runs-static-environment-and-read-only-live-checks-with-fix-hints.md) and [Configuration: nf doctor or nf config validate](../getting-started/configuration.md#nf-doctor-or-nf-config-validate).
 
+### cluster
+
+Live operations on clusters. For cached cluster data, see `nf cache cluster`.
+
+```bash
+nf cluster [OPTIONS] COMMAND [ARGS]...
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| `exec` | Run an ONTAP CLI command on matching clusters via SSH |
+
+**`cluster exec`**: takes a single quoted ONTAP CLI command as its argument,
+and takes the [cluster selector](#cluster-selection) to select clusters.
+It was `nf utils run-cmd`, which is removed with no alias; see
+[ADR-0044](../decisions/0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md).
+
 ### utils
 
 Utility commands.
@@ -560,11 +579,7 @@ nf utils [OPTIONS] COMMAND [ARGS]...
 
 | Command | Description |
 |---------|-------------|
-| `run-cmd` | Run an ONTAP CLI command on matching clusters via SSH |
 | `sqlite-to-excel` | Convert a SQLite database to an Excel workbook |
-
-**`utils run-cmd`**: takes a single quoted ONTAP CLI command as its argument,
-and takes the [cluster selector](#cluster-selection) to select clusters.
 
 **`utils sqlite-to-excel`**: takes a `DB_PATH` argument and an optional
 `--output PATH` for the destination Excel file (defaults to the same name
@@ -729,12 +744,12 @@ nf config set-credential --setting settings.smtp_password
 ### Utilities
 
 ```bash
-# Check connectivity for all clusters; add --ssh to check SSH (needed by `utils run-cmd`)
+# Check connectivity for all clusters; add --ssh to check SSH (needed by `cluster exec`)
 nf doctor --api ontap
 nf doctor --api ontap --ssh
 
 # Run an ONTAP CLI command across matching clusters
-nf utils run-cmd "vol show" -f '{"env":"Prod"}'
+nf cluster exec "vol show" -f '{"env":"Prod"}'
 
 # Convert a SQLite database produced by `metrics dump --source dii` to Excel
 nf utils sqlite-to-excel cluster1_2025-04-13_metrics.db
