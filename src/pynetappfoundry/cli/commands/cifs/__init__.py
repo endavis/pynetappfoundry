@@ -2,7 +2,7 @@
 
 import click
 
-from pynetappfoundry.cli.commands.cifs.session import session
+from pynetappfoundry.cli.commands.cifs.sessions import sessions
 
 
 @click.group()
@@ -11,4 +11,4 @@ def cifs() -> None:
     pass
 
 
-cifs.add_command(session)
+cifs.add_command(sessions)

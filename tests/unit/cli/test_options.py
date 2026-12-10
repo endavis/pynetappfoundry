@@ -129,7 +129,7 @@ OUTPUT_COMMANDS: list[tuple[str, list[str], str]] = [
     ("doctor", ["table", "json"], "table"),
     ("licenses get", ["table", "json", "csv"], "table"),
     ("events get", ["json", "csv"], "csv"),
-    ("cifs session", ["table", "json", "csv"], "table"),
+    ("cifs sessions", ["table", "json", "csv"], "table"),
 ]
 
 
@@ -231,7 +231,7 @@ class TestHelpSmoke:
             ),
             (["reports", "locks", "--help"], ["-C, --cluster", "-a, --all", "-f, --filter"]),
             (
-                ["cifs", "session", "--help"],
+                ["cifs", "sessions", "--help"],
                 ["-C, --cluster", "-f, --filter", "--format [table|json|csv]", "--output FILE"],
             ),
         ],
@@ -259,7 +259,7 @@ SELECTOR_COMMANDS: list[tuple[str, list[str]]] = [
     ("licenses savings", []),
     ("events get", []),
     ("events save-azure", []),
-    ("cifs session", []),
+    ("cifs sessions", []),
     ("metrics dump-dii", ["--date", "2025-01-01"]),
     ("utils run-cmd", ["version"]),
 ]
