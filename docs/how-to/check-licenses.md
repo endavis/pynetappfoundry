@@ -93,6 +93,8 @@ The check reads each cluster's licenses and nodes from the cluster, then flags:
 
 When something is flagged, the check prints `Found N licensing issues:` and one line per issue.
 
+For scripts, `--format json` (or `csv`, or `--output FILE`) prints the issues as data on stdout, `[]` when there are none. The messages go to stderr, and email works as before.
+
 ### 4. Know when it sends email
 
 !!! warning "Email is sent by default"

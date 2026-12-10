@@ -1,6 +1,6 @@
 ---
 title: "ADR-0043: Shared --format and --output options for commands that print data"
-description: Twelve commands that print data take --format table|json|csv and --output FILE, and in a JSON or CSV run messages go to stderr.
+description: Nineteen commands that print data take --format table|json|csv and --output FILE, and in a JSON or CSV run messages go to stderr.
 date: 2026-12-09
 audience:
   - contributors
@@ -16,11 +16,11 @@ Accepted
 
 ## Context
 
-Commands that print data chose their output with their own flags. `--json` and `--csv` were separate booleans, and `--json` silently won over `--raw`, `--count` and `--flat`. `licenses get --csv` wrote a timestamped file in the output directory, `events get --output` defaulted to `ems_output.csv`, and `cifs session --csv/-c PATH` printed the table and also wrote a file, or a timestamped file when PATH was a directory. `cache cluster show` ignored `--json` when no cluster was named. Warnings went to stdout, so `--json` output mixed with them could not be parsed.
+Commands that print data chose their output with their own flags. `--json` and `--csv` were separate booleans, and `--json` silently won over `--raw`, `--count` and `--flat`. `licenses get --csv` wrote a timestamped file in the output directory, `events get --output` defaulted to `ems_output.csv`, and `cifs session --csv/-c PATH` (now `cifs sessions`) printed the table and also wrote a file, or a timestamped file when PATH was a directory. `cache cluster show` ignored `--json` when no cluster was named. Warnings went to stdout, so `--json` output mixed with them could not be parsed.
 
 ## Decision
 
-Twelve commands take the same pair of options, declared by `output_options()` in `pynetappfoundry.cli.options`: `data query|check|compliance`, `cache cluster show`, `cache cluster history list|show|snapshot`, `cache schema`, `doctor`, `licenses get`, `events get` and `cifs session`.
+Nineteen commands take the same pair of options, declared by `output_options()` in `pynetappfoundry.cli.options`: `data query|check|compliance`, `cache cluster show`, `cache cluster history list|show|snapshot`, `cache schema`, `doctor`, `licenses get`, `events get` and `cifs sessions`, and, since #1249, `cache cluster status`, `cache cluster history diff`, `cache occm status|agents`, `cache aiqum status`, `licenses check` and `licenses savings`.
 
 - `--format table|json|csv` picks the format. Each command declares the formats it supports and its default.
 - `--output FILE` writes JSON or CSV to a file instead of stdout.
@@ -35,9 +35,11 @@ Twelve commands take the same pair of options, declared by `output_options()` in
 
 | Command | Formats (default) |
 | :-- | :-- |
-| `data query`, `data check`, `data compliance`, `licenses get`, `cifs session` | table, json, csv (table) |
-| `cache cluster show`, `cache cluster history list\|show\|snapshot`, `cache schema`, `doctor` | table, json (table) |
+| `data query`, `data check`, `data compliance`, `licenses get`, `licenses check`, `licenses savings`, `cifs sessions`, `cache cluster status`, `cache occm status`, `cache occm agents`, `cache aiqum status` | table, json, csv (table) |
+| `cache cluster show`, `cache cluster history list\|show\|diff\|snapshot`, `cache schema`, `doctor` | table, json (table) |
 | `events get` | json, csv (csv) |
+
+#1249 extended the options to the status, agents, license check/savings and history diff commands; this is additive, not breaking.
 
 In a machine-mode run, meaning `--format json|csv` or any `--output`, warnings, errors and progress lines go to stderr, so stdout holds only the data. In table mode they stay on stdout, as ADR-0022 sets for `CliError`.
 
@@ -45,7 +47,7 @@ The old flags are removed with no deprecation period. The change is breaking and
 
 ## Rationale
 
-- One rule is learned once and holds for 12 commands.
+- One rule is learned once and holds for 19 commands.
 - A script can parse stdout without filtering out messages.
 - Inferring the format from the extension keeps `--output report.csv` to one option.
 - Rejecting table-only options with machine formats replaces a silent override with an error.
@@ -77,7 +79,7 @@ The old flags are removed with no deprecation period. The change is breaking and
 ## Related Issues
 
 - Issue #1243: shared `--format` and `--output` options for commands that list data
-- Issue #1249: follow-up to the output options
+- Issue #1249: extended the options to the status, agents, license check and savings, and history diff commands
 
 ## Related Documentation
 

@@ -9,7 +9,8 @@ import click
 
 from pynetappfoundry.cli.decorators import with_config
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import cluster_selector
+from pynetappfoundry.cli.options import cluster_selector, output_options
+from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import print_error, print_info, print_warning
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
 from pynetappfoundry.core.config import Config
@@ -17,9 +18,49 @@ from pynetappfoundry.core.models import ClusterConfig
 from pynetappfoundry.query import QuerySet
 from pynetappfoundry.utils.email import send_email
 
+CHECK_COLUMNS = (
+    "Cluster",
+    "Node",
+    "Issue",
+    "Serial #",
+    "License Type",
+    "Days Left",
+    "Expires",
+)
+
+
+def _issue_row(issue: dict[str, Any]) -> tuple[Any, ...]:
+    """Build a raw machine-readable row for one license issue.
+
+    ``-1`` is a placeholder for "not applicable" in ``serial_number``,
+    ``license_type`` and ``expires``. For ``days_checked`` it is a real value
+    only on an "Expiring license" issue (or one with no ``error``).
+    """
+
+    def real(value: Any) -> Any:
+        return None if value == -1 else value
+
+    error = issue.get("error")
+    days = issue.get("days_checked")
+    if days == -1 and error is not None and error != "Expiring license":
+        days = None
+    expires = real(issue.get("expires"))
+    if isinstance(expires, datetime):
+        expires = expires.isoformat()
+    return (
+        issue.get("cluster"),
+        issue.get("owner") or issue.get("node") or None,
+        error,
+        real(issue.get("serial_number")),
+        real(issue.get("license_type")),
+        days,
+        expires,
+    )
+
 
 @click.command()
 @cluster_selector()
+@output_options("table", "json", "csv")
 @click.option(
     "--send-email/--no-send-email",
     "send_email_flag",
@@ -30,12 +71,14 @@ from pynetappfoundry.utils.email import send_email
 def check(
     config: Config,
     clusters: dict[str, dict[str, Any]],
+    output: OutputSpec,
     send_email_flag: bool = True,
 ) -> None:
     """Check clusters for licensing issues.
 
     Examines all clusters for license expiration and missing licenses,
-    optionally sending email notifications.
+    optionally sending email notifications. Use --format json or csv to print
+    the issues for scripting (messages go to stderr, and email is unchanged).
     """
     license_issues: list[dict[str, Any]] = []
     unreadable: list[str] = []
@@ -48,12 +91,20 @@ def check(
             else:
                 license_issues.append(issue)
 
+    if output.is_machine:
+        rows = [_issue_row(issue) for issue in license_issues]
+        if output.format is OutputFormat.CSV:
+            write_csv(output, CHECK_COLUMNS, rows)
+        else:
+            write_json(output, [dict(zip(CHECK_COLUMNS, r, strict=True)) for r in rows], indent=2)
+
     email_error: Exception | None = None
     try:
         if license_issues:
             print_warning(f"Found {len(license_issues)} licensing issues:")
-            for issue in license_issues:
-                _print_issue(issue)
+            if not output.is_machine:
+                for issue in license_issues:
+                    _print_issue(issue)
             if send_email_flag:
                 _send_license_email(config, license_issues)
         elif not unreadable:

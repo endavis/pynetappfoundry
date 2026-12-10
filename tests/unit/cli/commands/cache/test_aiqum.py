@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -181,3 +182,25 @@ class TestClear:
         result = _run(runner, config_dir, "clear")
         assert result.exit_code != 0
         assert "Specify an AIQUM instance" in result.output
+
+
+class TestStatusMachineOutput:
+    def test_json_rows(self, runner: CliRunner, config_dir: Path) -> None:
+        with _open(config_dir) as db:
+            db.set("aiq1", _snap("aiq1"))
+            db.set("gone", _snap("gone"))
+        result = _run(runner, config_dir, "status", "--format", "json")
+        assert result.exit_code == 0
+        rows = json.loads(result.stdout)
+        by_key = {(r["Instance"], r["Mapping"]): r for r in rows}
+        assert by_key[("aiq1", "AiqumVolume")]["Status"] == "Fresh"
+        assert by_key[("gone", "AiqumVolume")]["Status"] == "Orphaned"
+        assert by_key[("aiq2", None)]["Status"] == "Not cached"
+        assert by_key[("aiq2", None)]["Cached At"] is None
+        assert "Summary" not in result.stdout
+
+    def test_csv_header(self, runner: CliRunner, config_dir: Path) -> None:
+        result = _run(runner, config_dir, "status", "--format", "csv")
+        assert result.exit_code == 0
+        assert result.stdout.splitlines()[0] == "Instance,Mapping,Cached At,Status"
+        assert "Summary" not in result.stdout

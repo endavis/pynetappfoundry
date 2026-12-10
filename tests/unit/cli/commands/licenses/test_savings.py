@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from pynetappfoundry.cli.commands.licenses.savings import _analyze_cluster_savings
+from pynetappfoundry.cli.commands.licenses.savings import (
+    _analyze_cluster_savings,
+    _collect_cluster_savings,
+)
 from pynetappfoundry.models.ontap.cluster.licensing.licenses.model import (
     OntapLicensePackageResponse,
     OntapLicensePackageResponseLicense,
@@ -140,3 +144,113 @@ class TestAnalyzeClusterSavings:
         _analyze_cluster_savings("cluster1", sample_details, mock_config)
 
         mock_print_error.assert_called_once()
+
+
+class TestCollectClusterSavings:
+    """Tests for _collect_cluster_savings and the machine-readable CLI (#1249)."""
+
+    @patch("pynetappfoundry.cli.commands.licenses.savings.QuerySet")
+    @patch("pynetappfoundry.cli.commands.licenses.savings.ONTAPAPIClient")
+    def test_rows_and_serial_prefix(
+        self,
+        mock_client_cls: MagicMock,
+        mock_qs_cls: MagicMock,
+        mock_config: MagicMock,
+        sample_details: dict[str, Any],
+    ) -> None:
+        pkg = _make_package(
+            name="nfs",
+            licenses=[_make_license(serial_number="9092-ABC"), _make_license(serial_number="2265")],
+        )
+        mock_qs_cls.return_value.all.return_value = [pkg]
+
+        rows = _collect_cluster_savings("cluster1", sample_details, mock_config)
+
+        assert rows == [
+            ("nfs", "Cloud Capacity", 500, 1000),
+            ("nfs", "Data Tiering", 500, 1000),
+        ]
+
+    @patch("pynetappfoundry.cli.commands.licenses.savings.QuerySet")
+    @patch("pynetappfoundry.cli.commands.licenses.savings.ONTAPAPIClient")
+    def test_zero_capacity_stays_zero(
+        self,
+        mock_client_cls: MagicMock,
+        mock_qs_cls: MagicMock,
+        mock_config: MagicMock,
+        sample_details: dict[str, Any],
+    ) -> None:
+        pkg = _make_package(
+            name="nfs",
+            licenses=[_make_license(capacity_used_size=0, capacity_maximum_size=0)],
+        )
+        mock_qs_cls.return_value.all.return_value = [pkg]
+
+        rows = _collect_cluster_savings("cluster1", sample_details, mock_config)
+
+        assert rows == [("nfs", "Standard", 0, 0)]
+
+    @patch("pynetappfoundry.cli.commands.licenses.savings.print_error")
+    @patch("pynetappfoundry.cli.commands.licenses.savings.QuerySet")
+    @patch("pynetappfoundry.cli.commands.licenses.savings.ONTAPAPIClient")
+    def test_failure_returns_none(
+        self,
+        mock_client_cls: MagicMock,
+        mock_qs_cls: MagicMock,
+        mock_err: MagicMock,
+        mock_config: MagicMock,
+        sample_details: dict[str, Any],
+    ) -> None:
+        mock_qs_cls.return_value.all.side_effect = RuntimeError("boom")
+        assert _collect_cluster_savings("cluster1", sample_details, mock_config) is None
+        mock_err.assert_called_once()
+
+    @staticmethod
+    def _invoke(*args: str) -> Any:
+        from click.testing import CliRunner
+
+        from pynetappfoundry.cli.commands.licenses.savings import savings
+
+        config = MagicMock()
+        config.get_clusters.return_value = {"c1": {"ip": "1"}, "c2": {"ip": "2"}}
+        by_cluster: dict[str, list[Any] | None] = {
+            "c1": [("nfs", "Standard", 1, 2)],
+            "c2": [(None, "Data Tiering", None, None)],
+        }
+        with (
+            patch("pynetappfoundry.cli.decorators.Config", return_value=config),
+            patch("pynetappfoundry.cli.decorators.setup_logger"),
+            patch(
+                "pynetappfoundry.cli.commands.licenses.savings._collect_cluster_savings",
+                side_effect=lambda name, details, cfg: by_cluster[name],
+            ),
+        ):
+            return CliRunner().invoke(savings, ["--all", *args], obj={})
+
+    def test_json_merges_clusters(self) -> None:
+        result = self._invoke("--format", "json")
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout) == [
+            {
+                "Cluster": "c1",
+                "Package": "nfs",
+                "License Type": "Standard",
+                "Used Capacity": 1,
+                "Entitled Capacity": 2,
+            },
+            {
+                "Cluster": "c2",
+                "Package": None,
+                "License Type": "Data Tiering",
+                "Used Capacity": None,
+                "Entitled Capacity": None,
+            },
+        ]
+        assert "Analyzing license savings for c1" in result.stderr
+        assert "Analyzing" not in result.stdout
+
+    def test_csv_header(self) -> None:
+        result = self._invoke("--format", "csv")
+        assert result.stdout.splitlines()[0] == (
+            "Cluster,Package,License Type,Used Capacity,Entitled Capacity"
+        )

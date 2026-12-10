@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import click
 from rich.console import Console
@@ -12,11 +14,36 @@ from rich.table import Table
 
 from pynetappfoundry.cache import OccmCacheDB, refresh_occm_cache
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import all_option
-from pynetappfoundry.cli.utils import print_success, print_warning
+from pynetappfoundry.cli.options import all_option, output_options
+from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
+from pynetappfoundry.cli.utils import message_console, print_success, print_warning
 from pynetappfoundry.core.config import Config, ConfigurationError
 
 console = Console()
+
+STATUS_COLUMNS = (
+    "Agent",
+    "Name",
+    "Scope",
+    "Discovery status",
+    "Mappings",
+    "Records",
+    "Cached at (oldest)",
+    "Age (days)",
+    "State",
+)
+AGENTS_COLUMNS = ("Working environment", "Agents")
+
+# Raw status row: (agent, name, scope, discovery, mappings, records, cached_at, age, state)
+StatusRow = tuple[
+    str, str | None, str | None, str | None, int | None, int | None, str | None, int | None, str
+]
+
+_STATE_MARKUP = {
+    "Fresh": "[green]Fresh[/green]",
+    "Stale": "[red]Stale[/red]",
+    "Not collected": "[yellow]Not collected[/yellow]",
+}
 
 
 def _load_config(ctx: click.Context, script_name: str) -> Config:
@@ -121,8 +148,9 @@ def refresh(ctx: click.Context, scope: str | None) -> None:
     default=30,
     help="Days before an agent's cache is considered stale (default: 30).",
 )
+@output_options("table", "json", "csv")
 @click.pass_context
-def status(ctx: click.Context, ttl: int) -> None:
+def status(ctx: click.Context, ttl: int, output: OutputSpec) -> None:
     """Show the OCCM cache status for every agent.
 
     Examples:
@@ -137,8 +165,58 @@ def status(ctx: click.Context, ttl: int) -> None:
 
     if not statuses and not inventory:
         print_warning("No OCCM cache data found.")
-        console.print("Run 'nf cache occm refresh' to populate it.")
+        message_console().print("Run 'nf cache occm refresh' to populate it.")
+        if output.is_machine:
+            _write_rows(output, STATUS_COLUMNS, [])
         ctx.exit(0)
+
+    now = datetime.now(UTC)
+    fresh = stale = missing = 0
+    seen: set[str] = set()
+    rows: list[StatusRow] = []
+
+    def add_row(
+        agent_id: str, name: str | None, scope: str | None, discovery_status: str | None
+    ) -> None:
+        nonlocal fresh, stale, missing
+        seen.add(agent_id)
+        st = statuses.get(agent_id)
+        if st is None:
+            missing += 1
+            rows.append(
+                (agent_id, name, scope, discovery_status, None, None, None, None, "Not collected")
+            )
+            return
+        age = (now - st.oldest_cached_at).days
+        if st.is_stale:
+            stale += 1
+            state = "Stale"
+        else:
+            fresh += 1
+            state = "Fresh"
+        rows.append(
+            (
+                agent_id,
+                name,
+                scope,
+                discovery_status,
+                st.mapping_count,
+                st.record_count,
+                st.oldest_cached_at.isoformat(),
+                age,
+                state,
+            )
+        )
+
+    for info in inventory:
+        add_row(info.agent_id, info.name, info.scope, info.status)
+    for agent_id, st in statuses.items():
+        if agent_id not in seen:
+            add_row(agent_id, None, st.scope, None)
+
+    if output.is_machine:
+        _write_rows(output, STATUS_COLUMNS, rows)
+        return
 
     table = Table(title="OCCM Cache Status")
     table.add_column("Agent", style="cyan")
@@ -150,58 +228,40 @@ def status(ctx: click.Context, ttl: int) -> None:
     table.add_column("Cached at (oldest)")
     table.add_column("Age (days)", justify="right")
     table.add_column("State", justify="center")
-
-    now = datetime.now(UTC)
-    fresh = stale = missing = 0
-    seen: set[str] = set()
-
-    def add_row(
-        agent_id: str, name: str | None, scope: str | None, discovery_status: str | None
-    ) -> None:
-        nonlocal fresh, stale, missing
-        seen.add(agent_id)
-        st = statuses.get(agent_id)
-        if st is None:
-            missing += 1
-            cells = ["-", "-", "-", "-", "[yellow]Not collected[/yellow]"]
-        else:
-            age = (now - st.oldest_cached_at).days
-            if st.is_stale:
-                stale += 1
-                state = "[red]Stale[/red]"
-            else:
-                fresh += 1
-                state = "[green]Fresh[/green]"
-            cells = [
-                str(st.mapping_count),
-                str(st.record_count),
-                st.oldest_cached_at.isoformat()[:19],
-                str(age),
-                state,
-            ]
+    for agent_id, name, scope, discovery_status, mappings, records, cached_at, age, state in rows:
+        collected = state != "Not collected"
         table.add_row(
             escape(agent_id),
             escape(name or "-"),
             escape(scope or "(root)"),
             escape(discovery_status or "-"),
-            *cells,
+            str(mappings) if collected else "-",
+            str(records) if collected else "-",
+            cached_at[:19] if cached_at else "-",
+            str(age) if collected else "-",
+            _STATE_MARKUP[state],
         )
-
-    for info in inventory:
-        add_row(info.agent_id, info.name, info.scope, info.status)
-    for agent_id, st in statuses.items():
-        if agent_id not in seen:
-            add_row(agent_id, None, st.scope, None)
 
     console.print()
     console.print(table)
     console.print(f"\n{fresh} fresh, {stale} stale, {missing} not collected (TTL {ttl} days)\n")
 
 
+def _write_rows(
+    output: OutputSpec, columns: tuple[str, ...], rows: Sequence[Sequence[Any]]
+) -> None:
+    """Write raw rows as JSON (a list of objects) or CSV."""
+    if output.format is OutputFormat.CSV:
+        write_csv(output, columns, rows)
+    else:
+        write_json(output, [dict(zip(columns, row, strict=True)) for row in rows], indent=2)
+
+
 @occm.command("agents")
 @click.argument("public_id", required=False)
+@output_options("table", "json", "csv")
 @click.pass_context
-def agents(ctx: click.Context, public_id: str | None) -> None:
+def agents(ctx: click.Context, public_id: str | None, output: OutputSpec) -> None:
     """Show which agents manage working environments.
 
     With PUBLIC_ID, list the agents that manage that working environment.
@@ -218,6 +278,9 @@ def agents(ctx: click.Context, public_id: str | None) -> None:
             found = db.agents_for_working_environment(public_id)
             if not found:
                 raise CliError(f"No cached agent manages working environment '{public_id}'.")
+            if output.is_machine:
+                _write_rows(output, AGENTS_COLUMNS, _agents_rows(output, {public_id: found}))
+                return
             console.print(f"Working environment {escape(public_id)}:")
             for agent_id in found:
                 console.print(f"  - {escape(agent_id)}")
@@ -226,8 +289,14 @@ def agents(ctx: click.Context, public_id: str | None) -> None:
 
     if not mapping:
         print_warning("No working environments cached.")
-        console.print("Run 'nf cache occm refresh' to populate the cache.")
+        message_console().print("Run 'nf cache occm refresh' to populate the cache.")
+        if output.is_machine:
+            _write_rows(output, AGENTS_COLUMNS, [])
         ctx.exit(0)
+
+    if output.is_machine:
+        _write_rows(output, AGENTS_COLUMNS, _agents_rows(output, mapping))
+        return
 
     table = Table(title="Working Environments")
     table.add_column("Working environment", style="cyan")
@@ -237,6 +306,15 @@ def agents(ctx: click.Context, public_id: str | None) -> None:
     console.print()
     console.print(table)
     console.print()
+
+
+def _agents_rows(output: OutputSpec, mapping: Mapping[str, Sequence[str]]) -> list[tuple[str, Any]]:
+    """Build machine rows; Agents is a list in JSON and a joined string in CSV."""
+    csv_mode = output.format is OutputFormat.CSV
+    return [
+        (we_id, ", ".join(agent_ids) if csv_mode else list(agent_ids))
+        for we_id, agent_ids in mapping.items()
+    ]
 
 
 @occm.command("clear")

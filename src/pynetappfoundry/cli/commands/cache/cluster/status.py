@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import click
 from rich.console import Console
@@ -11,10 +12,24 @@ from rich.table import Table
 
 from pynetappfoundry.cache import ClusterMetadataDB
 from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.options import output_options
+from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import print_warning
 from pynetappfoundry.core.config import Config
 
 console = Console()
+
+STATUS_COLUMNS = ("Cluster", "Cached", "Age (days)", "Status", "Cache Version")
+
+# (cluster, cached, age_days, status, cache_version)
+StatusRow = tuple[str, bool, Any, str, str | None]
+
+_STATUS_MARKUP = {
+    "Fresh": "[green]Fresh[/green]",
+    "Stale": "[red]Stale[/red]",
+    "Not cached": "[yellow]Not cached[/yellow]",
+    "Orphaned": "[dim]Orphaned[/dim]",
+}
 
 
 @click.command()
@@ -25,8 +40,9 @@ console = Console()
     default=30,
     help="Days before cache is considered stale (default: 30).",
 )
+@output_options("table", "json", "csv")
 @click.pass_context
-def status(ctx: click.Context, ttl: int) -> None:
+def status(ctx: click.Context, ttl: int, output: OutputSpec) -> None:
     """Show cache status for all clusters.
 
     Displays which clusters have cached data and whether
@@ -36,6 +52,7 @@ def status(ctx: click.Context, ttl: int) -> None:
 
         nf cache cluster status           # Show status with default TTL
         nf cache cluster status --ttl 7   # Consider stale after 7 days
+        nf cache cluster status --format json
     """
     config_dir = ctx.obj.get("config_dir", "config")
 
@@ -60,60 +77,73 @@ def status(ctx: click.Context, ttl: int) -> None:
 
     db.close()
 
-    # Build status table
+    # Map cache status by cluster name
+    status_by_name = {str(s["cluster_name"]): s for s in cache_status}
+
+    # Raw rows: (cluster, cached, age_days, status, cache_version)
+    rows: list[StatusRow] = []
+    for cluster in sorted(configured_clusters):
+        if cluster in status_by_name:
+            s = status_by_name[cluster]
+            rows.append(
+                (
+                    cluster,
+                    True,
+                    s.get("age_days", 0),
+                    "Stale" if s.get("is_stale", False) else "Fresh",
+                    str(s.get("cache_version", "")),
+                )
+            )
+        else:
+            rows.append((cluster, False, None, "Not cached", None))
+
+    # Cached but not configured
+    orphaned: set[str] = cached_clusters - configured_clusters
+    for cluster in sorted(orphaned):
+        s = status_by_name[cluster]
+        rows.append(
+            (
+                cluster,
+                True,
+                s.get("age_days", 0),
+                "Orphaned",
+                str(s.get("cache_version", "")),
+            )
+        )
+
+    total_configured = len(configured_clusters)
+    total_cached = len(cached_clusters & configured_clusters)
+
+    if output.is_machine:
+        if output.format is OutputFormat.CSV:
+            write_csv(output, STATUS_COLUMNS, rows)
+        else:
+            write_json(output, [dict(zip(STATUS_COLUMNS, r, strict=True)) for r in rows], indent=2)
+        if orphaned:
+            print_warning(f"Orphaned cache entries: {len(orphaned)}")
+        if total_cached < total_configured:
+            _warn_missing(configured_clusters - cached_clusters)
+        return
+
     table = Table(title="Cache Status")
     table.add_column("Cluster", style="cyan")
     table.add_column("Cached", justify="center")
     table.add_column("Age (days)", justify="right")
     table.add_column("Status", justify="center")
     table.add_column("Cache Version")
-
-    # Map cache status by cluster name
-    status_by_name = {str(s["cluster_name"]): s for s in cache_status}
-
-    # Show all configured clusters
-    for cluster in sorted(configured_clusters):
-        if cluster in status_by_name:
-            s = status_by_name[cluster]
-            age_days = s.get("age_days", 0)
-            is_stale = s.get("is_stale", False)
-            status_str = "[red]Stale[/red]" if is_stale else "[green]Fresh[/green]"
-            table.add_row(
-                escape(cluster),
-                "[green]Yes[/green]",
-                str(age_days),
-                status_str,
-                str(s.get("cache_version", "")),
-            )
-        else:
-            table.add_row(
-                escape(cluster),
-                "[yellow]No[/yellow]",
-                "-",
-                "[yellow]Not cached[/yellow]",
-                "-",
-            )
-
-    # Check for orphaned cache entries (cached but not configured)
-    orphaned: set[str] = cached_clusters - configured_clusters
-    if orphaned:
-        for cluster in sorted(orphaned):
-            s = status_by_name[cluster]
-            age_days = s.get("age_days", 0)
-            table.add_row(
-                escape(cluster),
-                "[green]Yes[/green]",
-                str(age_days),
-                "[dim]Orphaned[/dim]",
-                str(s.get("cache_version", "")),
-            )
+    for cluster, cached, age_days, status_name, version in rows:
+        table.add_row(
+            escape(cluster),
+            "[green]Yes[/green]" if cached else "[yellow]No[/yellow]",
+            "-" if age_days is None else str(age_days),
+            _STATUS_MARKUP[status_name],
+            "-" if version is None else version,
+        )
 
     console.print()
     console.print(table)
 
     # Summary
-    total_configured = len(configured_clusters)
-    total_cached = len(cached_clusters & configured_clusters)
     stale_count = sum(
         1
         for s in cache_status
@@ -130,9 +160,13 @@ def status(ctx: click.Context, ttl: int) -> None:
     console.print()
 
     if total_cached < total_configured:
-        uncached = configured_clusters - cached_clusters
-        print_warning(
-            f"Missing cache for: {', '.join(sorted(uncached)[:5])}"
-            + (f" and {len(uncached) - 5} more" if len(uncached) > 5 else "")
-        )
+        _warn_missing(configured_clusters - cached_clusters)
         console.print("Run 'nf cache cluster refresh --all' to populate the cache.")
+
+
+def _warn_missing(uncached: set[str]) -> None:
+    """Warn about configured clusters that have no cache entry."""
+    print_warning(
+        f"Missing cache for: {', '.join(sorted(uncached)[:5])}"
+        + (f" and {len(uncached) - 5} more" if len(uncached) > 5 else "")
+    )

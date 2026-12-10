@@ -11,11 +11,21 @@ from rich.table import Table
 
 from pynetappfoundry.cache import AiqumCacheDB, refresh_aiqum_cache
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.options import all_option
+from pynetappfoundry.cli.options import all_option, output_options
+from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import print_error, print_success, print_warning
 from pynetappfoundry.core.config import Config, ConfigurationError
 
 console = Console()
+
+STATUS_COLUMNS = ("Instance", "Mapping", "Cached At", "Status")
+
+_STATUS_MARKUP = {
+    "Not cached": "[yellow]Not cached[/yellow]",
+    "Orphaned": "[dim]Orphaned[/dim]",
+    "Stale": "[red]Stale[/red]",
+    "Fresh": "[green]Fresh[/green]",
+}
 
 
 def _load_config(ctx: click.Context, script_name: str) -> Config:
@@ -95,8 +105,9 @@ def refresh(ctx: click.Context, instance: str | None, refresh_all: bool) -> None
     default=30,
     help="Days before cache is considered stale (default: 30).",
 )
+@output_options("table", "json", "csv")
 @click.pass_context
-def status(ctx: click.Context, ttl: int) -> None:
+def status(ctx: click.Context, ttl: int, output: OutputSpec) -> None:
     """Show the AIQUM cache status per instance and mapping.
 
     Examples:
@@ -107,29 +118,45 @@ def status(ctx: click.Context, ttl: int) -> None:
     config = _load_config(ctx, "cache-aiqum-status")
     configured = _configured(config)
 
+    # Raw rows: (instance, mapping, cached_at, status)
+    data: list[tuple[str, str | None, str | None, str]] = []
     with AiqumCacheDB(config=config) as db:
         cached = set(db.list_instances())
-        table = Table(title="AIQUM Cache Status")
-        table.add_column("Instance")
-        table.add_column("Mapping")
-        table.add_column("Cached At")
-        table.add_column("Status")
-
         stale_count = 0
         for name in sorted(configured | cached):
             rows = db.list_collections(name)
             if not rows:
-                table.add_row(escape(name), "-", "-", "[yellow]Not cached[/yellow]")
+                data.append((name, None, None, "Not cached"))
                 continue
             if name not in configured:
-                label = "[dim]Orphaned[/dim]"
+                label = "Orphaned"
             elif db.is_stale(name, ttl):
-                label = "[red]Stale[/red]"
+                label = "Stale"
                 stale_count += 1
             else:
-                label = "[green]Fresh[/green]"
+                label = "Fresh"
             for row in rows:
-                table.add_row(escape(name), escape(row["mapping"]), escape(row["cached_at"]), label)
+                data.append((name, row["mapping"], row["cached_at"], label))
+
+    if output.format is OutputFormat.CSV:
+        write_csv(output, STATUS_COLUMNS, data)
+        return
+    if output.format is OutputFormat.JSON:
+        write_json(output, [dict(zip(STATUS_COLUMNS, r, strict=True)) for r in data], indent=2)
+        return
+
+    table = Table(title="AIQUM Cache Status")
+    table.add_column("Instance")
+    table.add_column("Mapping")
+    table.add_column("Cached At")
+    table.add_column("Status")
+    for name, mapping, cached_at, label in data:
+        table.add_row(
+            escape(name),
+            "-" if mapping is None else escape(mapping),
+            "-" if cached_at is None else escape(cached_at),
+            _STATUS_MARKUP[label],
+        )
 
     console.print()
     console.print(table)
