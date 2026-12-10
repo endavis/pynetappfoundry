@@ -1,6 +1,6 @@
 """Inspect active CIFS/SMB sessions across in-scope clusters.
 
-Implements ``nf cifs session`` per issue #775. All ONTAP reads go through
+Implements ``nf cifs sessions`` per issue #775. All ONTAP reads go through
 :class:`~pynetappfoundry.data.source.DataSource` (ADR-0012/0013); no
 direct ``HostConnection`` or ``netapp_ontap`` SDK use.
 """
@@ -268,7 +268,7 @@ def _render_table(rows: list[SessionRow], title: str) -> None:
     wide.print(table)
 
 
-@click.command("session")
+@click.command("sessions")
 @cluster_selector()
 @click.option(
     "--user",
@@ -300,7 +300,7 @@ def _render_table(rows: list[SessionRow], title: str) -> None:
 )
 @output_options("table", "json", "csv")
 @with_config("Get CIFS sessions failed")
-def session(
+def sessions(
     config: Config,
     clusters: dict[str, dict[str, Any]],
     user: str | None,
@@ -311,14 +311,14 @@ def session(
     """List active CIFS/SMB sessions across in-scope clusters.
 
     Examples:
-        nf cifs session --all
-        nf cifs session -C cluster1 -u 'DOMAIN\\jdoe'
-        nf cifs session -u '*jdoe*' -f '{"env":"Prod"}'
-        nf cifs session --all -i 10.1.2.45
-        nf cifs session --all -i 10.1.2.0/24
-        nf cifs session --all -u jdoe -i 10.1.2.0/24 --case-sensitive
-        nf cifs session --all -u jdoe --output ./jdoe-sessions.csv
-        nf cifs session --all --format json
+        nf cifs sessions --all
+        nf cifs sessions -C cluster1 -u 'DOMAIN\\jdoe'
+        nf cifs sessions -u '*jdoe*' -f '{"env":"Prod"}'
+        nf cifs sessions --all -i 10.1.2.45
+        nf cifs sessions --all -i 10.1.2.0/24
+        nf cifs sessions --all -u jdoe -i 10.1.2.0/24 --case-sensitive
+        nf cifs sessions --all -u jdoe --output ./jdoe-sessions.csv
+        nf cifs sessions --all --format json
 
     CIFS sessions are transient and never cached; every invocation
     queries each in-scope cluster live via the ONTAP REST API.

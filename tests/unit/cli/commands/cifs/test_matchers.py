@@ -1,11 +1,11 @@
-"""Tests for the matcher helpers in ``cli.commands.cifs.session``."""
+"""Tests for the matcher helpers in ``cli.commands.cifs.sessions``."""
 
 from __future__ import annotations
 
 import click
 import pytest
 
-from pynetappfoundry.cli.commands.cifs.session import (
+from pynetappfoundry.cli.commands.cifs.sessions import (
     _has_glob,
     _is_cidr,
     _is_plain_ip,

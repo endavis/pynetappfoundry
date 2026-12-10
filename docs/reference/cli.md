@@ -41,7 +41,7 @@ that is not in the configuration exits 2 and lists the available clusters.
 
 The commands are `data query|check|compliance`, `cache cluster refresh|clear`,
 `reports html|inventory|locks|space-usage`, `licenses get|check|savings`,
-`events get|save-azure`, `cifs session`, `metrics dump-dii` and
+`events get|save-azure`, `cifs sessions`, `metrics dump-dii` and
 `utils run-cmd`. `data query|check|compliance` and `cache cluster clear`
 read the cache, so `--all` means every cached cluster there, and `--cluster`
 names are not checked against the configuration.
@@ -96,11 +96,11 @@ JSON and CSV are written as plain text. In such a run (`--format json|csv` or an
 
 | Command | Formats (default) |
 |---------|-------------------|
-| `data query`, `data check`, `data compliance`, `licenses get`, `cifs session` | `table`, `json`, `csv` (`table`) |
+| `data query`, `data check`, `data compliance`, `licenses get`, `cifs sessions` | `table`, `json`, `csv` (`table`) |
 | `cache cluster show`, `cache cluster history list\|show\|snapshot`, `cache schema`, `doctor` | `table`, `json` (`table`) |
 | `events get` | `json`, `csv` (`csv`) |
 
-`licenses get` and `cifs session` write JSON as a list of objects keyed by their CSV column names. `events get` writes its event objects.
+`licenses get` and `cifs sessions` write JSON as a list of objects keyed by their CSV column names. `events get` writes its event objects.
 
 ```bash
 nf cache schema --format json | python -m json.tool
@@ -249,10 +249,10 @@ nf cifs [OPTIONS] COMMAND [ARGS]...
 
 | Command | Description |
 |---------|-------------|
-| `session` | List active CIFS/SMB sessions across in-scope clusters |
+| `sessions` | List active CIFS/SMB sessions across in-scope clusters |
 | `find-user` | (Legacy) Find CIFS sessions for a user via the netapp_ontap SDK |
 
-**`cifs session` options:**
+**`cifs sessions` options:**
 
 | Option | Description |
 |--------|-------------|
@@ -649,22 +649,22 @@ nf metrics dump-dii --date 2025-04-13 -f '{"env":"Prod"}'
 
 ```bash
 # List all active CIFS sessions across the cached clusters
-nf cifs session --all
+nf cifs sessions --all
 
 # Find sessions for a specific user (substring, case-insensitive)
-nf cifs session --all -u jdoe
+nf cifs sessions --all -u jdoe
 
 # Glob match against fully-qualified domain user
-nf cifs session --all -u 'DOMAIN\jdoe'
+nf cifs sessions --all -u 'DOMAIN\jdoe'
 
 # Find every session originating from a CIDR range, scoped to Prod
-nf cifs session -i 10.1.2.0/24 -f '{"env":"Prod"}'
+nf cifs sessions -i 10.1.2.0/24 -f '{"env":"Prod"}'
 
 # Combine user + IP filters
-nf cifs session --all -u '*jdoe*' -i 10.1.2.0/24
+nf cifs sessions --all -u '*jdoe*' -i 10.1.2.0/24
 
 # Export to CSV instead of printing the table
-nf cifs session --all -u jdoe --output ./jdoe-sessions.csv
+nf cifs sessions --all -u jdoe --output ./jdoe-sessions.csv
 ```
 
 ### Configuration

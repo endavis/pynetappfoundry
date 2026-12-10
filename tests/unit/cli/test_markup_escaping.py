@@ -15,7 +15,7 @@ from pynetappfoundry.cli.commands.data.query import _format_display_value
 BAD = "x [/y] z"
 
 check_mod = importlib.import_module("pynetappfoundry.cli.commands.data.check")
-session_mod = importlib.import_module("pynetappfoundry.cli.commands.cifs.session")
+session_mod = importlib.import_module("pynetappfoundry.cli.commands.cifs.sessions")
 get_mod = importlib.import_module("pynetappfoundry.cli.commands.licenses.get")
 
 

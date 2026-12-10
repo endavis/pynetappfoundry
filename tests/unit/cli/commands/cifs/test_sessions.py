@@ -1,4 +1,4 @@
-"""Tests for ``nf cifs session`` command body and CLI invocation."""
+"""Tests for ``nf cifs sessions`` command body and CLI invocation."""
 
 from __future__ import annotations
 
@@ -13,11 +13,11 @@ import pytest
 from click.testing import CliRunner
 from rich.console import Console
 
-from pynetappfoundry.cli.commands.cifs.session import (
+from pynetappfoundry.cli.commands.cifs.sessions import (
     COLUMNS,
     _render_table,
     _scan_cluster,
-    session,
+    sessions,
 )
 from pynetappfoundry.models.ontap.protocols.cifs.sessions.model import (
     OntapCifsSession,
@@ -72,7 +72,7 @@ def _make_qb(results: list[OntapCifsSession]) -> MagicMock:
 
 
 class TestScanCluster:
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     def test_no_filters_returns_all(self, ds_cls: MagicMock, mock_config: MagicMock) -> None:
         sessions = [_make_session(user="alice"), _make_session(user="bob")]
         qb = _make_qb(sessions)
@@ -85,7 +85,7 @@ class TestScanCluster:
         # No server-side filter applied when neither --user nor --ip is set.
         qb.filter.assert_not_called()
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     def test_user_substring_filters_client_side(
         self, ds_cls: MagicMock, mock_config: MagicMock
     ) -> None:
@@ -102,7 +102,7 @@ class TestScanCluster:
         assert scanned == 3
         assert len(rows) == 2  # jdoe + mapped_unix_user
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     def test_user_never_pushed_server_side(self, ds_cls: MagicMock, mock_config: MagicMock) -> None:
         """``--user`` is always client-side: server push would drop
         sessions matched only via ``mapped_unix_user``."""
@@ -113,7 +113,7 @@ class TestScanCluster:
 
         qb.filter.assert_not_called()
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     def test_user_glob_not_pushed(self, ds_cls: MagicMock, mock_config: MagicMock) -> None:
         qb = _make_qb([])
         ds_cls.return_value.query.return_value = qb
@@ -122,7 +122,7 @@ class TestScanCluster:
 
         qb.filter.assert_not_called()
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     def test_user_case_insensitive_not_pushed(
         self, ds_cls: MagicMock, mock_config: MagicMock
     ) -> None:
@@ -133,7 +133,7 @@ class TestScanCluster:
 
         qb.filter.assert_not_called()
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     def test_query_uses_live_source(self, ds_cls: MagicMock, mock_config: MagicMock) -> None:
         """CIFS sessions are transient — every read must be ``source='live'``."""
         qb = _make_qb([])
@@ -145,7 +145,7 @@ class TestScanCluster:
             OntapCifsSession, cluster="c1", source="live"
         )
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     def test_ip_plain_pushed(self, ds_cls: MagicMock, mock_config: MagicMock) -> None:
         qb = _make_qb([])
         ds_cls.return_value.query.return_value = qb
@@ -154,7 +154,7 @@ class TestScanCluster:
 
         qb.filter.assert_called_once_with({"client_ip": "10.1.2.45"})
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     def test_ip_cidr_not_pushed_but_client_filtered(
         self, ds_cls: MagicMock, mock_config: MagicMock
     ) -> None:
@@ -173,7 +173,7 @@ class TestScanCluster:
         assert scanned == 2
         assert len(rows) == 1
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     def test_combined_user_and_ip_anded(self, ds_cls: MagicMock, mock_config: MagicMock) -> None:
         sessions = [
             _make_session(user="jdoe", client_ip="10.1.2.45"),
@@ -224,7 +224,7 @@ class TestRenderTable:
 
         import sys
 
-        session_mod = sys.modules["pynetappfoundry.cli.commands.cifs.session"]
+        session_mod = sys.modules["pynetappfoundry.cli.commands.cifs.sessions"]
 
         with patch.object(session_mod, "console", narrow):
             _render_table(rows, "CIFS Sessions")
@@ -240,7 +240,7 @@ class TestRenderTable:
 class TestSessionCommand:
     """End-to-end CLI invocation tests via :class:`CliRunner`."""
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_no_clusters_warns_and_exits_zero(
         self, mock_config_cls: MagicMock, ds_cls: MagicMock
@@ -250,12 +250,12 @@ class TestSessionCommand:
         cfg.output_dir = Path("/tmp")
         mock_config_cls.return_value = cfg
 
-        result = CliRunner().invoke(session, ["--all"], obj={})
+        result = CliRunner().invoke(sessions, ["--all"], obj={})
 
         assert result.exit_code == 0, result.output
         ds_cls.assert_not_called()
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_lists_all_no_filter(self, mock_config_cls: MagicMock, ds_cls: MagicMock) -> None:
         cfg = MagicMock()
@@ -266,8 +266,8 @@ class TestSessionCommand:
         qb = _make_qb([_make_session(user="jdoe"), _make_session(user="alice")])
         ds_cls.return_value.query.return_value = qb
 
-        with patch("pynetappfoundry.cli.commands.cifs.session._render_table") as mock_render:
-            result = CliRunner().invoke(session, ["--all"], obj={})
+        with patch("pynetappfoundry.cli.commands.cifs.sessions._render_table") as mock_render:
+            result = CliRunner().invoke(sessions, ["--all"], obj={})
 
         assert result.exit_code == 0, result.output
         mock_render.assert_called_once()
@@ -277,7 +277,7 @@ class TestSessionCommand:
         # Server-side filter NOT applied without --user/--ip.
         qb.filter.assert_not_called()
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_no_matches_yellow_message(self, mock_config_cls: MagicMock, ds_cls: MagicMock) -> None:
         cfg = MagicMock()
@@ -288,12 +288,12 @@ class TestSessionCommand:
         qb = _make_qb([_make_session(user="alice")])
         ds_cls.return_value.query.return_value = qb
 
-        result = CliRunner().invoke(session, ["--all", "-u", "jdoe"], obj={})
+        result = CliRunner().invoke(sessions, ["--all", "-u", "jdoe"], obj={})
 
         assert result.exit_code == 0, result.output
         assert "No CIFS sessions matched" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_per_cluster_exception_continues(
         self, mock_config_cls: MagicMock, ds_cls: MagicMock
@@ -315,8 +315,8 @@ class TestSessionCommand:
 
         ds_cls.return_value.query.side_effect = query_side_effect
 
-        with patch("pynetappfoundry.cli.commands.cifs.session._render_table") as mock_render:
-            result = CliRunner().invoke(session, ["--all"], obj={})
+        with patch("pynetappfoundry.cli.commands.cifs.sessions._render_table") as mock_render:
+            result = CliRunner().invoke(sessions, ["--all"], obj={})
 
         assert result.exit_code == 0, result.output
         # Per-cluster error surfaced but scan continued.
@@ -325,16 +325,16 @@ class TestSessionCommand:
         rendered_rows = mock_render.call_args[0][0]
         assert [row[2] for row in rendered_rows] == ["jdoe"]
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     def test_live_flag_rejected(self, ds_cls: MagicMock) -> None:
         """``--live`` is intentionally not exposed: CIFS sessions are
         always live (transient data is never cached)."""
-        result = CliRunner().invoke(session, ["--live"], obj={})
+        result = CliRunner().invoke(sessions, ["--live"], obj={})
 
         assert result.exit_code != 0
         assert "no such option" in result.output.lower() or "--live" in result.output
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_output_csv_writes_only_the_file(
         self,
@@ -351,8 +351,8 @@ class TestSessionCommand:
         ds_cls.return_value.query.return_value = qb
 
         out = tmp_path / "out.csv"
-        with patch("pynetappfoundry.cli.commands.cifs.session._render_table") as mock_render:
-            result = CliRunner().invoke(session, ["--all", "--output", str(out)], obj={})
+        with patch("pynetappfoundry.cli.commands.cifs.sessions._render_table") as mock_render:
+            result = CliRunner().invoke(sessions, ["--all", "--output", str(out)], obj={})
 
         assert result.exit_code == 0, result.output
         # Machine mode writes only the data: no table.
@@ -365,7 +365,7 @@ class TestSessionCommand:
         assert data[0] == list(COLUMNS)
         assert data[1][2] == "jdoe"
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_format_json_on_stdout(
         self,
@@ -379,7 +379,7 @@ class TestSessionCommand:
         mock_config_cls.return_value = cfg
         ds_cls.return_value.query.return_value = _make_qb([_make_session(user="jdoe")])
 
-        result = CliRunner().invoke(session, ["--all", "--format", "json"], obj={})
+        result = CliRunner().invoke(sessions, ["--all", "--format", "json"], obj={})
 
         assert result.exit_code == 0, result.output
         data = json.loads(result.stdout)
@@ -389,11 +389,11 @@ class TestSessionCommand:
 
     def test_output_directory_exits_2(self, tmp_path: Path) -> None:
         """The old directory form of ``--csv PATH`` is gone."""
-        result = CliRunner().invoke(session, ["--all", "--output", str(tmp_path)], obj={})
+        result = CliRunner().invoke(sessions, ["--all", "--output", str(tmp_path)], obj={})
 
         assert result.exit_code == 2
 
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_invalid_ip_returns_bad_parameter(
         self, mock_config_cls: MagicMock, ds_cls: MagicMock
@@ -403,14 +403,14 @@ class TestSessionCommand:
         cfg.output_dir = Path("/tmp")
         mock_config_cls.return_value = cfg
 
-        result = CliRunner().invoke(session, ["--all", "--ip", "not-an-ip"], obj={})
+        result = CliRunner().invoke(sessions, ["--all", "--ip", "not-an-ip"], obj={})
 
         assert result.exit_code != 0
         assert "Invalid IP" in result.output or "Get CIFS sessions failed" in result.output
 
 
 class TestSessionAllClustersFail:
-    @patch("pynetappfoundry.cli.commands.cifs.session.DataSource")
+    @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_all_clusters_fail_exits_nonzero(
         self, mock_config_cls: MagicMock, ds_cls: MagicMock
@@ -421,7 +421,22 @@ class TestSessionAllClustersFail:
         mock_config_cls.return_value = cfg
         ds_cls.return_value.query.side_effect = RuntimeError("boom")
 
-        result = CliRunner().invoke(session, ["--all"], obj={})
+        result = CliRunner().invoke(sessions, ["--all"], obj={})
 
         assert result.exit_code != 0
         assert "boom" in result.output
+
+
+class TestCommandName:
+    def test_group_registers_sessions_only(self) -> None:
+        from pynetappfoundry.cli.commands.cifs import cifs
+
+        assert set(cifs.commands) == {"sessions"}
+
+    def test_old_session_name_is_gone(self) -> None:
+        from pynetappfoundry.cli.main import nf
+
+        result = CliRunner().invoke(nf, ["cifs", "session", "--help"])
+
+        assert result.exit_code == 2
+        assert "No such command 'session'" in result.output
