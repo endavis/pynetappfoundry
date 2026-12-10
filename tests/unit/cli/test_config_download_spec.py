@@ -1,4 +1,7 @@
-"""Tests for ``nf config download-spec`` (#1129). The HTTP layer is mocked."""
+"""Tests for the OpenAPI spec path of ``nf config download`` (#1129, #1245).
+
+The HTTP layer is mocked.
+"""
 
 from __future__ import annotations
 
@@ -13,7 +16,7 @@ from click.testing import CliRunner
 from pynetappfoundry.cli.main import nf
 from pynetappfoundry.core import spec_source
 
-CMD = "pynetappfoundry.cli.commands.config.download_spec"
+CMD = "pynetappfoundry.cli.commands.config.download"
 SPEC = json.dumps({"paths": {"/a": {}}})
 YAML_SPEC = "paths:\n  /a: {}\n"
 SHA_VERSION = "0.1.1.dev275+g1369c1b98"
@@ -50,7 +53,7 @@ def repo() -> object:
 
 
 def _invoke(cfg: Path, *extra: str) -> tuple[int, str]:
-    result = CliRunner().invoke(nf, ["--config-dir", str(cfg), "config", "download-spec", *extra])
+    result = CliRunner().invoke(nf, ["--config-dir", str(cfg), "config", "download", *extra])
     return result.exit_code, result.output
 
 
@@ -187,5 +190,6 @@ def test_release_version_uses_the_tag(config_dir: Path) -> None:
 
 def test_config_help_lists_the_command() -> None:
     result = CliRunner().invoke(nf, ["config", "--help"])
-    assert "download-spec" in result.output
+    assert "download-spec" not in result.output
+    assert "download " in result.output
     assert spec_source.TAG_PREFIX == "v"

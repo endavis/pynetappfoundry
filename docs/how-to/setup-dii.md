@@ -51,7 +51,7 @@ Setting diiapi.api_ro_token stored
 ### 3. Download the API spec
 
 ```bash
-nf config download-spec --api dii
+nf config download --api dii
 ```
 
 ```
@@ -143,7 +143,7 @@ With tenants in a data file, each tenant gets its own rows, named after the tena
 | `nf doctor` shows | Cause | Fix |
 | :--- | :--- | :--- |
 | `Cloud Insights 'tenant1' has no API token or base_url configured` | A tenant has neither its own token or `base_url` nor a `[general]` one | Store the token with `nf config set-credential --type cloudinsights --name tenant1 --user token`, and set `base_url` on the tenant or in `diiapi.toml`. |
-| `DII spec: missing` | `<config>/apis/dii/all.json` does not exist | `nf config download-spec --api dii` |
+| `DII spec: missing` | `<config>/apis/dii/all.json` does not exist | `nf config download --api dii` |
 | `tenant1: unreachable (ConnectionError)` | The `base_url` is wrong, or the network path or a proxy blocks it | Check `base_url`, DNS and any proxy. |
 | `tenant1: HTTP 401` (error) | The tenant rejected the token | Store the token again. |
 | `tenant1: HTTP 403` (warning) | The token is valid but lacks read access to the Assets API category | Give the token Assets read access in DII. |

@@ -1,4 +1,4 @@
-"""Tests for ``nf config download-schema`` (#1051)."""
+"""Tests for the Digital Advisor schema path of ``nf config download`` (#1051, #1245)."""
 
 from __future__ import annotations
 
@@ -26,8 +26,9 @@ def config_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path / "cfg"
 
 
-def _invoke(*extra: str) -> tuple[int, str]:
-    result = CliRunner().invoke(nf, ["--config-dir", "cfg", "config", "download-schema", *extra])
+def _invoke(*extra: str, api: bool = True) -> tuple[int, str]:
+    args = ["--api", "digitaladvisor"] if api else []
+    result = CliRunner().invoke(nf, ["--config-dir", "cfg", "config", "download", *args, *extra])
     return result.exit_code, result.output
 
 
@@ -48,11 +49,20 @@ def test_writes_schema_and_creates_directory(config_dir: Path) -> None:
     assert call.args[0] == "https://gql.aiq.netapp.com/graphql"
 
 
-def test_overwrites_existing_file(config_dir: Path) -> None:
+def test_existing_schema_kept_without_force_and_replaced_with_it(config_dir: Path) -> None:
     _target(config_dir).parent.mkdir(parents=True)
     _target(config_dir).write_text("old")
+    session = session_with(response(200, SCHEMA))
+    with patch(FETCH_SESSION, return_value=session):
+        code, output = _invoke()
+    assert code == 0
+    # Rich wraps a long path (Windows temp dirs), so match on collapsed whitespace.
+    assert "use --force to replace it" in " ".join(output.split())
+    assert _target(config_dir).read_text() == "old"
+    session.post.assert_not_called()
+
     with patch(FETCH_SESSION, return_value=session_with(response(200, SCHEMA))):
-        code, _ = _invoke("--api", "digitaladvisor")
+        code, _ = _invoke("--force")
     assert code == 0
     assert json.loads(_target(config_dir).read_text()) == SCHEMA
 
@@ -63,7 +73,7 @@ def test_uses_graphql_url_from_settings_without_credentials(config_dir: Path) ->
     path.write_text('[general]\ngraphql_url = "https://gql.example.test/graphql"\ntimeout = 9\n')
     session = session_with(response(200, SCHEMA))
     with patch(FETCH_SESSION, return_value=session):
-        code, _ = _invoke()
+        code, _ = _invoke(api=False)
     assert code == 0
     assert session.post.call_args.args[0] == "https://gql.example.test/graphql"
     assert session.post.call_args.kwargs["timeout"] == 9.0
@@ -90,7 +100,8 @@ def test_failures_exit_1_and_write_nothing(
 
 def test_config_help_lists_the_command() -> None:
     result = CliRunner().invoke(nf, ["config", "--help"])
-    assert "download-schema" in result.output
+    assert "download-schema" not in result.output
+    assert "download " in result.output
 
 
 def test_command_module_imports_the_client_lazily() -> None:
@@ -100,7 +111,7 @@ def test_command_module_imports_the_client_lazily() -> None:
     ``pynetappfoundry.clients.<x>`` runs ``clients/__init__``, which loads every
     client, so ``nf --help`` already loads the Digital Advisor modules.
     """
-    module = importlib.import_module("pynetappfoundry.cli.commands.config.download_schema")
+    module = importlib.import_module("pynetappfoundry.cli.commands.config.download")
 
     assert not hasattr(module, "fetch_schema")
     tree = ast.parse(Path(module.__file__ or "").read_text(encoding="utf-8"))

@@ -52,12 +52,12 @@ It writes `.envrc.local`, `.sops-public-key.txt` and `.gitignore` in the current
 
 The API clients read an OpenAPI spec from `<config>/apis/<name>/` when they are constructed. A missing spec raises `FileNotFoundError`.
 
-The installed package does not contain any spec. The wheel that `pip` and `uv` install holds only the Python code. `nf config download-spec` downloads the committed spec of each configured API from GitHub into `<config>/apis/<api>/`:
+The installed package does not contain any spec. The wheel that `pip` and `uv` install holds only the Python code. `nf config download` downloads the committed spec of each configured API from GitHub into `<config>/apis/<api>/`. For Digital Advisor, when its `[general]` section exists, it also fetches the GraphQL schema by introspection:
 
 ```bash
-nf config download-spec                # every configured API whose spec is missing
-nf config download-spec --api ontap    # one API, even when it is not configured
-nf config download-spec --force        # replace a spec that already exists
+nf config download                      # every configured API whose file is missing
+nf config download --api ontap          # one API, even when it is not configured
+nf config download --force              # replace a schema or spec that already exists
 ```
 
 The spec comes from the repository at the release you installed, not from a live system. The generated models come from the committed spec, and a spec taken from one ONTAP or AIQUM instance could drop paths the code calls, so it would stop matching them. The release also needs no device credentials and covers Console, whose spec cannot be fetched live. The git ref is chosen from the installed version:
@@ -77,7 +77,7 @@ You can also copy the committed spec by hand, from a clone or from GitHub at the
 | DII | `<config>/apis/dii/all.json` | `docs/example-config/apis/dii/all.json` | `doit spec_fetch --api=dii --host=<tenant> --api-key=<token>` |
 | Console | `<config>/apis/console/console_openapi.yaml` | `tools/console_openapi/generated/console_openapi.yaml` | `doit console_openapi_refresh` |
 
-`nf config validate` and `nf doctor` warn about a missing spec of a configured API and give `nf config download-spec --api <api>` as the fix. `nf doctor` does not download it.
+`nf config validate` and `nf doctor` warn about a missing spec of a configured API and give `nf config download --api <api>` as the fix. `nf doctor` does not download it.
 
 Every `fetch_spec` call also accepts `--no-verify` to skip TLS certificate validation. After a refresh, `doit spec_convert` and `doit models_generate` rebuild the converted spec and the models.
 
@@ -119,7 +119,7 @@ Step by step, with the output to expect: [How-to: Set up Digital Advisor](../how
 
 - **Credentials:** one or both of a personal access token and a refresh token (the PAT is used first), stored with `nf config set-credential --setting digitaladvisorapi.personal_access_token` or `--setting digitaladvisorapi.refresh_token`.
 - **Settings:** `<config>/apis/digitaladvisor/digitaladvisorapi.toml` with a `[general]` section (see [Config schema: digitaladvisorapi.toml](../reference/config-schema.md#digitaladvisorapitoml)).
-- **Schema (optional):** `nf config download-schema` writes `<config>/apis/digitaladvisor/schema.json`.
+- **Schema (optional):** `nf config download --api digitaladvisor` writes `<config>/apis/digitaladvisor/schema.json`.
 - **Check:** `nf config validate`, and `nf doctor --api digitaladvisor` to test the token.
 
 The client and the token rotation are in [Digital Advisor API](../usage/digital-advisor-api.md).
@@ -158,7 +158,7 @@ The Console (BlueXP) client and the Console agents (connectors, also called OCCM
 
 A section other than the first four appears only when it has something to show, so a config that does not use an API shows no line for it.
 
-An error exits 1 and the output ends with a hint for each one, such as `nf config set-credential --cluster NAME --user USER` for a cluster without credentials. A missing spec file is only a warning and the exit code stays 0: the configuration is valid, but the client raises `FileNotFoundError` when it is built. The warning says which file is missing and gives `nf config download-spec --api <api>` as the fix (see [Spec files](#spec-files)).
+An error exits 1 and the output ends with a hint for each one, such as `nf config set-credential --cluster NAME --user USER` for a cluster without credentials. A missing spec file is only a warning and the exit code stays 0: the configuration is valid, but the client raises `FileNotFoundError` when it is built. The warning says which file is missing and gives `nf config download --api <api>` as the fix (see [Spec files](#spec-files)).
 
 An API counts as configured when its `*api.toml` has a `[general]` section. DII also counts when `[cloudinsights]` has a tenant, and Console when the root or any scope has a `consoleapi.toml` `[general]`. The OCCM spec is never checked. `nf config validate --scope NAME` checks that scope's inventory and settings and no spec file, because specs live in `<config>/apis/`.
 

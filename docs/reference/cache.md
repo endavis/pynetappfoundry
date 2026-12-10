@@ -604,26 +604,26 @@ nf cache cluster history snapshot cluster1 -d 2024-06-01T12:00:00 --format json
 nf cache cluster history snapshot cluster1 -d 2024-01-15 --restore
 ```
 
-### Query cached data (`nf data check`)
+### Query cached data (`nf data find`)
 
-The `check`, `compliance` and `query` commands live in the `nf data` group ([CLI reference](cli.md#data)). They were formerly `nf cache check|compliance|query`; those paths were removed with no deprecation period.
+The `find`, `compliance` and `query` commands live in the `nf data` group ([CLI reference](cli.md#data)). They were formerly `nf cache check|compliance|query`; those paths were removed with no deprecation period. `nf data find` was `nf data check` until [ADR-0044](../decisions/0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md).
 
-`nf data check` runs ad-hoc filter expressions against cached model data
+`nf data find` runs ad-hoc filter expressions against cached model data
 using the same filter language as `query_with_filters`. Exit codes follow
 grep conventions (0 = no matches, 1 = matches found, 2 = error), which
 makes it suitable for CI scripts.
 
 ```bash
 # Find volumes where autosize mode is not grow_shrink on one cluster
-nf data check -C cluster1 storage.volumes \
+nf data find -C cluster1 storage.volumes \
     -w "autosize.mode != 'grow_shrink'" \
     -F name,svm.name,autosize.mode
 
 # Check all cached clusters, JSON output
-nf data check --all nodes -w "model = 'FAS8200'" --format json
+nf data find --all nodes -w "model = 'FAS8200'" --format json
 
-# Filter clusters first with --filter (-f), then run the data check
-nf data check -f '{"env":"Prod"}' storage.volumes \
+# Filter clusters first with --filter (-f), then run the data find
+nf data find -f '{"env":"Prod"}' storage.volumes \
     -w "size > 1073741824" --count
 ```
 
@@ -632,7 +632,7 @@ nf data check -f '{"env":"Prod"}' storage.volumes \
 `nf data compliance` evaluates compliance rules (defined in TOML config)
 against cached cluster metadata. Each rule specifies a model and a filter
 expression; any matching records are reported as violations. Exit codes
-match `nf data check` (0 = clean, 1 = violations, 2 = error).
+match `nf data find` (0 = clean, 1 = violations, 2 = error).
 
 ```bash
 # Run all compliance rules against one cluster
@@ -645,7 +645,7 @@ nf data compliance -f '{"env":"Prod"}' -s error
 nf data compliance --all -k vol_autosize
 ```
 
-Both `check` and `compliance` are driven by the cache query engine — they
+Both `find` and `compliance` are driven by the cache query engine — they
 never hit live ONTAP, so they are safe to run in tight loops against the
 cached snapshot.
 
@@ -685,7 +685,7 @@ nf cache cluster inspect cluster1 volume-name storage.volumes
 
 `nf cache schema` renders the current `CachedClusterMetadata` schema as a
 tree (or flat list) of field paths and Python types. Useful for
-discovering valid paths for `query`, `check`, and `history diff -c`.
+discovering valid paths for `query`, `find`, and `history diff -c`.
 
 ```bash
 nf cache schema

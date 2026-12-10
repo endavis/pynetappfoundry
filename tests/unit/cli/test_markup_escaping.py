@@ -14,7 +14,7 @@ from pynetappfoundry.cli.commands.data.query import _format_display_value
 
 BAD = "x [/y] z"
 
-check_mod = importlib.import_module("pynetappfoundry.cli.commands.data.check")
+find_mod = importlib.import_module("pynetappfoundry.cli.commands.data.find")
 session_mod = importlib.import_module("pynetappfoundry.cli.commands.cifs.sessions")
 get_mod = importlib.import_module("pynetappfoundry.cli.commands.licenses.get")
 
@@ -42,7 +42,7 @@ def test_show_format_value_fallback_escapes(render: Console) -> None:
 
 
 def test_check_table_escapes_cells(render: Console) -> None:
-    table = check_mod._output_table({BAD: [{"f": BAD}]}, ["f"])
+    table = find_mod._output_table({BAD: [{"f": BAD}]}, ["f"])
     render.print(table)
     assert BAD in _out(render)
 

@@ -1,7 +1,7 @@
-"""Tests for ``pynetappfoundry.cli.commands.metrics.dump_dii`` helpers.
+"""Tests for ``pynetappfoundry.cli.commands.metrics.dump_dii`` (``nf metrics dump``).
 
-All tests target the pure helper functions; the Click command is not invoked
-via CliRunner (consistent with sibling test files in this package tree).
+Most tests target the pure helper functions; ``TestDumpCommand`` checks the
+Click option surface of ``nf metrics dump``.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from typing import Any
 from unittest.mock import DEFAULT, MagicMock, patch
 
 import pytest
+from click.testing import CliRunner
 
 from pynetappfoundry.cli.commands.metrics.dump_dii import (
     _METRICS,
@@ -22,6 +23,7 @@ from pynetappfoundry.cli.commands.metrics.dump_dii import (
     _parse_timeseries,
     _validate_and_clean,
 )
+from pynetappfoundry.cli.main import nf
 
 # ---------------------------------------------------------------------------
 # _compute_window
@@ -584,3 +586,23 @@ class TestTableNameValidation:
 
         with pytest.raises(ValueError, match="Invalid table name"):
             db.create_table("invalid name with spaces")
+
+
+class TestDumpCommand:
+    """Tests for the ``nf metrics dump`` option surface (#1245)."""
+
+    def test_source_is_required(self) -> None:
+        result = CliRunner().invoke(nf, ["metrics", "dump", "--date", "2025-01-01"])
+        assert result.exit_code == 2
+
+    def test_unknown_source_is_rejected(self) -> None:
+        result = CliRunner().invoke(
+            nf, ["metrics", "dump", "--source", "aiqum", "--date", "2025-01-01"]
+        )
+        assert result.exit_code == 2
+        assert "aiqum" in result.output
+
+    def test_help_lists_source_choices(self) -> None:
+        result = CliRunner().invoke(nf, ["metrics", "dump", "--help"])
+        assert result.exit_code == 0
+        assert "--source [dii]" in result.output

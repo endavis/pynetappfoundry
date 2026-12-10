@@ -8,6 +8,7 @@ from click.testing import CliRunner
 from pynetappfoundry.cli.main import nf
 
 COMMANDS = ["query", "check", "compliance"]
+DATA_COMMANDS = ["query", "find", "compliance"]
 
 
 @pytest.fixture
@@ -22,7 +23,7 @@ class TestRemovedDataAliases:
         assert result.exit_code == 2
         assert "No such command" in result.output
 
-    @pytest.mark.parametrize("cmd", COMMANDS)
+    @pytest.mark.parametrize("cmd", DATA_COMMANDS)
     def test_data_command_still_available(self, runner: CliRunner, cmd: str) -> None:
         result = runner.invoke(nf, ["data", cmd, "--help"])
         assert result.exit_code == 0

@@ -2,7 +2,7 @@
 
 Pure helpers with no network and no click: they map the installed version to a git
 ref, find the GitHub repository, build the raw file URL and check a downloaded spec.
-The command that downloads lives in ``cli/commands/config/download_spec.py``; the
+The command that downloads lives in ``cli/commands/config/download.py``; the
 decision is recorded in ADR-0038.
 """
 

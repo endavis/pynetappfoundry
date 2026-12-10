@@ -40,7 +40,7 @@ and silently wrong if either field was missing on some item (#848).
 
 1. **New function, old one unchanged.** `get_nested_value_with_identifiers()` is added to
    `src/pynetappfoundry/utils/dict_path.py` for wildcard and filter predicate paths. `get_nested_value()` is
-   untouched -- `src/pynetappfoundry/cli/commands/data/check.py` and `src/pynetappfoundry/query/realtime.py` call it directly and must keep seeing
+   untouched -- `src/pynetappfoundry/cli/commands/data/find.py` and `src/pynetappfoundry/query/realtime.py` call it directly and must keep seeing
    flat lists.
 
 2. **Identifier order: `name`, `svm.name`, `uuid`, then array index.** For each array item,

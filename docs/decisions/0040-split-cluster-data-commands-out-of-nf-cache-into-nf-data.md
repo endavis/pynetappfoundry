@@ -14,6 +14,8 @@ tags:
 
 Accepted
 
+`nf data check` is now `nf data find`; see [ADR-0044](0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md).
+
 ## Decision
 
 `nf cache` manages the cache itself: `refresh`, `show`, `schema`, `status`, `clear`, `history`, `inspect`, `occm`, `aiqum`. The commands that read cluster data move to a new top-level `nf data` group: `nf data query`, `nf data check` and `nf data compliance`. Options, exit codes and the `--live` behaviour are unchanged. `query` and `check` take `--live` to bypass the cache, so they were never cache-only.

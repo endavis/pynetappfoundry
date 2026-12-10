@@ -94,7 +94,7 @@ The service allows 300 requests per 5 minutes per IP and sends no rate-limit hea
 ## Schema
 
 ```bash
-nf config download-schema
+nf config download --api digitaladvisor
 ```
 
 downloads the GraphQL schema by introspection, with no credentials, to `<config>/apis/digitaladvisor/schema.json`. No NetApp schema ships with the package. The client does not read the file at run time: it is reference data for writing queries and for the `DataSource` backend. The server validates every query itself. See [CLI Reference](../reference/cli.md#config).

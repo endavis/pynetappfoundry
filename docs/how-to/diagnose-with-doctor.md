@@ -160,7 +160,7 @@ The fix is the hint printed under the failing row. These are the failures you ar
 | :--- | :--- | :--- |
 | `cluster1: Missing credentials` | No user or password for the cluster in its entry, `users.toml` or the environment | `nf config set-credential --cluster cluster1 --user USER`. For a scope, see [Use scopes](use-scopes.md#if-it-fails). |
 | `ONTAP API: Not configured` (warning), then `cluster1: Missing configuration key 'ontapapi'...` under `ONTAP` | `<config>/apis/ontap/ontapapi.toml` does not exist | Create it with a `[general]` table, as in [Add an ONTAP cluster](add-ontap-cluster.md#3-add-the-ontap-api-settings). Its hint, `See nf config validate`, points at the same warning. |
-| `ONTAP spec: missing <path>` | The API spec file is not downloaded | `nf config download-spec --api ontap`. Use `aiqum`, `dii` or `console` for the others. |
+| `ONTAP spec: missing <path>` | The API spec file is not downloaded | `nf config download --api ontap`. Use `aiqum`, `dii` or `console` for the others. |
 | `age key missing: key file <path>` | No key at the path shown | `nf config init-sops`, or set `SOPS_AGE_KEY_FILE` to your key. |
 | `<field>: SOPS value does not decrypt (SOPSError)` | The key in use did not encrypt the stored value | Point `SOPS_AGE_KEY_FILE` at the right key, or store the value again with `nf config set-credential`. |
 | `<field>: plaintext (not SOPS-encrypted)` (warning) | A secret field holds a plaintext value | Run the `nf config set-credential` command in the hint. See [SOPS: If it fails](sops-secrets.md#if-it-fails). |

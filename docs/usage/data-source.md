@@ -319,7 +319,7 @@ vol = ds.get(OntapVolume, cluster="prod1", id="abc-123-def", source="live")
 ```
 
 !!! note "Relationship to CLI --live"
-    The `--live` flag on CLI commands like `nf data check` sets `source="live"` internally. Note that `--live` and `--where` are mutually exclusive on `nf data check` because `.where()` expressions only work on cached data.
+    The `--live` flag on CLI commands like `nf data find` sets `source="live"` internally. Note that `--live` and `--where` are mutually exclusive on `nf data find` because `.where()` expressions only work on cached data.
 
 ## OCCM (Console agent)
 

@@ -220,7 +220,7 @@ def compliance(
             print_warning("No compliance rules defined in configuration.")
         ctx.exit(exit_on_empty)
 
-    # Determine cluster list (same logic as check.py)
+    # Determine cluster list (same logic as find.py)
     db = ClusterMetadataDB(config=config)
     cached_names = [c["cluster_name"] for c in db.list_clusters()]
     resolved = resolve_clusters(config, selection, cached_names=cached_names)

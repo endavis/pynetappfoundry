@@ -239,7 +239,7 @@ class TestCommandStreams:
         [
             ["cache", "schema", "--flat", "--format", "json"],
             ["data", "query", "--raw", "--format", "json", "-C", "x", "a.b"],
-            ["data", "check", "--count", "--format", "csv", "-C", "x", "storage.volumes"],
+            ["data", "find", "--count", "--format", "csv", "-C", "x", "storage.volumes"],
         ],
     )
     def test_table_only_options_exit_2(self, args: list[str]) -> None:

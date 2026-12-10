@@ -28,7 +28,7 @@ Compliance checks are designed for **scheduled, repeatable** policy enforcement
 across many clusters. They read entirely from the local cache database, so
 they are fast, deterministic, and safe to run from CI.
 
-| | `nf data compliance` | `nf data check` |
+| | `nf data compliance` | `nf data find` |
 |--|--|--|
 | Source | TOML config (`compliance.toml`) | Ad-hoc CLI flags |
 | Scope | Many rules, many clusters | One filter, one model |
@@ -36,7 +36,7 @@ they are fast, deterministic, and safe to run from CI.
 | Exit code | 0 / 1 / 2 (CI-friendly) | 0 on success |
 | Use case | Scheduled audits, CI gates | Interactive investigation |
 
-Use `nf data check` when you are exploring; promote a stable expression into
+Use `nf data find` when you are exploring; promote a stable expression into
 `compliance.toml` once you want it enforced everywhere.
 
 ## Quick start
@@ -383,7 +383,7 @@ artifact upload step if you want to publish the report.
 
 ## Related
 
-- [`nf data check`](../reference/cli.md#data) — interactive,
+- [`nf data find`](../reference/cli.md#data) — interactive,
   one-shot variant for ad-hoc investigation.
 - [Query Layer](query-layer.md) — full grammar for `where` expressions.
 - A standalone HTML compliance report is tracked as follow-up

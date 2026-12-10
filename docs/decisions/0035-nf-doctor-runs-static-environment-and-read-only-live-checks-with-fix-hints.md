@@ -14,6 +14,8 @@ tags:
 
 Accepted
 
+The missing-spec hint now names `nf config download --api <api>`; see [ADR-0044](0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md).
+
 ## Context
 
 `nf config validate` checks the configuration files offline ([ADR-0034](0034-config-checks-are-shared-static-functions-returning-structured-results.md)). It cannot tell whether `sops` and the age key work, whether the caches are usable, or whether an API answers with the stored credentials. Issue [#1113](https://github.com/endavis/pynetappfoundry/issues/1113) adds `nf doctor`, which checks all three and prints a fix hint for each problem. Issue [#1117](https://github.com/endavis/pynetappfoundry/issues/1117) adds a Digital Advisor live check.

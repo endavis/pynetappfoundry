@@ -526,7 +526,11 @@ def check_cloudinsights_credentials(config: Config, scope: str | None = None) ->
 
 
 def configured_apis(config: Config) -> set[str]:
-    """Return the APIs in use, judged from the loaded TOML only (no decryption)."""
+    """Return the APIs in use, judged from the loaded TOML only (no decryption).
+
+    Includes ``digitaladvisor`` (no spec file; its schema is optional) when its
+    ``[general]`` section exists.
+    """
 
     def has_general(settings: dict[str, Any], key: str) -> bool:
         section = settings.get(key)
@@ -539,6 +543,8 @@ def configured_apis(config: Config) -> set[str]:
         apis.add("aiqum")
     if has_general(config.settings, "diiapi") or config.data.get("cloudinsights"):
         apis.add("dii")
+    if has_general(config.settings, "digitaladvisorapi"):
+        apis.add("digitaladvisor")
     if has_general(config.settings, "consoleapi") or any(
         has_general(tree, "consoleapi") for tree in config.scope_settings.values()
     ):
@@ -553,7 +559,7 @@ def spec_download_hint(api: str) -> str:
     """
     source = next((src for _, name, _, src in SPEC_FILES if name == api), "the spec file")
     return (
-        f"Run: nf config download-spec --api {api} (downloads {source} at the installed "
+        f"Run: nf config download --api {api} (downloads {source} at the installed "
         f"release, {__version__}); see {CONFIGURATION_DOC} (Spec files)."
     )
 

@@ -22,6 +22,7 @@ from pynetappfoundry.core.config_checks import (
     check_settings,
     check_spec_files,
     check_users,
+    configured_apis,
     run_static_checks,
 )
 from pynetappfoundry.utils.sops import SOPSError
@@ -584,4 +585,17 @@ def test_spec_missing_hint_names_the_download_command(tmp_path: Path) -> None:
     hint = _spec_rows(config)["spec.aiqum"].hint
 
     assert hint is not None
-    assert "nf config download-spec --api aiqum" in hint
+    assert "nf config download --api aiqum" in hint
+
+
+def test_configured_apis_includes_digitaladvisor_only_with_general(tmp_path: Path) -> None:
+    with_general = _config(tmp_path, {"digitaladvisorapi.toml": "[general]\n"})
+    assert configured_apis(with_general) == {"digitaladvisor"}
+
+    without = _config(tmp_path / "o", {"digitaladvisorapi.toml": "[other]\n"})
+    assert configured_apis(without) == set()
+
+
+def test_spec_files_emit_no_row_for_digitaladvisor(tmp_path: Path) -> None:
+    config = _config(tmp_path, {"digitaladvisorapi.toml": "[general]\n"})
+    assert check_spec_files(config) == []

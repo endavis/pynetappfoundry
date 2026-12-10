@@ -14,6 +14,8 @@ tags:
 
 Accepted
 
+The command is now `nf config download`; see [ADR-0044](0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md).
+
 ## Context
 
 No API spec ships in the installed package. The clients read an OpenAPI spec from `<config>/apis/<api>/` and raise `FileNotFoundError` when it is missing, so a user had to copy the committed spec from the repository by hand. Issue [#1129](https://github.com/endavis/pynetappfoundry/issues/1129) adds a command that does the copy.

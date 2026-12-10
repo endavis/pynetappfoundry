@@ -168,3 +168,4 @@ The Issue contains the full discussion; the ADR summarizes the outcome.
 | [0041](0041-group-cluster-cache-commands-under-nf-cache-cluster.md) | Group cluster cache commands under nf cache cluster | Accepted |
 | [0042](0042-one-cluster-selector-for-every-multi-cluster-command.md) | One cluster selector for every multi-cluster command | Accepted |
 | [0043](0043-shared-format-and-output-options-for-commands-that-print-data.md) | Shared --format and --output options for commands that print data | Accepted |
+| [0044](0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md) | CLI commands are noun groups with verb subcommands named for what they do | Accepted |
