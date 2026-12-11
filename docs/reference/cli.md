@@ -42,7 +42,8 @@ that is not in the configuration exits 2 and lists the available clusters.
 The commands are `data query|find|compliance`, `cache cluster refresh|clear`,
 `reports html|inventory|locks|space-usage`, `licenses get|check|savings`,
 `events get|save-azure`, `cifs sessions`, `metrics dump --source dii` and
-`cluster exec`. `data query|find|compliance` and `cache cluster clear`
+`cluster exec`. `cluster spi get|list` also takes the selector but needs the selection to
+resolve to exactly one cluster (exit 2 otherwise). `data query|find|compliance` and `cache cluster clear`
 read the cache, so `--all` means every cached cluster there, and `--cluster`
 names are not checked against the configuration.
 
@@ -561,11 +562,35 @@ nf cluster [OPTIONS] COMMAND [ARGS]...
 | Command | Description |
 |---------|-------------|
 | `exec` | Run an ONTAP CLI command on matching clusters via SSH |
+| `spi get` | Download one node file over the SPI web service |
+| `spi list` | List a node directory over the SPI web service |
 
 **`cluster exec`**: takes a single quoted ONTAP CLI command as its argument,
 and takes the [cluster selector](#cluster-selection) to select clusters.
 It was `nf utils run-cmd`, which is removed with no alias; see
 [ADR-0044](../decisions/0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md).
+
+**`cluster spi`**: browses and downloads node files (logs, core dumps) over the
+`/spi` web service, using the cluster's stored credentials and the TLS trust
+store. Both subcommands take the [cluster selector](#cluster-selection) and
+`--node/-n NODE`, and the selection must resolve to exactly one cluster, or the
+command exits 2.
+
+- `nf cluster spi list -C NAME -n NODE [PATH]` lists a directory (the node root
+  without `PATH`). It takes `--format table|json` and `--output FILE`.
+- `nf cluster spi get -C NAME -n NODE PATH [-o DIR] [--force/-y]` saves one file
+  under its own name. `-o` defaults to the output directory (`nf -o` /
+  `NF_OUTPUT_DIR`). The body is streamed to `<name>.part` and renamed on success.
+  An existing file is kept unless `--force/-y` is given.
+- `PATH` is relative to the node root and cannot contain `..` or a leading `/`.
+- Exit codes: 2 for a usage error (bad path, selection not one cluster), 1 for
+  anything else. HTTP 401, 403 and 404 print a hint (credentials, the account's
+  access to the `spi` web service, node name or path).
+
+!!! warning "Not yet verified against a live cluster"
+    The `/spi/<node>/<path>` URL layout, the basic-auth login and the HTML shape
+    of a directory listing come from ONTAP documentation. They have not been
+    verified against a live cluster.
 
 ### utils
 
@@ -750,6 +775,10 @@ nf doctor --api ontap --ssh
 
 # Run an ONTAP CLI command across matching clusters
 nf cluster exec "vol show" -f '{"env":"Prod"}'
+
+# List and download node files over the SPI (one cluster)
+nf cluster spi list -C c1 -n node1 etc/log
+nf cluster spi get -C c1 -n node1 etc/log/ems -o ./logs
 
 # Convert a SQLite database produced by `metrics dump --source dii` to Excel
 nf utils sqlite-to-excel cluster1_2025-04-13_metrics.db

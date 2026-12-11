@@ -408,6 +408,25 @@ filename = "all.json"
 
 ---
 
+### 6. SpiClient (Node Files over the SPI)
+
+`SpiClient` lists and downloads files that a node serves under `/spi`, such as logs and core dumps. It uses basic auth with the cluster's stored credentials, the configured TLS verification and fingerprint pinning, like `ONTAPAPIClient`.
+
+```python
+from pynetappfoundry.clients.ontap import SpiClient
+
+client = SpiClient.from_config(name, details, config)
+for entry in client.list("node1", "etc/log"):
+    print(entry.path, entry.is_dir)
+result = client.download("node1", "etc/log/ems", Path("./logs"))
+```
+
+The CLI is `nf cluster spi list|get` (see the [CLI reference](../reference/cli.md#cluster)).
+
+**Assumptions.** The `/spi/<node>/<path>` URL layout, basic auth and the listing format come from ONTAP documentation and have not been verified against a live cluster in this repository. The listing parser expects an autoindex-style page: each entry an `<a href>`, directories ending in `/`.
+
+---
+
 ## Decision Matrix
 
 Use this matrix to choose the right pattern:
@@ -430,6 +449,7 @@ Use this matrix to choose the right pattern:
 | Query DII metrics | `APIWrapper` | DII uses different API |
 | Custom REST endpoint | `APIWrapper` | Flexible, schema-validated |
 | Interactive troubleshooting | `ONTAPCLI` | Familiar CLI interface |
+| Download a node log or core file | `SpiClient` | Streams node files over `/spi`; REST and SSH have no file transfer |
 
 ## Configuration Flow
 
