@@ -9,6 +9,8 @@ tags:
 
 # Plan: Add `nf cache query` Command
 
+**Status: complete.** The command shipped and now lives at `nf data query` (#1234). This page is kept as a record of the plan.
+
 ## Summary
 
 Create a new `nf cache query` command to query specific fields from cached cluster metadata using dot notation. Supports querying single clusters, all clusters, or a filtered subset.

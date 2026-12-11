@@ -674,7 +674,7 @@ To add one:
    [Cache System Reference](../reference/cache.md#sqlite-database-schema-versioning)).
 4. If no field identifies a record on its own, add a key field derived in a
    model validator and a `_DIFF_OVERRIDES` entry in `src/pynetappfoundry/cache/diff.py`, so that
-   `nf cache diff` can match records. `OntapSvmWebService.service_key` is
+   `nf cache cluster history diff` can match records. `OntapSvmWebService.service_key` is
    `vserver/name`.
 
 The private CLI is not a versioned API. If a later ONTAP release renames a

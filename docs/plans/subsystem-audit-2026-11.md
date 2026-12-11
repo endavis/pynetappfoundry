@@ -305,16 +305,16 @@ can open two SSH sessions for one cluster. Hoist one locked helper into the base
 
 | Where | Drift | Status |
 | :--- | :--- | :--- |
-| ADR-0018 | Says `SCHEMA_VERSION` is "currently `5`". `src/pynetappfoundry/cache/db.py` is 8. | verified |
+| ADR-0018 | Says `SCHEMA_VERSION` is "currently `5`". `src/pynetappfoundry/cache/db.py` is 8. | fixed in #902 |
 | ADR-0015 §3 | Client-layer pagination is described but not implemented (B4). | verified |
 | ADR-0008 | Mentions a `models/occm/` that does not exist. | reported |
-| ADR-0021, `docs/development/cache-models.md:628` | `nf cache diff`. The real command is `nf cache history diff`. | reported |
-| `docs/reference/config-schema.md:312` | `nf events azevents`. The real command is `nf events save-azure`. | reported |
+| ADR-0021, `docs/development/cache-models.md:628` | `nf cache diff`. The real command is `nf cache history diff`. | fixed in #902 (now `nf cache cluster history diff`) |
+| `docs/reference/config-schema.md:312` | `nf events azevents`. The real command is `nf events save-azure`. | fixed in #902 |
 | `src/pynetappfoundry/cache/__init__.py` comment | "This PR lands only two DII endpoints…" is stale. | reported |
-| `ClusterMetadataDB.__init__` docstring | Wrong path (`{data_dir}/cache/…` vs `config_dir/.cache`). | reported |
-| `docs/plans/cache-query-command.md`, `first-pass-refactor.md` | The work has shipped. Mark them done or archive them. | reported |
-| `docs/todo.txt` | Untracked free-form TODOs. Convert them to issues or delete them. | reported |
-| Console | No usage or reference page. The only doc is ADR-0019, while 5 open issues target it. | reported |
+| `ClusterMetadataDB.__init__` docstring | Wrong path (`{data_dir}/cache/…` vs `config_dir/.cache`). | fixed in #902 |
+| `docs/plans/cache-query-command.md`, `first-pass-refactor.md` | The work has shipped. Mark them done or archive them. | fixed in #902 |
+| docs/todo.txt (deleted) | Untracked free-form TODOs. Convert them to issues or delete them. | fixed in #902 (issues #1260-#1264; the system check is #91) |
+| Console | No usage or reference page. The only doc is ADR-0019, while 5 open issues target it. | fixed in #902 (`docs/usage/console.md`) |
 
 ## Test gaps
 
