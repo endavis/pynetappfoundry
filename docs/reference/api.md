@@ -44,6 +44,15 @@ REST API client for ONTAP clusters.
       show_root_heading: true
       show_source: false
 
+### SpiClient
+
+Client for node files served under `/spi`. The URL layout, auth and listing format come from ONTAP documentation and are not yet verified against a live cluster.
+
+::: pynetappfoundry.clients.ontap.spi.SpiClient
+    options:
+      show_root_heading: true
+      show_source: false
+
 ### ONTAPCLI
 
 SSH CLI client for ONTAP clusters.

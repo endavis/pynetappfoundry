@@ -3,6 +3,7 @@
 import click
 
 from pynetappfoundry.cli.commands.cluster.exec import exec_command
+from pynetappfoundry.cli.commands.cluster.spi import spi
 
 
 @click.group()
@@ -12,3 +13,4 @@ def cluster() -> None:
 
 
 cluster.add_command(exec_command)
+cluster.add_command(spi)
