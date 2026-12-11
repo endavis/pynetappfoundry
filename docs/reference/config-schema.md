@@ -556,7 +556,7 @@ enc = "cluster_password"      # Optional: Override default password
 
 - **`verify_ssl` / `ca_bundle`**: Precedence is cluster `ca_bundle`, cluster `verify_ssl`, global `ca_bundle` (`ontapapi.toml`), global `verify_ssl`, then off. A cluster `verify_ssl = false` turns off a global `ca_bundle`. With validation on, no TLS fingerprint is pinned.
 
-- **`cloud`**: When set to `"azure"` (case-insensitive), enables Azure-specific features like scheduled maintenance event checking via the `nf events azevents` command.
+- **`cloud`**: When set to `"azure"` (case-insensitive), enables Azure-specific features like scheduled maintenance event checking via the `nf events save-azure` command.
 - **`name`**: Auto-populated from the TOML section key if not specified (e.g., `[clusters.MY-CLUSTER]` sets `name = "MY-CLUSTER"`).
 
 ---

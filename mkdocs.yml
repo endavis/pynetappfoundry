@@ -125,6 +125,7 @@ nav:
       - Basics: usage/basics.md
       - CLI Guide: usage/cli.md
       - ONTAP Access Patterns: usage/ontap-access-patterns.md
+      - Console: usage/console.md
       - Console Agent: usage/console-agent.md
       - Cluster Resolver: usage/cluster-resolver.md
       - Report Cloud Details: usage/report-cloud-details.md

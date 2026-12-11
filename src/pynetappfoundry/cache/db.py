@@ -310,8 +310,8 @@ class ClusterMetadataDB(SQLiteDB):
 
         Args:
             db_path: Direct path to database file (for testing).
-            config: Configuration object with data_dir path.
-                   If provided, uses {data_dir}/cache/cluster_metadata.db.
+            config: Configuration object. If provided, uses
+                   {config_dir}/.cache/cluster_metadata.db.
 
         Raises:
             ValueError: If neither db_path nor config is provided.
@@ -345,7 +345,7 @@ class ClusterMetadataDB(SQLiteDB):
     # ------------------------------------------------------------------
 
     def _create_schema(self) -> None:
-        """Create all tables for a fresh v2 database."""
+        """Create all tables for a fresh database at the current ``SCHEMA_VERSION``."""
         # Envelope table
         self.conn.execute(ENVELOPE_DDL)
 

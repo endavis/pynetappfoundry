@@ -27,14 +27,14 @@ ONTAP also exposes CLI commands through its private CLI REST passthrough: `GET /
 1. **Collect CLI-only ONTAP data through the private CLI REST passthrough**, not SSH, when the command is available there. The `TypeMapping.api_endpoint` is the passthrough path (for example `/private/cli/vserver/services/web?fields=vserver,name,enabled`), so the generic `fetch()` → `get_all_records()` → `parse_api_response()` path collects it.
 2. **Hand-write the model and mapping at the URL-tree path** ([ADR-0007](0007-url-tree-model-registry.md)): `models/ontap/private/cli/<command path>/model.py` and `cache/ontap/private/cli/<command path>/mapping.py`.
 3. **Treat the fetch as optional.** If the call fails, the collector logs at debug level and stores an empty list, as it already does for `cloud_targets`.
-4. **Give records without a unique field a derived key field** for `nf cache diff`, filled by a model validator. `OntapSvmWebService.service_key` is `vserver/name`.
+4. **Give records without a unique field a derived key field** for `nf cache cluster history diff`, filled by a model validator. `OntapSvmWebService.service_key` is `vserver/name`.
 
 ## Rationale
 
 - **REST over SSH.** The passthrough reuses the REST client, its credentials, pagination and parallel collection, and returns JSON. SSH would need credentials for SSH on every cluster and a text parser per command, as cloud metadata does.
 - **URL-tree placement.** Codegen writes only paths in the spec and never deletes files, so a hand-written model under `private/cli/` cannot be overwritten. The path still says where the data comes from, as ADR-0007 intends.
 - **Optional fetch.** Access to the private CLI depends on the user's role. One missing dataset should not abort the refresh of everything else.
-- **Derived key field, not a property.** `nf cache diff` requires its key to be a model field (`test_all_key_fields_exist_on_model`). Deriving it in a validator keeps it consistent with `vserver` and `name` even when it is loaded from the cache.
+- **Derived key field, not a property.** `nf cache cluster history diff` requires its key to be a model field (`test_all_key_fields_exist_on_model`). Deriving it in a validator keeps it consistent with `vserver` and `name` even when it is loaded from the cache.
 
 ## Consequences
 

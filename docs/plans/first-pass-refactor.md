@@ -9,6 +9,8 @@ tags:
 
 # PyNetAppFoundry Code Review & Improvement Plan
 
+**Status: complete.** Every item has shipped. Item 7's remaining recommendations, response validation and retry with exponential backoff, are `validate_response` and `RetryConfig` in `src/pynetappfoundry/clients/openapi.py`. This page is kept as a record of the plan.
+
 ## Executive Summary
 
 This is a NetApp ONTAP administration library with CLI (`nf`). While well-structured for a "personal playground," it has several areas needing attention before being production-ready.
