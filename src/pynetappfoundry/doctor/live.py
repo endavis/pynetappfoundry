@@ -444,12 +444,16 @@ def _check_dii_rw(
     return CheckResult(subject, CheckStatus.OK, f"{label}: connected")
 
 
-PROBE_QUERY = "query DoctorProbe { volumes(pageSize: 1) { cursor } }"
+PROBE_QUERY = "query DoctorProbe { clusters(pageSize: 1) { cursor } }"
 """The one Digital Advisor document doctor sends: it needs a valid token, no filters, and
 fetches no customer field."""
 
 _DA_SET_REFRESH = "nf config set-credential --setting digitaladvisorapi.refresh_token"
 _DA_SET_PAT = "nf config set-credential --setting digitaladvisorapi.personal_access_token"
+_DA_PAT_RENEW_HINT = (
+    "The personal access token was rejected; renew it before the refresh token's 90-day "
+    f"login window ends: {_DA_SET_PAT}"
+)
 
 
 class _RecordingProvider:
@@ -528,9 +532,10 @@ def _digitaladvisor_failure(
         )
     if isinstance(exc, DigitalAdvisorQueryError):
         codes = ", ".join(exc.codes) or "no code"
+        server = "; ".join(m for m in exc.messages if m)
         return (
             f"query rejected ({codes})",
-            "Re-run with --debug for the traceback.",
+            f"The server said: {server}" if server else "The server gave no error message.",
             CheckStatus.ERROR,
         )
     if isinstance(exc, DigitalAdvisorError):
@@ -572,6 +577,7 @@ def check_digitaladvisor(
         return []
     subject = "live.digitaladvisor"
     name = "Digital Advisor"
+    from pynetappfoundry.clients.digitaladvisor import DigitalAdvisorAuthError
     from pynetappfoundry.clients.digitaladvisor.api import (
         DigitalAdvisorAPIClient,
         build_token_provider,
@@ -615,6 +621,12 @@ def check_digitaladvisor(
             refresh_failed=recorder is not None and recorder.refresh_failed,
             fell_back=recorder is not None and bool(getattr(recorder, "fell_back", False)),
         )
+        if (
+            recorder is not None
+            and bool(getattr(recorder, "fell_back", False))
+            and not isinstance(e, DigitalAdvisorAuthError)
+        ):
+            hint = f"{hint} {_DA_PAT_RENEW_HINT}" if hint else _DA_PAT_RENEW_HINT
         label = f"{name}: {detail}"
         errors = (label,) if status is CheckStatus.ERROR else ()
         return [CheckResult(subject, status, label, errors, hint)]
@@ -626,10 +638,7 @@ def check_digitaladvisor(
             CheckResult(subject, CheckStatus.OK, f"{name}: token works (personal access token)")
         ]
     status = CheckStatus.WARNING if fell_back else CheckStatus.OK
-    pat_hint = (
-        "The personal access token was rejected; renew it before the refresh token's 90-day "
-        f"login window ends: {_DA_SET_PAT}"
-    )
+    pat_hint = _DA_PAT_RENEW_HINT
     prefix = f"{name}: token works via the refresh_token fallback" if fell_back else ""
     if not persisted:
         label = (
