@@ -57,12 +57,14 @@ class NfGroup(click.Group):
     "-o",
     type=click.Path(),
     default="",
-    help="Output directory path.",
+    envvar="NF_OUTPUT_DIR",
+    help="Output directory path. Can also be set via NF_OUTPUT_DIR env var.",
 )
 @click.option(
     "--debug/--no-debug",
     default=False,
-    help="Enable debug logging.",
+    envvar="NF_DEBUG",
+    help="Enable debug logging. Can also be set via NF_DEBUG env var (1/true).",
 )
 @click.pass_context
 def nf(ctx: click.Context, config_dir: str, output_dir: str, debug: bool) -> None:

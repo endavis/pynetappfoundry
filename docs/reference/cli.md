@@ -981,8 +981,10 @@ New fields will have empty/default values until the cluster is refreshed.
 | Variable | Description |
 |----------|-------------|
 | `NF_CONFIG_DIR` | Default configuration directory |
-| `NF_OUTPUT_DIR` | Default output directory |
-| `NF_DEBUG` | Enable debug mode (1/true) |
+| `NF_OUTPUT_DIR` | Default output directory (same as `--output-dir`) |
+| `NF_DEBUG` | Enable debug logging (`1`/`true`/`yes`; same as `--debug`) |
+
+An explicit command-line option overrides its environment variable, so `--no-debug` wins over `NF_DEBUG=1`.
 
 ## Exit Codes
 
