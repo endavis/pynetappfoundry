@@ -521,7 +521,7 @@ PAT = "PLACEHOLDER-pat-token"
 OLD_REFRESH = "PLACEHOLDER-old-refresh"
 NEW_REFRESH = "PLACEHOLDER-new-refresh"
 NEW_ACCESS = make_jwt(time.time() + 7200, {"tag": "new"})
-OK_BODY = {"volumes": {"cursor": None}}
+OK_BODY = {"clusters": {"cursor": None}}
 PERSIST = "pynetappfoundry.clients.digitaladvisor.api.make_token_persister"
 
 
@@ -803,7 +803,7 @@ def test_da_failures_make_one_attempt(
     _no_token_in(results)
 
 
-def test_da_query_error_shows_the_code_not_the_message(tmp_path: Path) -> None:
+def test_da_query_error_shows_the_code_and_the_server_message(tmp_path: Path) -> None:
     config = _da_config(tmp_path, pat=True)
     body = {"errors": [{"message": SENTINEL, "extensions": {"code": "GRAPHQL_VALIDATION_FAILED"}}]}
     session = session_with(response(200, body))
@@ -811,7 +811,35 @@ def test_da_query_error_shows_the_code_not_the_message(tmp_path: Path) -> None:
     results = check_digitaladvisor(config, None, session=session)
 
     assert results[0].label == "Digital Advisor: query rejected (GRAPHQL_VALIDATION_FAILED)"
-    assert SENTINEL not in _rendered(results)
+    assert SENTINEL in (results[0].hint or "")
+    assert "--debug" not in (results[0].hint or "")
+    _no_token_in(results)
+
+
+def test_da_query_error_without_message_has_a_generic_hint(tmp_path: Path) -> None:
+    config = _da_config(tmp_path, pat=True)
+    body = {"errors": [{"extensions": {"code": "BAD"}}]}
+    session = session_with(response(200, body))
+
+    results = check_digitaladvisor(config, None, session=session)
+
+    assert results[0].status is CheckStatus.ERROR
+    assert results[0].hint == "The server gave no error message."
+
+
+def test_da_fallback_then_query_error_keeps_the_pat_renewal_hint(tmp_path: Path) -> None:
+    config = _da_config(tmp_path, both=True, access=_stored())
+    body = {"errors": [{"message": SENTINEL, "extensions": {"code": "BAD"}}]}
+    session = session_with(unauthenticated(), response(200, body))
+
+    results = check_digitaladvisor(config, None, session=session)
+
+    assert results[0].status is CheckStatus.ERROR
+    assert results[0].label == "Digital Advisor: query rejected (BAD)"
+    hint = results[0].hint or ""
+    assert SENTINEL in hint
+    assert "digitaladvisorapi.personal_access_token" in hint
+    _no_token_in(results)
 
 
 def test_da_unconfigured_or_scoped_has_no_rows(tmp_path: Path) -> None:
