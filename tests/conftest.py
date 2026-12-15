@@ -3,10 +3,11 @@
 import os
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import click.globals
 import pytest
 from hypothesis import HealthCheck, settings
 
@@ -210,3 +211,35 @@ def _isolated_git_config(
     config.write_text("", encoding="utf-8")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+def _isolated_click_stack() -> Generator[None]:
+    """Run with an empty click context stack, then restore the previous one.
+
+    Click keeps the stack in ``click.globals._local.stack``, a ``threading.local``
+    whose ``stack`` attribute only exists once a context has been pushed.
+    """
+    local = click.globals._local
+    had_stack = hasattr(local, "stack")
+    previous = getattr(local, "stack", None)
+    local.stack = []
+    try:
+        yield
+    finally:
+        if had_stack:
+            local.stack = previous
+        else:
+            del local.stack
+
+
+@pytest.fixture(autouse=True)
+def _isolated_click_context() -> Iterator[None]:
+    """Give every test an empty click context stack (#1272).
+
+    mutmut runs the tests inside its own click command, so
+    ``click.get_current_context(silent=True)`` returns mutmut's context and a
+    test that writes to it (``resolve_output`` sets ``ctx.meta``) leaks into
+    later tests. Plain pytest has no ambient context, so the leak only shows
+    under mutmut.
+    """
+    yield from _isolated_click_stack()
