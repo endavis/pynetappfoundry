@@ -143,3 +143,140 @@ diff = '''
 -        "",
 +        None,
 '''
+
+# --- clients.openapi (#1280) ---
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "x__load_spec"
+reason = "Python's codec lookup is case-insensitive, so UTF-8 and utf-8 open the same codec."
+diff = '''
+-    with open(spec_path, encoding="utf-8") as f:
++    with open(spec_path, encoding="UTF-8") as f:
+'''
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "xǁAPIWrapperǁ_operation_server_path"
+reason = "servers is reassigned from operation.get('servers') when the operation is a dict; otherwise its only read is `if not servers`, where None and the empty string are both falsy, and that branch reassigns it from the path item."
+diff = '''
+-    servers: Any = None
++    servers: Any = ""
+'''
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "xǁAPIWrapperǁ_format_path"
+reason = "The method's only use is _operation_server_path, which lower-cases it before the lookup, so GET and get select the same operation."
+diff = '''
+-    method: str = "GET",
++    method: str = "get",
+'''
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "xǁAPIWrapperǁ_extract_parameters"
+reason = "The default is followed by `or []`, so a None default yields the same empty list."
+diff = '''
+-    params = op.get("parameters", []) or []
++    params = op.get("parameters", None) or []
+'''
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "xǁAPIWrapperǁ_extract_parameters"
+reason = "The default is followed by `or []`, so no default (None) yields the same empty list."
+diff = '''
+-    params = op.get("parameters", []) or []
++    params = op.get("parameters", ) or []
+'''
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "xǁAPIWrapperǁ_build_sample_from_schema"
+reason = "t == 'object' only decides the branch when the schema has no properties; the object branch then returns an empty dict and the fallback at the end returns an equal empty dict."
+diff = '''
+-    if t == "object" or ("properties" in schema):
++    if t == "XXobjectXX" or ("properties" in schema):
+'''
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "xǁAPIWrapperǁ_build_sample_from_schema"
+reason = "t == 'object' only decides the branch when the schema has no properties; the object branch then returns an empty dict and the fallback at the end returns an equal empty dict."
+diff = '''
+-    if t == "object" or ("properties" in schema):
++    if t == "OBJECT" or ("properties" in schema):
+'''
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "xǁAPIWrapperǁlist_endpoints"
+reason = "path iterates over the keys of api_spec['paths'], so .get always finds it and the default is never used."
+diff = '''
+-        methods = self.api_spec["paths"].get(path, {})
++        methods = self.api_spec["paths"].get(path, None)
+'''
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "xǁAPIWrapperǁlist_endpoints"
+reason = "path iterates over the keys of api_spec['paths'], so .get always finds it and the default is never used."
+diff = '''
+-        methods = self.api_spec["paths"].get(path, {})
++        methods = self.api_spec["paths"].get(path, )
+'''
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "xǁAPIWrapperǁsuggest_parameters"
+reason = "The first statement upper-cases the method, so a default of get becomes GET before any use."
+diff = '''
+-def suggest_parameters(self, path_template: str, method: str = "GET") -> dict[str, Any]:
++def suggest_parameters(self, path_template: str, method: str = "get") -> dict[str, Any]:
+'''
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "xǁAPIWrapperǁcall_endpoint"
+reason = "The first statement upper-cases the method, so a default of get becomes GET before any use."
+diff = '''
+-    method: str = "GET",
++    method: str = "get",
+'''
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "xǁAPIWrapperǁget_all_records"
+reason = "effective_retry is only passed to _execute_request_with_retry, which itself replaces a None retry_config with self.retry_config, so passing retry_config unchanged selects the same config."
+diff = '''
+-    effective_retry = retry_config if retry_config is not None else self.retry_config
++    effective_retry = retry_config if (retry_config is not None) or True else self.retry_config
+'''
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "xǁAPIWrapperǁ_execute_request_with_retry"
+reason = "tenacity calls retry_error_callback only after an attempt, when retry_state.outcome is set, so this raise is unreachable and its message is never seen."
+diff = '''
+-            raise RuntimeError("retry finished without an outcome")
++            raise RuntimeError(None)
+'''
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "xǁAPIWrapperǁ_execute_request_with_retry"
+reason = "tenacity calls retry_error_callback only after an attempt, when retry_state.outcome is set, so this raise is unreachable and its message is never seen."
+diff = '''
+-            raise RuntimeError("retry finished without an outcome")
++            raise RuntimeError("XXretry finished without an outcomeXX")
+'''
+
+[[accepted]]
+module = "pynetappfoundry.clients.openapi"
+function = "xǁAPIWrapperǁ_execute_request_with_retry"
+reason = "tenacity calls retry_error_callback only after an attempt, when retry_state.outcome is set, so this raise is unreachable and its message is never seen."
+diff = '''
+-            raise RuntimeError("retry finished without an outcome")
++            raise RuntimeError("RETRY FINISHED WITHOUT AN OUTCOME")
+'''

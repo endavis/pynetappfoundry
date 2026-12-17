@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import codecs
 import json
+import logging
+from concurrent.futures import Future
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -1902,3 +1906,827 @@ class TestOperationServers:
         wrapper = _make_servers_wrapper(tmp_path, _servers_spec(), base_api_path="/fb")
         assert wrapper._format_path("/nope", None) == "/fb/nope"
         assert wrapper._operation_server_path("/nope", "GET") is None
+
+
+# ---------------------------------------------------------------------------
+# Mutation triage tests (#1280)
+#
+# Compare samples with json.dumps(sort_keys=True): 0.0 == False == 0 in Python,
+# so a plain dict compare would let type-changing mutants through.
+# ---------------------------------------------------------------------------
+
+
+def _js(value: Any) -> str:
+    """Type-strict canonical form for comparing JSON-like values."""
+    return json.dumps(value, sort_keys=True)
+
+
+def _spec_wrapper(
+    tmp_path: Path, spec: dict[str, Any], name: str = "triage_spec.json", **kwargs: Any
+) -> APIWrapper:
+    """Write ``spec`` under ``tmp_path`` and wrap it."""
+    spec_path = tmp_path / name
+    spec_path.write_text(json.dumps(spec))
+    kwargs.setdefault("base_url", "https://api.example.com")
+    return APIWrapper(api_json_file=str(spec_path), **kwargs)
+
+
+def _ok_response(data: Any = None, status_code: int = 200) -> MagicMock:
+    """Mock HTTP response whose json() returns ``data``."""
+    resp = MagicMock()
+    resp.status_code = status_code
+    resp.json.return_value = {} if data is None else data
+    resp.text = "{}"
+    resp.content = b"{}"
+    resp.raise_for_status.return_value = None
+    return resp
+
+
+def _messages(caplog: pytest.LogCaptureFixture, level: int) -> list[str]:
+    """Messages of the records logged at exactly ``level``."""
+    return [r.getMessage() for r in caplog.records if r.levelno == level]
+
+
+def _responses_spec() -> dict[str, Any]:
+    """Spec whose GET /users returns an object that requires ``users``."""
+    schema = {
+        "type": "object",
+        "required": ["users"],
+        "properties": {"users": {"type": "array", "items": {"type": "object"}}},
+    }
+    return {
+        "swagger": "2.0",
+        "basePath": "/api/v1",
+        "paths": {
+            "/users": {
+                "get": {
+                    "responses": {
+                        "200": {"content": {"application/json": {"schema": schema}}},
+                        "default": {
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "properties": {"error": {"type": "string"}},
+                                    }
+                                }
+                            }
+                        },
+                    }
+                }
+            }
+        },
+    }
+
+
+class TestTriageValidationText:
+    """Exact text of response validation errors."""
+
+    def _strict(self, tmp_path: Path) -> APIWrapper:
+        return _spec_wrapper(
+            tmp_path,
+            _responses_spec(),
+            validation_config=ValidationConfig(enabled=True, strict=True),
+        )
+
+    def test_required_failure_text(self, tmp_path: Path) -> None:
+        wrapper = self._strict(tmp_path)
+        with pytest.raises(ResponseValidationError) as info:
+            wrapper.validate_response("/users", "GET", 200, {"invalid": "data"})
+        assert info.value.validation_error == "'required' failed at (root)"
+        assert str(info.value) == (
+            "[api] Response validation failed for GET /users status 200: "
+            "'required' failed at (root)"
+        )
+
+    def test_nested_path_failure_text(self, tmp_path: Path) -> None:
+        wrapper = self._strict(tmp_path)
+        with pytest.raises(ResponseValidationError) as info:
+            wrapper.validate_response("/users", "GET", 200, {"users": [1]})
+        assert info.value.validation_error == "'type' failed at users/0"
+
+
+class TestTriageLoadSpec:
+    """The spec file is decoded as UTF-8."""
+
+    def test_spec_opened_as_utf8(self, tmp_path: Path) -> None:
+        spec = {"paths": {"/u": {"get": {"summary": "Café ☃ list"}}}}
+        spec_path = tmp_path / "unicode_spec.json"
+        spec_path.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        with patch("pynetappfoundry.clients.openapi.open", wraps=open, create=True) as spy:
+            wrapper = APIWrapper(api_json_file=str(spec_path), base_url="https://api.example.com")
+        assert codecs.lookup(spy.call_args.kwargs["encoding"]).name == "utf-8"
+        assert wrapper.api_spec["paths"]["/u"]["get"]["summary"] == "Café ☃ list"
+
+
+class TestTriageInit:
+    """Constructor defaults and warnings."""
+
+    def test_default_timeout_is_30(self, spec_file: Path) -> None:
+        session = requests.Session()
+        wrapper = APIWrapper(
+            api_json_file=str(spec_file), base_url="https://api.example.com", session=session
+        )
+        with patch.object(session, "request", return_value=_ok_response()) as mock_request:
+            wrapper.call_endpoint("/items")
+        assert mock_request.call_args.kwargs["timeout"] == 30.0
+
+    def test_operation_servers_off_by_default(self, tmp_path: Path) -> None:
+        wrapper = _spec_wrapper(tmp_path, _servers_spec(), base_api_path="/x")
+        assert wrapper._format_path("/orgs", None) == "/x/orgs"
+
+    def test_no_base_path_anywhere_warns(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        wrapper = _spec_wrapper(tmp_path, {"paths": {}})
+        assert wrapper.base_api_path == ""
+        assert _messages(caplog, logging.WARNING) == [
+            "[api] No base api path found for base_url: https://api.example.com"
+        ]
+
+    def test_given_base_path_does_not_warn(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        _spec_wrapper(tmp_path, {"paths": {}}, base_api_path="/given")
+        assert _messages(caplog, logging.WARNING) == []
+
+    def test_base_url_keeps_non_slash_trailing_chars(self, tmp_path: Path) -> None:
+        wrapper = _make_servers_wrapper(
+            tmp_path, _servers_spec(), base_url="https://api.example.com/gwX/"
+        )
+        assert _called_url(wrapper, "/orgs") == ("https://api.example.com/gwX/v1/management/orgs")
+
+    def test_suggest_parameters_default_headers(self, api_wrapper: APIWrapper) -> None:
+        headers = api_wrapper.suggest_parameters("/users")["headers"]
+        assert headers["Content-Type"] == "application/json"
+
+
+class TestTriageGetOperation:
+    """_get_operation error logging."""
+
+    def test_unknown_path(self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture) -> None:
+        caplog.set_level(logging.DEBUG)
+        assert api_wrapper._get_operation("/nope", "GET") == {}
+        assert "[api] _get_operation: did not find /nope" in _messages(caplog, logging.ERROR)
+
+    def test_unknown_method(
+        self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        assert api_wrapper._get_operation("/users", "PATCH") == {}
+        errors = _messages(caplog, logging.ERROR)
+        assert len(errors) == 1
+        assert "_get_operation" in errors[0]
+        assert "/users" in errors[0]
+        assert "did not find" not in errors[0]
+
+    def test_known_operation_logs_nothing(
+        self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        assert api_wrapper._get_operation("/users", "GET")["summary"] == "List users"
+        assert _messages(caplog, logging.ERROR) == []
+
+
+class TestTriageOperationServers:
+    """Edge cases of per-operation servers."""
+
+    def test_spec_without_paths(self, tmp_path: Path) -> None:
+        wrapper = _make_servers_wrapper(tmp_path, {"openapi": "3.0.0"}, base_api_path="/fb")
+        assert wrapper._operation_server_path("/x", "GET") is None
+        assert wrapper._format_path("/x", None) == "/fb/x"
+
+    @pytest.mark.parametrize(
+        "servers",
+        [[], {"url": "/s"}, ["/s"]],
+        ids=["empty-list", "dict", "non-dict-entry"],
+    )
+    def test_malformed_path_level_servers(self, tmp_path: Path, servers: Any) -> None:
+        spec = {"paths": {"/a": {"servers": servers, "get": {}}}}
+        wrapper = _make_servers_wrapper(tmp_path, spec, base_api_path="/fb")
+        assert wrapper._operation_server_path("/a", "GET") is None
+        assert wrapper._format_path("/a", None) == "/fb/a"
+
+    def test_variable_in_server_path(self, tmp_path: Path) -> None:
+        spec = {
+            "paths": {
+                "/p": {
+                    "get": {
+                        "servers": [
+                            {
+                                "url": "https://srv.example.com/{ver}/api/",
+                                "variables": {"ver": {"default": "v2"}},
+                            }
+                        ]
+                    },
+                    "post": {
+                        "servers": [
+                            {
+                                "url": "https://srv.example.com/{a}/{b}",
+                                "variables": {
+                                    "a": {"default": "x"},
+                                    "b": {"default": 3},
+                                    "c": "junk",
+                                },
+                            }
+                        ]
+                    },
+                }
+            }
+        }
+        wrapper = _make_servers_wrapper(tmp_path, spec)
+        assert _called_url(wrapper, "/p") == "https://api.example.com/v2/api/p"
+        assert _called_url(wrapper, "/p", "POST") == "https://api.example.com/x/3/p"
+
+    def test_variable_without_default_is_left_alone(self, tmp_path: Path) -> None:
+        spec = {
+            "paths": {
+                "/p": {
+                    "get": {
+                        "servers": [
+                            {
+                                "url": "https://srv.example.com/{ver}/x",
+                                "variables": {"ver": {"enum": ["a"]}},
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+        wrapper = _make_servers_wrapper(tmp_path, spec)
+        assert wrapper._operation_server_path("/p", "GET") == "/{ver}/x"
+
+    def test_only_slashes_are_stripped(self, tmp_path: Path) -> None:
+        spec = {
+            "paths": {
+                "/p": {"get": {"servers": [{"url": "https://srv.example.com/apiX/"}]}},
+                "/plain": {"get": {}},
+            }
+        }
+        wrapper = _make_servers_wrapper(tmp_path, spec, base_api_path="/fbX/")
+        assert wrapper._operation_server_path("/p", "GET") == "/apiX"
+        assert wrapper._format_path("/plain", None) == "/fbX/plain"
+
+    def test_format_path_default_method(self, tmp_path: Path) -> None:
+        wrapper = _make_servers_wrapper(tmp_path, _servers_spec())
+        assert wrapper._format_path("/orgs", None) == "/v1/management/orgs"
+
+
+class TestTriageRequestSchema:
+    """Request schema lookups and their error logs."""
+
+    def test_missing_content_logs_for_default_method(
+        self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        expected = "[api] _get_request_schema: no content for /items:GET"
+        assert api_wrapper.get_request_schema_for_endpoint("/items") is None
+        assert _messages(caplog, logging.ERROR) == [expected]
+        caplog.clear()
+        assert api_wrapper.validate_body("/items", body={"a": 1}) is True
+        assert _messages(caplog, logging.ERROR) == [expected]
+
+    def test_present_content_logs_nothing(
+        self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        assert api_wrapper.get_request_schema_for_endpoint("/users", "POST") is not None
+        assert _messages(caplog, logging.ERROR) == []
+
+    def test_human_readable_fields_and_sample(self, tmp_path: Path) -> None:
+        def body(schema: dict[str, Any]) -> dict[str, Any]:
+            return {"requestBody": {"content": {"application/json": {"schema": schema}}}}
+
+        spec = {
+            "basePath": "/v",
+            "paths": {
+                "/widgets": {
+                    "post": body(
+                        {
+                            "type": "object",
+                            "required": ["name"],
+                            "properties": {
+                                "name": {"type": "string", "description": "Widget name"},
+                                "status": {"type": "string", "enum": ["on", "off"]},
+                                "meta": {"properties": {"k": {"type": "integer"}}},
+                                "blob": {},
+                            },
+                        }
+                    )
+                },
+                "/widgets/bulk": {"put": body({"type": "array", "items": {"type": "string"}})},
+                "/widgets/loose": {"patch": body({"properties": {"a": {"type": "integer"}}})},
+            },
+        }
+        wrapper = _spec_wrapper(tmp_path, spec)
+        result = wrapper.get_request_schema_for_endpoint("/widgets", "POST")
+        assert isinstance(result, dict)
+        assert result["type"] == "object"
+        assert _js(result["fields"]) == _js(
+            {
+                "name": {"type": "string", "required": True, "description": "Widget name"},
+                "status": {
+                    "type": "string",
+                    "required": False,
+                    "description": None,
+                    "enum": ["on", "off"],
+                },
+                "meta": {"type": "object", "required": False, "description": None},
+                "blob": {"type": "unknown", "required": False, "description": None},
+            }
+        )
+        assert _js(result["sample"]) == _js(
+            {
+                "name": "<name>",
+                "__desc__name": "Widget name",
+                "__required__name": True,
+                "status": "on",
+                "meta": "<meta>",
+                "blob": "<blob>",
+            }
+        )
+        bulk = wrapper.get_request_schema_for_endpoint("/widgets/bulk", "PUT")
+        assert _js(bulk) == _js({"type": "array", "fields": {}, "sample": ["<string>"]})
+        loose = wrapper.get_request_schema_for_endpoint("/widgets/loose", "PATCH")
+        assert isinstance(loose, dict)
+        assert loose["type"] == "object"
+
+
+class TestTriageBuildSample:
+    """_build_sample_from_schema output, compared type-strictly."""
+
+    @pytest.mark.parametrize(
+        ("schema", "expected"),
+        [
+            ({"type": "string"}, "<string>"),
+            ({"type": "integer"}, 0),
+            ({"type": "number"}, 0.0),
+            ({"type": "boolean"}, False),
+            ({"type": "null"}, {}),
+            ({}, {}),
+            ({"type": "object"}, {}),
+            ({"type": "array"}, [{}]),
+            ({"oneOf": [{"type": "integer"}, {"type": "string"}]}, 0),
+            ({"properties": {"a": {"type": "integer"}}}, {"a": 0}),
+        ],
+    )
+    def test_top_level(
+        self, api_wrapper: APIWrapper, schema: dict[str, Any], expected: Any
+    ) -> None:
+        assert _js(api_wrapper._build_sample_from_schema(schema)) == _js(expected)
+
+    def test_object_properties(self, api_wrapper: APIWrapper) -> None:
+        schema = {
+            "type": "object",
+            "required": ["n"],
+            "properties": {
+                "n": {"type": "number", "description": "A number"},
+                "flag": {"type": "boolean"},
+                "tags": {"type": "array", "items": {"type": "integer"}},
+                "raw": {"type": "array"},
+                "child": {"type": "object", "properties": {"x": {"type": "integer"}}},
+                "f": {"type": "file"},
+            },
+        }
+        assert _js(api_wrapper._build_sample_from_schema(schema)) == _js(
+            {
+                "n": 0.0,
+                "__desc__n": "A number",
+                "__required__n": True,
+                "flag": False,
+                "tags": [0],
+                "raw": [{}],
+                "child": {"x": 0},
+                "f": None,
+            }
+        )
+
+
+class TestTriageDiscovery:
+    """list_endpoints and suggest_parameters."""
+
+    def test_list_endpoints_description_fallback(self, tmp_path: Path) -> None:
+        spec = {
+            "paths": {
+                "/desc": {
+                    "get": {"description": "Fetch things. Extra detail."},
+                    "put": {"description": "No period here"},
+                    "post": {"operationId": "x"},
+                }
+            }
+        }
+        items = _spec_wrapper(tmp_path, spec).list_endpoints()
+        assert ("/desc", "GET", "Fetch things") in items
+        assert ("/desc", "PUT", "No period here") in items
+        assert [i for i in items if i[0] == "/desc" and i[1] == "POST"] == []
+
+    def test_suggest_parameters_default_method(self, api_wrapper: APIWrapper) -> None:
+        result = api_wrapper.suggest_parameters("/users")
+        assert result["method"] == "GET"
+        assert result["summary"] == "List users"
+
+    def test_suggest_parameters_param_details(self, tmp_path: Path) -> None:
+        spec = {
+            "paths": {
+                "/widgets/{wid}": {
+                    "get": {
+                        "parameters": [
+                            {
+                                "name": "wid",
+                                "in": "path",
+                                "required": True,
+                                "description": "Widget id",
+                                "schema": {"type": "string", "format": "uuid"},
+                            },
+                            {
+                                "name": "since",
+                                "in": "query",
+                                "description": "Lower bound",
+                                "schema": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "enum": ["a"],
+                                },
+                            },
+                        ]
+                    }
+                }
+            }
+        }
+        result = _spec_wrapper(tmp_path, spec).suggest_parameters("/widgets/{wid}")
+        assert _js(result["path_params"]) == _js(
+            [
+                {
+                    "name": "wid",
+                    "in": "path",
+                    "type": "string",
+                    "required": True,
+                    "description": "Widget id",
+                    "enum": None,
+                    "format": "uuid",
+                }
+            ]
+        )
+        assert _js(result["query_params"]) == _js(
+            [
+                {
+                    "name": "since",
+                    "in": "query",
+                    "type": "string",
+                    "required": False,
+                    "description": "Lower bound",
+                    "enum": ["a"],
+                    "format": "date-time",
+                }
+            ]
+        )
+
+    def test_suggest_parameters_body_sample(self, api_wrapper: APIWrapper) -> None:
+        sample = api_wrapper.suggest_parameters("/users", "POST")["body_sample"]
+        assert _js(sample) == _js(
+            {
+                "name": "<name>",
+                "__desc__name": "User name",
+                "__required__name": True,
+                "email": "<email>",
+                "__desc__email": "User email",
+                "age": 0,
+                "active": False,
+            }
+        )
+
+
+class TestTriageResponseSchema:
+    """_get_response_schema and validate_response edge cases."""
+
+    def test_no_schema_logs_debug(
+        self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        result = api_wrapper.validate_response(
+            "/items", "GET", 200, {"a": 1}, validation_config=ValidationConfig(enabled=True)
+        )
+        assert result is True
+        assert "[api] No response schema found for GET /items status 200" in _messages(
+            caplog, logging.DEBUG
+        )
+
+    def test_status_lookup_variants(self, tmp_path: Path) -> None:
+        two_xx = {"type": "object", "title": "two"}
+        four_xx = {"type": "object", "title": "four"}
+        spec = {
+            "paths": {
+                "/r": {
+                    "get": {
+                        "responses": {
+                            "2XX": {"content": {"application/json": {"schema": two_xx}}},
+                            "4XX": {"content": {"application/json": {"schema": four_xx}}},
+                            "200": {"content": {"text/plain": {"schema": {"type": "string"}}}},
+                            "204": {"description": "none"},
+                        }
+                    }
+                }
+            }
+        }
+        wrapper = _spec_wrapper(tmp_path, spec)
+        assert wrapper._get_response_schema("/r", "GET", 201) == two_xx
+        assert wrapper._get_response_schema("/r", "GET", 404) == four_xx
+        assert wrapper._get_response_schema("/r", "GET", 200) is None
+        assert wrapper._get_response_schema("/r", "GET", 204) is None
+
+    def test_non_success_status_skipped(self, tmp_path: Path) -> None:
+        wrapper = _spec_wrapper(
+            tmp_path, _responses_spec(), validation_config=ValidationConfig(enabled=True)
+        )
+        assert wrapper.validate_response("/users", "GET", 300, {"error": 5}) is True
+        assert wrapper.validate_response("/users", "GET", 199, {"error": 5}) is True
+        assert wrapper.validate_response("/users", "GET", 200, {"invalid": 1}) is False
+
+
+class TestTriageRetryCallback:
+    """Log lines written by the retry callback."""
+
+    @staticmethod
+    def _state(outcome: Any, attempt: int = 2) -> Any:
+        return SimpleNamespace(attempt_number=attempt, outcome=outcome)
+
+    def test_exception_outcome(
+        self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        fut: Future[Any] = Future()
+        fut.set_exception(requests.ConnectionError("boom"))
+        api_wrapper._create_retry_callback(RetryConfig())(self._state(fut))
+        assert _messages(caplog, logging.WARNING) == ["[api] Retry attempt 2 after exception: boom"]
+
+    def test_status_code_outcome(
+        self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        resp = requests.Response()
+        resp.status_code = 503
+        fut: Future[Any] = Future()
+        fut.set_result(resp)
+        api_wrapper._create_retry_callback(RetryConfig())(self._state(fut))
+        assert _messages(caplog, logging.WARNING) == [
+            "[api] Retry attempt 2 after status code: 503"
+        ]
+
+    def test_result_without_status_code_logs_nothing(
+        self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        fut: Future[Any] = Future()
+        fut.set_result(object())
+        api_wrapper._create_retry_callback(RetryConfig())(self._state(fut))
+        assert _messages(caplog, logging.WARNING) == []
+
+    def test_no_outcome_logs_nothing(
+        self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        api_wrapper._create_retry_callback(RetryConfig())(self._state(None))
+        assert _messages(caplog, logging.WARNING) == []
+
+
+class TestTriageCallEndpoint:
+    """Request construction and logging in call_endpoint."""
+
+    @pytest.mark.parametrize("retry_enabled", [False, True])
+    def test_request_kwargs(self, spec_file: Path, retry_enabled: bool) -> None:
+        wrapper = APIWrapper(
+            api_json_file=str(spec_file),
+            base_url="https://api.example.com",
+            timeout=7.5,
+            verify_ssl="ca.pem",
+            retry_config=RetryConfig(enabled=retry_enabled),
+        )
+        with patch.object(wrapper.session, "request", return_value=_ok_response()) as mock_request:
+            wrapper.call_endpoint("/users", additional_headers={"X-T": "1"})
+        kwargs = mock_request.call_args.kwargs
+        assert kwargs["headers"]["X-T"] == "1"
+        assert kwargs["timeout"] == 7.5
+        assert kwargs["verify"] == "ca.pem"
+
+    def test_invalid_body_message(self, api_wrapper: APIWrapper) -> None:
+        with pytest.raises(ValueError, match=r"^Request body validation failed\.$"):
+            api_wrapper.call_endpoint("/users", "POST", body={"age": "old"})
+
+    def test_debug_log_lines(self, spec_file: Path, caplog: pytest.LogCaptureFixture) -> None:
+        caplog.set_level(logging.DEBUG)
+        wrapper = APIWrapper(
+            api_json_file=str(spec_file),
+            base_url="https://api.example.com",
+            auth_header={"Authorization": "t"},
+        )
+        with patch.object(wrapper.session, "request", return_value=_ok_response()):
+            wrapper.call_endpoint("/users")
+        debug = _messages(caplog, logging.DEBUG)
+        assert "[api] API Path: /api/v1/users" in debug
+        assert "[api] API URL: https://api.example.com/api/v1/users" in debug
+        assert "[api] /api/v1/users Response Status Code: 200" in debug
+        calling = [m for m in debug if m.startswith("[api] Calling GET https://api.example.com")]
+        assert len(calling) == 1
+        assert "'Authorization': '***'" in calling[0]
+
+    def test_list_query_params_repeat_key(self, api_wrapper: APIWrapper) -> None:
+        with patch.object(
+            api_wrapper, "_execute_request_with_retry", return_value=_ok_response()
+        ) as mocked:
+            api_wrapper.call_endpoint("/users", query_params={"f": ["a", "b"]})
+        assert mocked.call_args.kwargs["url"].endswith("?f=a&f=b")
+
+    def test_strict_valid_response_returned(self, tmp_path: Path) -> None:
+        wrapper = _spec_wrapper(
+            tmp_path,
+            _responses_spec(),
+            validation_config=ValidationConfig(enabled=True, strict=True),
+        )
+        with patch.object(wrapper.session, "request", return_value=_ok_response({"users": []})):
+            assert wrapper.call_endpoint("/users") == {"users": []}
+
+
+class TestTriageGetAllRecords:
+    """get_all_records edge cases."""
+
+    @staticmethod
+    def _wrapper(tmp_path: Path, **kwargs: Any) -> APIWrapper:
+        """Wrapper over a spec where GET and POST /users return an object with records."""
+        schema = {"type": "object", "required": ["records"]}
+        response = {"200": {"content": {"application/json": {"schema": schema}}}}
+        spec = {
+            "basePath": "/api/v1",
+            "paths": {"/users": {"get": {"responses": response}, "post": {"responses": response}}},
+        }
+        kwargs.setdefault("retry_config", RetryConfig(enabled=False))
+        return _spec_wrapper(tmp_path, spec, **kwargs)
+
+    @staticmethod
+    def _next(n: int) -> dict[str, Any]:
+        return {"next": {"href": f"/api/v1/users?start={n}"}}
+
+    def test_default_method_get_in_validation_error(self, tmp_path: Path) -> None:
+        wrapper = self._wrapper(
+            tmp_path, validation_config=ValidationConfig(enabled=True, strict=True)
+        )
+        page1 = {"records": [{"a": 1}], "_links": self._next(2)}
+        with patch.object(wrapper.session, "request") as mock_request:
+            mock_request.side_effect = [_ok_response(page1), _ok_response({"nope": 1})]
+            with pytest.raises(ResponseValidationError) as info:
+                wrapper.get_all_records("/users")
+        assert mock_request.call_args_list[0].args[0] == "GET"
+        assert mock_request.call_args_list[1].args[0] == "GET"
+        assert info.value.method == "GET"
+
+    def test_post_body_and_headers(self, tmp_path: Path) -> None:
+        wrapper = self._wrapper(tmp_path)
+        page1 = {"records": [{"a": 1}], "_links": self._next(2)}
+        body = {"name": "x"}
+        with patch.object(wrapper.session, "request") as mock_request:
+            mock_request.side_effect = [_ok_response(page1), _ok_response({"records": []})]
+            wrapper.get_all_records("/users", "post", body=body, additional_headers={"X-T": "1"})
+        first, second = mock_request.call_args_list
+        assert first.args[0] == "POST"
+        assert second.args[0] == "POST"
+        assert first.kwargs["json"] == body
+        assert second.kwargs["json"] is None
+        assert first.kwargs["headers"]["X-T"] == "1"
+        assert second.kwargs["headers"]["X-T"] == "1"
+
+    def test_per_call_retry_config_reaches_every_request(self, tmp_path: Path) -> None:
+        wrapper = self._wrapper(tmp_path)
+        retry = RetryConfig(enabled=False)
+        page1 = {"records": [{"a": 1}], "_links": self._next(2)}
+        with (
+            patch.object(wrapper.session, "request") as mock_request,
+            patch.object(
+                wrapper,
+                "_execute_request_with_retry",
+                wraps=wrapper._execute_request_with_retry,
+            ) as spy,
+        ):
+            mock_request.side_effect = [_ok_response(page1), _ok_response({"records": []})]
+            wrapper.get_all_records("/users", retry_config=retry)
+        assert spy.call_count == 2
+        assert all(call.kwargs["retry_config"] is retry for call in spy.call_args_list)
+
+    def test_per_call_validation_config_applies(self, tmp_path: Path) -> None:
+        wrapper = self._wrapper(tmp_path)
+        with (
+            patch.object(wrapper.session, "request", return_value=_ok_response({"nope": 1})),
+            pytest.raises(ResponseValidationError),
+        ):
+            wrapper.get_all_records(
+                "/users", validation_config=ValidationConfig(enabled=True, strict=True)
+            )
+
+    def test_strict_valid_second_page_merges(self, tmp_path: Path) -> None:
+        wrapper = self._wrapper(
+            tmp_path, validation_config=ValidationConfig(enabled=True, strict=True)
+        )
+        page1 = {"records": [{"a": 1}], "_links": self._next(2)}
+        with patch.object(wrapper.session, "request") as mock_request:
+            mock_request.side_effect = [_ok_response(page1), _ok_response({"records": [{"a": 2}]})]
+            result = wrapper.get_all_records("/users")
+        assert result["records"] == [{"a": 1}, {"a": 2}]
+
+    def test_list_response_raises_type_error(self, api_wrapper: APIWrapper) -> None:
+        with (
+            patch.object(api_wrapper.session, "request", return_value=_ok_response([])),
+            pytest.raises(TypeError, match="got list"),
+        ):
+            api_wrapper.get_all_records("/users")
+
+    def test_missing_records_key_first_page(self, api_wrapper: APIWrapper) -> None:
+        with patch.object(
+            api_wrapper.session, "request", return_value=_ok_response({"num_records": 0})
+        ):
+            result = api_wrapper.get_all_records("/users")
+        assert result["records"] == []
+        assert result["num_records"] == 0
+
+    def test_missing_records_key_later_page(self, api_wrapper: APIWrapper) -> None:
+        page1 = {"records": [{"a": 1}], "_links": self._next(2)}
+        with patch.object(api_wrapper.session, "request") as mock_request:
+            mock_request.side_effect = [_ok_response(page1), _ok_response({"x": 1})]
+            result = api_wrapper.get_all_records("/users")
+        assert result["records"] == [{"a": 1}]
+
+    def test_max_records_reached_stops_requesting(self, api_wrapper: APIWrapper) -> None:
+        page1 = {"records": [{"a": 1}, {"a": 2}], "_links": self._next(3)}
+        with patch.object(api_wrapper.session, "request") as mock_request:
+            mock_request.return_value = _ok_response(page1)
+            result = api_wrapper.get_all_records(
+                "/users", pagination_config=PaginationConfig(max_records=2)
+            )
+        assert mock_request.call_count == 1
+        assert result["records"] == [{"a": 1}, {"a": 2}]
+
+    def test_absolute_next_link_used_verbatim(self, api_wrapper: APIWrapper) -> None:
+        page1 = {
+            "records": [{"a": 1}],
+            "_links": {"next": {"href": "http://other.example.com/next"}},
+        }
+        with patch.object(api_wrapper.session, "request") as mock_request:
+            mock_request.side_effect = [_ok_response(page1), _ok_response({"records": []})]
+            api_wrapper.get_all_records("/users")
+        assert mock_request.call_args_list[1].args[1] == "http://other.example.com/next"
+
+    def test_two_page_log_lines(
+        self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        page1 = {"records": [{"a": 1}], "_links": self._next(2)}
+        with patch.object(api_wrapper.session, "request") as mock_request:
+            mock_request.side_effect = [_ok_response(page1), _ok_response({"records": [{"a": 2}]})]
+            api_wrapper.get_all_records("/users")
+        debug = _messages(caplog, logging.DEBUG)
+        assert "[api] Page 1: 1 records (total: 1)" in debug
+        assert "[api] Fetching page 2: https://api.example.com/api/v1/users?start=2" in debug
+        assert "[api] Page 2: 1 records (total: 2)" in debug
+        assert "[api] Fetched 2 total records across 2 pages" in _messages(caplog, logging.INFO)
+
+    def test_pagination_disabled_log(
+        self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        with patch.object(
+            api_wrapper.session, "request", return_value=_ok_response({"records": []})
+        ):
+            api_wrapper.get_all_records("/users", pagination_config=PaginationConfig(enabled=False))
+        assert "[api] Pagination disabled, returning first page" in _messages(caplog, logging.DEBUG)
+
+    def test_page_parse_failure_logged(
+        self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        bad = _ok_response()
+        bad.json.side_effect = ValueError("not json")
+        page1 = {"records": [{"a": 1}], "_links": self._next(2)}
+        with patch.object(api_wrapper.session, "request") as mock_request:
+            mock_request.side_effect = [_ok_response(page1), bad]
+            with pytest.raises(TypeError, match="Page 2: failed to parse JSON response"):
+                api_wrapper.get_all_records("/users")
+        assert "[api] Page 2: failed to parse JSON response" in _messages(caplog, logging.ERROR)
+
+    def test_max_pages_warning_only_when_more_pages(
+        self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        pagination = PaginationConfig(max_pages=2)
+        more = {"records": [{"a": 2}], "_links": self._next(3)}
+        page1 = {"records": [{"a": 1}], "_links": self._next(2)}
+        with patch.object(api_wrapper.session, "request") as mock_request:
+            mock_request.side_effect = [_ok_response(page1), _ok_response(more)]
+            api_wrapper.get_all_records("/users", pagination_config=pagination)
+        assert _messages(caplog, logging.WARNING) == [
+            "[api] Pagination stopped at max_pages limit (2). "
+            "Some records may not have been fetched."
+        ]
+        caplog.clear()
+        with patch.object(api_wrapper.session, "request") as mock_request:
+            mock_request.side_effect = [_ok_response(page1), _ok_response({"records": []})]
+            api_wrapper.get_all_records("/users", pagination_config=pagination)
+        assert _messages(caplog, logging.WARNING) == []
