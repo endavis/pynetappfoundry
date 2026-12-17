@@ -1006,7 +1006,11 @@ class TestDiiBackendCallerPathParams:
     def test_wired_mapping_partial_values_raise(self, mock_config: Any) -> None:
         backend = _make_backend(mock_config)
         two_wired = dataclasses.replace(
-            _KID, name="FakeKid990", api_endpoint="/things/{id}/kids/{kid}"
+            _KID,
+            name="FakeKid990",
+            api_endpoint="/things/{id}/kids/{kid}",
+            parent_id_field=None,
+            parent_id_fields=("id", "kid"),
         )
         with (
             patch.object(backend, "_get_api_client") as get_client,

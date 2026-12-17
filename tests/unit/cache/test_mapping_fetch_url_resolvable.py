@@ -216,7 +216,10 @@ class TestUnresolvedReasonPredicate:
         assert _unresolved_reason(_synthetic(endpoint, None), self.SPEC) is not None
 
     def test_flagged_two_placeholders_with_parent(self) -> None:
-        mapping = _synthetic("/a/{x}/b/{y}/c?fields=*", "Parent")
+        # TypeMapping rejects this shape at construction (#1291), so build a valid
+        # mapping and rewrite its endpoint to exercise the predicate on its own.
+        mapping = _synthetic("/a/{x}/c?fields=*", "Parent")
+        object.__setattr__(mapping, "api_endpoint", "/a/{x}/b/{y}/c?fields=*")
         assert _unresolved_reason(mapping, self.SPEC) is not None
 
     def test_passes_two_placeholders_with_two_parent_fields(self) -> None:

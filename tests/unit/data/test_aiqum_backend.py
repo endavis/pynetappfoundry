@@ -551,7 +551,7 @@ class TestPerParent:
         cyclic = _mapping(
             name="FakeAiqumParent",
             model_class=FakeAiqumParent,
-            api_endpoint="/parents",
+            api_endpoint="/volumes/{volume.key}/parents",
             parent_mapping="FakeAiqumVolume",
             parent_id_field="key",
         )

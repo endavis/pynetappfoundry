@@ -880,3 +880,14 @@ diff = '''
 -    prefix = f"{name}: token works via the refresh_token fallback" if fell_back else ""
 +    prefix = f"{name}: token works via the refresh_token fallback" if fell_back else "XXXX"
 '''
+
+# --- cache._collector_api (#1291) ---
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_parameterized"
+reason = "`len(values) == 1` happens only for a mapping whose single parent-fill value is either `parent_id_field` or a one-entry `parent_id_fields`, and `TypeMapping.__post_init__` guarantees either form has exactly one path placeholder. `build_parameterized_url` then yields the same URL for the bare string and for the one-tuple: the string fills the first (only) placeholder and the tuple fills all (one) in order, through the same lambda substitution and the same query handling. The mutant passes the one-tuple instead of the string, so no input tells the two apart."
+diff = '''
+-        url = mapping.build_parameterized_url(values[0] if len(values) == 1 else values)
++        url = mapping.build_parameterized_url(values[0] if (len(values) == 1) and False else values)
+'''
