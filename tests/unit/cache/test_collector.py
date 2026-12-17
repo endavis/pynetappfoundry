@@ -492,6 +492,12 @@ class _ChildModel(BaseModel):
     parent_uuid: str = ""
 
 
+class _NamelessParent(BaseModel):
+    """Parent with a uuid attribute but no ``name`` attribute."""
+
+    uuid: str = ""
+
+
 _CHILD_MAPPING = TypeMapping(
     name="Child",
     model_class=_ChildModel,
@@ -503,6 +509,14 @@ _CHILD_MAPPING = TypeMapping(
     parent_mapping="Parent",
     parent_id_field="uuid",
 )
+
+
+_COLLECTOR_LOGGER = "pynetappfoundry.cache.collector"
+
+
+def _log_messages(caplog: pytest.LogCaptureFixture, level: int, logger: str) -> list[str]:
+    """Messages of the records ``logger`` logged at exactly ``level``."""
+    return [r.getMessage() for r in caplog.records if r.name == logger and r.levelno == level]
 
 
 class TestCollectParameterized:
@@ -623,6 +637,76 @@ class TestCollectParameterized:
             result = collector._collect_parameterized(_CHILD_MAPPING, parents)
         assert len(result) == 1
         assert any("CHILD_FETCH_FAILED" in r.message for r in caplog.records)
+
+    def test_skipped_parent_does_not_stop_later_parents(
+        self, collector: MetadataCollector, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        parents = [_ParentModel(name="no-uuid"), _ParentModel(name="p2", uuid="uuid-2")]
+        caplog.set_level(logging.DEBUG, logger=_COLLECTOR_LOGGER)
+        with patch.object(
+            collector,
+            "_cached_api_call",
+            return_value={"records": [{"name": "c1", "parent": {"uuid": "uuid-2"}}]},
+        ):
+            result = collector._collect_parameterized(_CHILD_MAPPING, parents)
+        assert [r.name for r in result] == ["c1"]  # type: ignore[attr-defined]
+        assert _log_messages(caplog, logging.WARNING, _COLLECTOR_LOGGER) == [
+            "[collector] SKIP_PARENT: Child - parent no-uuid has no 'uuid'"
+        ]
+
+    def test_nameless_parent_is_reported_by_repr(
+        self, collector: MetadataCollector, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        parent = _NamelessParent()
+        assert collector._collect_parameterized(_CHILD_MAPPING, [parent]) == []
+        assert _log_messages(caplog, logging.WARNING, _COLLECTOR_LOGGER) == [
+            f"[collector] SKIP_PARENT: Child - parent {parent!r} has no 'uuid'"
+        ]
+
+    def test_child_fetch_failure_message(
+        self, collector: MetadataCollector, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        parents = [_ParentModel(name="p1", uuid="uuid-1"), _ParentModel(name="p2", uuid="uuid-2")]
+
+        def side_effect(url: str, **kw: Any) -> dict[str, Any]:
+            if "uuid-1" in url:
+                raise ConnectionError("timeout")
+            return {"records": [{"name": "c2", "parent": {"uuid": "uuid-2"}}]}
+
+        with patch.object(collector, "_cached_api_call", side_effect=side_effect):
+            result = collector._collect_parameterized(_CHILD_MAPPING, parents)
+        assert [r.name for r in result] == ["c2"]  # type: ignore[attr-defined]
+        assert _log_messages(caplog, logging.WARNING, _COLLECTOR_LOGGER) == [
+            "[collector] CHILD_FETCH_FAILED: Child for parent p1 - ConnectionError: timeout"
+        ]
+
+    def test_nameless_parent_fetch_failure_is_reported_by_repr(
+        self, collector: MetadataCollector, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        parent = _NamelessParent(uuid="uuid-1")
+        with patch.object(collector, "_cached_api_call", side_effect=ConnectionError("timeout")):
+            assert collector._collect_parameterized(_CHILD_MAPPING, [parent]) == []
+        assert _log_messages(caplog, logging.WARNING, _COLLECTOR_LOGGER) == [
+            f"[collector] CHILD_FETCH_FAILED: Child for parent {parent!r} "
+            "- ConnectionError: timeout"
+        ]
+
+    def test_log_prefix_reaches_the_response_parser(
+        self, collector: MetadataCollector, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        parents = [_ParentModel(name="p1", uuid="uuid-1"), _ParentModel(name="p2", uuid="uuid-2")]
+        caplog.set_level(logging.DEBUG, logger="pynetappfoundry.cache.field_mapping")
+        with patch.object(
+            collector,
+            "_cached_api_call",
+            return_value={"records": [{"name": "c1"}, {"name": "c2"}]},
+        ):
+            collector._collect_parameterized(_CHILD_MAPPING, parents)
+        assert [
+            m
+            for m in _log_messages(caplog, logging.DEBUG, "pynetappfoundry.cache.field_mapping")
+            if "API response" in m
+        ] == ["[collector] API response: 2 childs"] * 2  # codespell:ignore childs
 
     def test_raises_if_no_parent_mapping(self, collector: MetadataCollector) -> None:
         """parent_mapping=None → ValueError."""

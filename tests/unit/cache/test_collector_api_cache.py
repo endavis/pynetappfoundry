@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
+
+import pytest
 
 from pynetappfoundry.cache.collector import MetadataCollector
 
@@ -21,6 +24,15 @@ def _barrier_client(barrier: threading.Barrier, payload: Any) -> MagicMock:
 
     client.get_all_records.side_effect = get_all_records
     return client
+
+
+def _debug_messages(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """DEBUG messages of the collector logger."""
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "pynetappfoundry.cache.collector" and r.levelno == logging.DEBUG
+    ]
 
 
 class TestCachedApiCallConcurrency:
@@ -75,6 +87,37 @@ class TestCachedApiCallConcurrency:
         assert collector._cached_api_call("/cluster", paginate=False) == {"name": "c"}
         client.call_endpoint.assert_called_once()
         client.get_all_records.assert_not_called()
+
+    def test_paginated_call_passes_endpoint_and_method(self) -> None:
+        client = MagicMock()
+        collector = MetadataCollector(api_client=client)
+        collector._cached_api_call("/x")
+        assert client.get_all_records.call_args_list == [call("/x", method="GET")]
+        client.call_endpoint.assert_not_called()
+
+    def test_unpaginated_call_passes_endpoint_and_method(self) -> None:
+        client = MagicMock()
+        collector = MetadataCollector(api_client=client)
+        collector._cached_api_call("/cluster", paginate=False)
+        client.call_endpoint.assert_called_once_with("/cluster", method="GET")
+
+    def test_endpoints_are_cached_separately(self) -> None:
+        client = MagicMock()
+        client.get_all_records.side_effect = lambda url, method: {"url": url}
+        collector = MetadataCollector(api_client=client)
+        assert collector._cached_api_call("/a") == {"url": "/a"}
+        assert collector._cached_api_call("/b") == {"url": "/b"}
+
+    def test_logs_the_call_then_the_cache_hit(self, caplog: pytest.LogCaptureFixture) -> None:
+        collector = MetadataCollector(api_client=MagicMock())
+        collector._cluster_name = "c1"
+        caplog.set_level(logging.DEBUG, logger="pynetappfoundry.cache.collector")
+        collector._cached_api_call("/x")
+        collector._cached_api_call("/x")
+        assert _debug_messages(caplog) == [
+            "[c1:collector] API call: GET /x",
+            "[c1:collector] API cache hit: GET:/x",
+        ]
 
     def test_no_api_client_returns_none(self) -> None:
         assert MetadataCollector()._cached_api_call("/x") is None
@@ -135,3 +178,15 @@ class TestSingleFlight:
         ]
         assert len(node_calls) == 1
         assert collector._inflight == {}
+
+    def test_waiter_returns_the_in_flight_result(self, caplog: pytest.LogCaptureFixture) -> None:
+        collector = MetadataCollector(api_client=MagicMock())
+        in_flight: Future[Any] = Future()
+        result = [1]
+        in_flight.set_result(result)
+        collector._inflight["model:X"] = in_flight
+        produce = MagicMock()
+        caplog.set_level(logging.DEBUG, logger="pynetappfoundry.cache.collector")
+        assert collector._single_flight("model:X", produce) is result
+        produce.assert_not_called()
+        assert _debug_messages(caplog) == ["[collector] API call in flight, waiting: model:X"]
