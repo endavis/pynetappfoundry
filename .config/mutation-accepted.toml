@@ -761,3 +761,122 @@ diff = '''
 -        s3_buckets=cast(list[OntapS3Bucket], results["s3_buckets"]),
 +        s3_buckets=cast(None, results["s3_buckets"]),
 '''
+
+# --- doctor.live (#1283) ---
+
+[[accepted]]
+module = "pynetappfoundry.doctor.live"
+function = "x_check_ontap_ssh"
+reason = "`_ssh_failure` always returns CheckStatus.ERROR, so `status is CheckStatus.ERROR` is always true and `or True` changes nothing. Its branches either return ERROR directly or call `_failure(exc)` with default arguments; `_failure` returns a non-ERROR status only for a 403 with forbidden_warns (False here) or for a FileNotFoundError, and FileNotFoundError, HTTPError, ConnectionError and Timeout are all OSError subclasses that the earlier `(TimeoutError, OSError)` branch catches first. The identity-change branch calls `_failure`, which checks the exception chain first and returns ERROR."
+diff = '''
+-            errors = (label,) if status is CheckStatus.ERROR else ()
++            errors = (label,) if (status is CheckStatus.ERROR) or True else ()
+'''
+
+[[accepted]]
+module = "pynetappfoundry.doctor.live"
+function = "xǁ_RecordingProviderǁ__init__"
+reason = "`calls` is read only to record `first_refresh_call` and `refreshed_on_call`, whose single consumer compares them for equality (`refreshed_on_call == [first_refresh_call]`) or tests `first_refresh_call is None`. Starting the counter at 1 shifts every recorded value by the same amount, so the equality and the None test come out the same for every input. Nothing else in src/ reads these attributes."
+diff = '''
+-    self.calls = 0
++    self.calls = 1
+'''
+
+[[accepted]]
+module = "pynetappfoundry.doctor.live"
+function = "xǁ_RecordingProviderǁget_token"
+reason = "`calls` is read only to record `first_refresh_call` and `refreshed_on_call`, whose single consumer compares them for equality. Decrementing gives every call a distinct value, in order, so the equality and the `is None` test come out the same for every input. Nothing else in src/ reads these attributes."
+diff = '''
+-    self.calls += 1
++    self.calls -= 1
+'''
+
+[[accepted]]
+module = "pynetappfoundry.doctor.live"
+function = "xǁ_RecordingProviderǁget_token"
+reason = "`calls` is read only to record `first_refresh_call` and `refreshed_on_call`, whose single consumer compares them for equality. Incrementing by 2 gives every call a distinct value, in order, so the equality and the `is None` test come out the same for every input. Nothing else in src/ reads these attributes."
+diff = '''
+-    self.calls += 1
++    self.calls += 2
+'''
+
+[[accepted]]
+module = "pynetappfoundry.doctor.live"
+function = "xǁ_RecordingProviderǁ__init__"
+reason = "`refresh_failed` is read only at `recorder is not None and recorder.refresh_failed`, and `_digitaladvisor_failure` tests it only with `if refresh_failed:`. None and False are both falsy, so no input tells them apart."
+diff = '''
+-    self.refresh_failed = False
++    self.refresh_failed = None
+'''
+
+[[accepted]]
+module = "pynetappfoundry.doctor.live"
+function = "x_check_digitaladvisor"
+reason = "The initial `refresh_mode` survives only when `config.get_digital_advisor_api_settings()` raises. That method raises only ConfigurationError (it re-raises one and wraps any other exception in one), and `_digitaladvisor_failure` reads `refresh_mode` only for a DigitalAdvisorAuthError, sending a ConfigurationError to `_failure`. So the initial value is never observed."
+diff = '''
+-    refresh_mode = False
++    refresh_mode = None
+'''
+
+[[accepted]]
+module = "pynetappfoundry.doctor.live"
+function = "x_check_digitaladvisor"
+reason = "The initial `refresh_mode` survives only when `config.get_digital_advisor_api_settings()` raises. That method raises only ConfigurationError (it re-raises one and wraps any other exception in one), and `_digitaladvisor_failure` reads `refresh_mode` only for a DigitalAdvisorAuthError, sending a ConfigurationError to `_failure`. So the initial value is never observed."
+diff = '''
+-    refresh_mode = False
++    refresh_mode = True
+'''
+
+[[accepted]]
+module = "pynetappfoundry.doctor.live"
+function = "x_check_digitaladvisor"
+reason = "When `settings.refresh_token` is not None the nested `def persist` rebinds the name before it is used. When it is None, `build_token_provider` returns the StaticTokenProvider before it reads `persist` (api.py:411-413), so the initial value is never observed."
+diff = '''
+-        persist: Callable[[str, str], None] | None = None
++        persist: Callable[[str, str], None] | None = ""
+'''
+
+[[accepted]]
+module = "pynetappfoundry.doctor.live"
+function = "x_check_digitaladvisor"
+reason = "The `getattr` default sits inside `bool()`, and bool(None) == bool(False) == False, so no input tells the two defaults apart."
+diff = '''
+-            fell_back=recorder is not None and bool(getattr(recorder, "fell_back", False)),
++            fell_back=recorder is not None and bool(getattr(recorder, "fell_back", None)),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.doctor.live"
+function = "x_check_digitaladvisor"
+reason = "The `getattr` default sits inside `bool()`, and bool(None) == bool(False) == False, so no input tells the two defaults apart."
+diff = '''
+-            and bool(getattr(recorder, "fell_back", False))
++            and bool(getattr(recorder, "fell_back", None))
+'''
+
+[[accepted]]
+module = "pynetappfoundry.doctor.live"
+function = "x_check_digitaladvisor"
+reason = "The `getattr` default sits inside `bool()`, and bool(None) == bool(False) == False, so no input tells the two defaults apart."
+diff = '''
+-    fell_back = bool(getattr(recorder, "fell_back", False))
++    fell_back = bool(getattr(recorder, "fell_back", None))
+'''
+
+[[accepted]]
+module = "pynetappfoundry.doctor.live"
+function = "x_check_digitaladvisor"
+reason = "`prefix` is read only inside `if fell_back` branches (the label at the no-persist return and the fallback label), so its value when `fell_back` is False is never observed; with `or True` the prefix is then merely computed, not used."
+diff = '''
+-    prefix = f"{name}: token works via the refresh_token fallback" if fell_back else ""
++    prefix = f"{name}: token works via the refresh_token fallback" if (fell_back) or True else ""
+'''
+
+[[accepted]]
+module = "pynetappfoundry.doctor.live"
+function = "x_check_digitaladvisor"
+reason = "`prefix` is read only inside `if fell_back` branches, so the `else` value (used only when `fell_back` is False) is never observed."
+diff = '''
+-    prefix = f"{name}: token works via the refresh_token fallback" if fell_back else ""
++    prefix = f"{name}: token works via the refresh_token fallback" if fell_back else "XXXX"
+'''
