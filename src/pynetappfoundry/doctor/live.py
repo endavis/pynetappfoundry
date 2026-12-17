@@ -109,7 +109,8 @@ def _failure(
             if credentials_hint:
                 hint += f" {credentials_hint}"
             return "HTTP 403", hint, CheckStatus.WARNING if forbidden_warns else CheckStatus.ERROR
-        return f"HTTP {code}", "Check the service state and re-run.", CheckStatus.ERROR
+        label = f"HTTP {code}" if code is not None else "HTTP error (no response)"
+        return label, "Check the service state and re-run.", CheckStatus.ERROR
     if isinstance(exc, (requests.ConnectionError, requests.Timeout)):
         return (
             f"unreachable ({type(exc).__name__})",
