@@ -280,3 +280,140 @@ diff = '''
 -            raise RuntimeError("retry finished without an outcome")
 +            raise RuntimeError("RETRY FINISHED WITHOUT AN OUTCOME")
 '''
+
+# --- reports.inventory (#1281) ---
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "x__license_expiration"
+reason = "Two equal expiry strings are the same value, so replacing the earlier one with the later one with `<=` yields an identical result."
+diff = '''
+-            if exp and (not earliest or exp < earliest):
++            if exp and (not earliest or exp <= earliest):
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "xǁInventoryReportǁ_build_row"
+reason = "None, a missing default and the empty string are all falsy, and cloud_cfg is only read under `if cloud_cfg`, so the output is the same."
+diff = '''
+-    cloud_cfg = entry.get("cloud", "")
++    cloud_cfg = entry.get("cloud", None)
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "xǁInventoryReportǁ_build_row"
+reason = "None, a missing default and the empty string are all falsy, and cloud_cfg is only read under `if cloud_cfg`, so the output is the same."
+diff = '''
+-    cloud_cfg = entry.get("cloud", "")
++    cloud_cfg = entry.get("cloud", )
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "xǁInventoryReportǁ_build_row"
+reason = "cloud_cfg is only reached when it is the empty string here, and ''.title() is '', so forcing the branch yields the same blank cell."
+diff = '''
+-        first_cloud.provider if first_cloud else (cloud_cfg.title() if cloud_cfg else "")
++        first_cloud.provider if first_cloud else (cloud_cfg.title() if (cloud_cfg) or True else "")
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "xǁInventoryReportǁ_build_row"
+reason = "rg_link is read only through `rg_name and rg_link`, where None and the empty string are both falsy, and first_cloud overwrites it when present."
+diff = '''
+-    rg_link = ""
++    rg_link = None
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "xǁInventoryReportǁ_build_row"
+reason = "A None default and the {} default both fail the isinstance(dict) check or yield no keys, so sub_name and rg_name stay blank."
+diff = '''
+-        azure_cfg = entry.get("azure", {})
++        azure_cfg = entry.get("azure", None)
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "xǁInventoryReportǁ_build_row"
+reason = "A None default and the {} default both fail the isinstance(dict) check or yield no keys, so sub_name and rg_name stay blank."
+diff = '''
+-        azure_cfg = entry.get("azure", {})
++        azure_cfg = entry.get("azure", )
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "xǁInventoryReportǁ_build_row"
+reason = "A None default is replaced by the empty-string fallback that follows, so agent_id is the empty string either way."
+diff = '''
+-        agent_id = str(connector.get("agent_id", "") or "").strip()
++        agent_id = str(connector.get("agent_id", None) or "").strip()
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "xǁInventoryReportǁ_build_row"
+reason = "A None default is replaced by the empty-string fallback that follows, so agent_id is the empty string either way."
+diff = '''
+-        agent_id = str(connector.get("agent_id", "") or "").strip()
++        agent_id = str(connector.get("agent_id", ) or "").strip()
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "xǁInventoryReportǁ_build_row"
+reason = "A None default makes isinstance(conn_azure, dict) false and the {} default has no vmname, so connector_name is the empty string either way."
+diff = '''
+-        conn_azure = connector.get("azure", {})
++        conn_azure = connector.get("azure", None)
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "xǁInventoryReportǁ_build_row"
+reason = "A None default makes isinstance(conn_azure, dict) false and the {} default has no vmname, so connector_name is the empty string either way."
+diff = '''
+-        conn_azure = connector.get("azure", {})
++        conn_azure = connector.get("azure", )
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "xǁInventoryReportǁsave"
+reason = "xlsxwriter lower-cases the alignment name (format.py set_align), so TOP and top write the same style."
+diff = '''
+-    base = {"font_name": "Calibri", "valign": "top"}
++    base = {"font_name": "Calibri", "valign": "TOP"}
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "xǁInventoryReportǁsave"
+reason = "xlsxwriter upper-cases hex colours when it writes the style, so the case of the colour literal does not change the saved file."
+diff = '''
+-            "font_color": "#FFFFFF",
++            "font_color": "#ffffff",
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "xǁInventoryReportǁsave"
+reason = "xlsxwriter upper-cases hex colours when it writes the style, so the case of the colour literal does not change the saved file."
+diff = '''
+-            "bg_color": "#1F4E79",
++            "bg_color": "#1f4e79",
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.inventory"
+function = "xǁInventoryReportǁsave"
+reason = "xlsxwriter upper-cases hex colours when it writes the style, so the case of the colour literal does not change the saved file."
+diff = '''
+-    link_props = {**base, "font_size": 10, "font_color": "#0563C1", "underline": 1}
++    link_props = {**base, "font_size": 10, "font_color": "#0563c1", "underline": 1}
+'''
