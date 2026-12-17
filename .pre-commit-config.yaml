@@ -24,10 +24,10 @@ repos:
     hooks:
       - id: trailing-whitespace
         stages: [pre-commit]
-        exclude: ^docs/example-config/apis/
+        exclude: ^(docs/example-config/apis/|tests/unit/cli/commands/reports/golden/)
       - id: end-of-file-fixer
         stages: [pre-commit]
-        exclude: ^docs/example-config/apis/
+        exclude: ^(docs/example-config/apis/|tests/unit/cli/commands/reports/golden/)
       - id: check-yaml
         stages: [pre-commit]
       - id: check-added-large-files

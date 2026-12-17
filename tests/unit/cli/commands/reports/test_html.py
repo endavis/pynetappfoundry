@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 from unittest.mock import MagicMock, PropertyMock, patch
 
@@ -35,25 +35,6 @@ from pynetappfoundry.models.ontap.svm.svms.model import (
     OntapSvmIpInterfaceLocation,
     OntapSvmIpInterfaceLocationHomeNode,
 )
-
-
-@pytest.fixture
-def mock_config() -> MagicMock:
-    """Create a mock Config object."""
-    config = MagicMock()
-    config.data = {
-        "azure": {
-            "test-subscription": {"id": "sub-12345-67890"},
-        },
-        "aiqums": {},
-        "connectors": {},
-        "cloudinsights": {},
-    }
-    config.output_dir = Path("/tmp/test-output")
-    config.count.return_value = 0
-    config.find_closest.return_value = None
-    config.get_user.return_value = ("admin", "password123")
-    return config
 
 
 @pytest.fixture
@@ -1148,432 +1129,48 @@ class TestHierarchyBuilding:
 class TestHTMLFileGeneration:
     """Tests that generate actual HTML files for visual inspection."""
 
-    @pytest.fixture
-    def comprehensive_cluster_configs(self) -> dict[str, dict[str, Any]]:
-        """Comprehensive cluster configs with various cloud providers."""
-        return {
-            "AZURE-PROD-01": {
-                "name": "AZURE-PROD-01",
-                "ip": "10.0.1.100",
-                "div": "Engineering",
-                "bu": "Platform",
-                "app": "DataServices",
-                "env": "Prod",
-                "subapp": "",
-                "cloud": "azure",
-                "region": "eastus",
-                "tags": ["active", "cvo", "ha"],
-            },
-            "AZURE-DEV-01": {
-                "name": "AZURE-DEV-01",
-                "ip": "10.0.2.100",
-                "div": "Engineering",
-                "bu": "Platform",
-                "app": "DataServices",
-                "env": "Dev",
-                "subapp": "",
-                "cloud": "azure",
-                "region": "westus",
-                "tags": ["active", "cvo"],
-            },
-            "AWS-PROD-01": {
-                "name": "AWS-PROD-01",
-                "ip": "10.1.1.100",
-                "div": "Finance",
-                "bu": "Treasury",
-                "app": "FinanceData",
-                "env": "Prod",
-                "subapp": "",
-                "cloud": "aws",
-                "region": "us-east-1",
-                "tags": ["active", "cvo", "ha"],
-            },
-            "GCP-PROD-01": {
-                "name": "GCP-PROD-01",
-                "ip": "10.2.1.100",
-                "div": "Research",
-                "bu": "DataScience",
-                "app": "MLPipeline",
-                "env": "Prod",
-                "subapp": "",
-                "cloud": "gcp",
-                "region": "us-central1",
-                "tags": ["active", "cvo"],
-            },
-            "ONPREM-PROD-01": {
-                "name": "ONPREM-PROD-01",
-                "ip": "192.168.1.100",
-                "div": "Corporate",
-                "bu": "Infrastructure",
-                "app": "FileServices",
-                "env": "Prod",
-                "subapp": "",
-                "cloud": "onprem",
-                "region": "DATACENTER-EAST",
-                "tags": ["active", "fas", "nfs", "cifs"],
-            },
-            "ONPREM-DR-01": {
-                "name": "ONPREM-DR-01",
-                "ip": "192.168.3.100",
-                "div": "Corporate",
-                "bu": "Infrastructure",
-                "app": "FileServices",
-                "env": "DR",
-                "subapp": "",
-                "cloud": "onprem",
-                "region": "DATACENTER-WEST",
-                "tags": ["standby", "fas", "dr"],
-            },
-        }
-
-    @pytest.fixture
-    def comprehensive_ontap_models(self) -> dict[str, Any]:
-        """Comprehensive typed model data for realistic HTML output."""
-        return {
-            "cluster_info": OntapCluster(
-                name="test-cluster",
-                version=OntapClusterVersion(full="NetApp Release 9.14.1"),
-                dns_domains=["corp.example.com", "example.com"],
-                name_servers=["10.0.0.10", "10.0.0.11"],
-                ntp_servers=["time1.example.com", "time2.example.com"],
-            ),
-            "nodes": [
-                OntapNodeResponse(
-                    name="cluster-01",
-                    serial_number="SN-ABC123456",
-                    management_interface=OntapNodeResponseManagementInterface(
-                        ip=OntapNodeResponseManagementInterfaceIp(address="10.0.0.11"),
-                    ),
-                ),
-                OntapNodeResponse(
-                    name="cluster-02",
-                    serial_number="SN-ABC123457",
-                    management_interface=OntapNodeResponseManagementInterface(
-                        ip=OntapNodeResponseManagementInterfaceIp(address="10.0.0.12"),
-                    ),
-                ),
-            ],
-            "svms": [
-                OntapSvm(
-                    name="svm-data-01",
-                    state="running",
-                    ip_interfaces=[
-                        OntapSvmIpInterface(
-                            name="lif-data-01",
-                            ip=OntapSvmIpInterfaceIp(address="10.0.1.100", netmask="24"),
-                            location=OntapSvmIpInterfaceLocation(
-                                home_node=OntapSvmIpInterfaceLocationHomeNode(
-                                    name="cluster-01",
-                                ),
-                            ),
-                        ),
-                        OntapSvmIpInterface(
-                            name="lif-data-02",
-                            ip=OntapSvmIpInterfaceIp(address="10.0.1.101", netmask="24"),
-                            location=OntapSvmIpInterfaceLocation(
-                                home_node=OntapSvmIpInterfaceLocationHomeNode(
-                                    name="cluster-02",
-                                ),
-                            ),
-                        ),
-                    ],
-                    dns=OntapSvmDns(domains=["corp.example.com"], servers=["10.0.0.10"]),
-                    cifs=OntapSvmCifs(name="CIFS-SVM01"),
-                ),
-                OntapSvm(
-                    name="svm-data-02",
-                    state="running",
-                    ip_interfaces=[
-                        OntapSvmIpInterface(
-                            name="lif-data-03",
-                            ip=OntapSvmIpInterfaceIp(address="10.0.2.100", netmask="24"),
-                            location=OntapSvmIpInterfaceLocation(
-                                home_node=OntapSvmIpInterfaceLocationHomeNode(
-                                    name="cluster-01",
-                                ),
-                            ),
-                        ),
-                    ],
-                    dns=OntapSvmDns(domains=["corp.example.com"], servers=["10.0.0.10"]),
-                ),
-            ],
-            "cifs_services": [
-                OntapCifsService(
-                    name="CIFS-SVM01",
-                    enabled=True,
-                    ad_domain=OntapCifsServiceAdDomain(
-                        fqdn="ad.corp.example.com",
-                        organizational_unit=("OU=NetApp,OU=Servers,DC=corp,DC=example,DC=com"),
-                    ),
-                    security=OntapCifsServiceSecurity(
-                        smb_signing=True,
-                        use_start_tls=False,
-                        lm_compatibility_level="ntlm_ntlmv2_krb",
-                        smb_encryption=True,
-                        session_security="seal",
-                        ldap_referral_enabled=True,
-                        use_ldaps=True,
-                        encrypt_dc_connection=True,
-                        aes_netlogon_enabled=True,
-                        try_ldap_channel_binding=True,
-                        advertised_kdc_encryptions=["aes128", "aes256", "des3"],
-                    ),
-                ),
-            ],
-        }
-
     def test_generate_html_file(
         self,
         mock_config: MagicMock,
-        comprehensive_cluster_configs: dict[str, dict[str, Any]],
-        comprehensive_ontap_models: dict[str, Any],
-        tmp_path: Path,
+        make_full_report_builder: Callable[[Any], HTMLReportBuilder],
     ) -> None:
-        """Generate an actual HTML file for visual inspection.
+        """Render the full multi-cloud report and check its main sections."""
+        html_content = make_full_report_builder(mock_config).generate_html()
 
-        This test creates a complete HTML report that can be opened in a browser
-        to verify the visual output and functionality.
-        """
-        from pynetappfoundry.cli.commands.reports.html import ClusterData
+        assert "<!DOCTYPE html>" in html_content
+        assert "NetApp Cluster Report" in html_content
 
-        # Build mock cloud metadata for each cluster
-        cloud_data_by_cluster: dict[str, list[dict[str, str]]] = {
-            "AZURE-PROD-01": [
-                {
-                    "node": "cluster-01",
-                    "provider": "Azure",
-                    "region": "eastus",
-                    "account_id": "12345678-1234-1234-1234-123456789abc",
-                    "resource_group_name": "rg-netapp-prod",
-                    "resource_group_link": (
-                        "https://portal.azure.com/#resource/subscriptions/"
-                        "12345678-1234-1234-1234-123456789abc/"
-                        "resourceGroups/rg-netapp-prod"
-                    ),
-                    "instance_id": "i-azure123",
-                    "instance_type": "Standard_DS4_v2",
-                    "primary_ip": "10.0.1.100",
-                    "availability_zone": "eastus-1",
-                    "instance_link": (
-                        "https://portal.azure.com/#resource/subscriptions/"
-                        "12345678-1234-1234-1234-123456789abc/"
-                        "resourceGroups/rg-netapp-prod/providers/"
-                        "Microsoft.Compute/virtualMachines/test-cluster-vm1"
-                    ),
-                    "instance_sso_link": "",
-                },
-                {
-                    "node": "cluster-02",
-                    "provider": "Azure",
-                    "region": "eastus",
-                    "account_id": "12345678-1234-1234-1234-123456789abc",
-                    "resource_group_name": "rg-netapp-prod",
-                    "resource_group_link": (
-                        "https://portal.azure.com/#resource/subscriptions/"
-                        "12345678-1234-1234-1234-123456789abc/"
-                        "resourceGroups/rg-netapp-prod"
-                    ),
-                    "instance_id": "i-azure456",
-                    "instance_type": "Standard_DS4_v2",
-                    "primary_ip": "10.0.1.101",
-                    "availability_zone": "eastus-2",
-                    "instance_link": (
-                        "https://portal.azure.com/#resource/subscriptions/"
-                        "12345678-1234-1234-1234-123456789abc/"
-                        "resourceGroups/rg-netapp-prod/providers/"
-                        "Microsoft.Compute/virtualMachines/test-cluster-vm2"
-                    ),
-                    "instance_sso_link": "",
-                },
-            ],
-            "AZURE-DEV-01": [
-                {
-                    "node": "cluster-01",
-                    "provider": "Azure",
-                    "region": "westus",
-                    "account_id": "12345678-1234-1234-1234-123456789abc",
-                    "resource_group_name": "rg-netapp-dev",
-                    "resource_group_link": "",
-                    "instance_id": "",
-                    "instance_type": "",
-                    "primary_ip": "",
-                    "availability_zone": "",
-                    "instance_link": "",
-                    "instance_sso_link": "",
-                },
-            ],
-            "AWS-PROD-01": [
-                {
-                    "node": "cluster-01",
-                    "provider": "AWS",
-                    "region": "us-east-1",
-                    "account_id": "123456789012",
-                    "resource_group_name": "",
-                    "resource_group_link": "",
-                    "instance_id": "i-0abc123def456",
-                    "instance_type": "m5.xlarge",
-                    "primary_ip": "10.1.1.100",
-                    "availability_zone": "us-east-1a",
-                    "instance_link": (
-                        "https://us-east-1.console.aws.amazon.com/ec2/home"
-                        "?region=us-east-1#InstanceDetails:instanceId=i-0abc123def456"
-                    ),
-                    "instance_sso_link": "",
-                },
-                {
-                    "node": "cluster-02",
-                    "provider": "AWS",
-                    "region": "us-east-1",
-                    "account_id": "123456789012",
-                    "resource_group_name": "",
-                    "resource_group_link": "",
-                    "instance_id": "i-0abc123def789",
-                    "instance_type": "m5.xlarge",
-                    "primary_ip": "10.1.1.101",
-                    "availability_zone": "us-east-1b",
-                    "instance_link": (
-                        "https://us-east-1.console.aws.amazon.com/ec2/home"
-                        "?region=us-east-1#InstanceDetails:instanceId=i-0abc123def789"
-                    ),
-                    "instance_sso_link": "",
-                },
-            ],
-            "GCP-PROD-01": [
-                {
-                    "node": "cluster-01",
-                    "provider": "GCP",
-                    "region": "us-central1",
-                    "account_id": "my-gcp-project",
-                    "resource_group_name": "",
-                    "resource_group_link": "",
-                    "instance_id": "",
-                    "instance_type": "n1-standard-4",
-                    "primary_ip": "",
-                    "availability_zone": "us-central1-a",
-                    "instance_link": "",
-                    "instance_sso_link": "",
-                },
-            ],
-        }
+        # Verify all divisions are present
+        assert "Engineering" in html_content
+        assert "Finance" in html_content
+        assert "Research" in html_content
+        assert "Corporate" in html_content
 
-        def _make_mock_entry(cluster_name: str, data: dict[str, Any]) -> MagicMock:
-            """Create a mock ClusterEntry with cloud metadata."""
-            from pynetappfoundry.models.ontap.cloud.metadata.model import CloudMetadata
+        # Verify cloud providers are shown (cluster-level sections)
+        assert "Cloud - Azure" in html_content
+        assert "Cloud - AWS" in html_content
+        assert "Cloud - GCP" in html_content
 
-            mock_entry = MagicMock()
-            # Make the mock support dict-like access for **entry unpacking
-            mock_entry.keys.return_value = data.keys()
-            mock_entry.__getitem__ = lambda self, k: data[k]
-            mock_entry.__iter__ = lambda self: iter(data)
-            mock_entry.__contains__ = lambda self, k: k in data
+        # Verify Azure-specific fields
+        assert "Subscription ID" in html_content
+        assert "Resource Group" in html_content
+        assert "12345678-1234-1234-1234-123456789abc" in html_content
 
-            if cluster_name in cloud_data_by_cluster:
-                cloud_list = [CloudMetadata(**cd) for cd in cloud_data_by_cluster[cluster_name]]
-                ontap_mock = MagicMock()
-                ontap_mock.cloud = cloud_list
-                mock_entry.ontap = ontap_mock
-            else:
-                mock_entry.ontap = None
+        # Verify cluster data
+        assert "AZURE-PROD-01" in html_content
+        assert "AWS-PROD-01" in html_content
+        assert "ONPREM-PROD-01" in html_content
 
-            return mock_entry
+        # Verify ONTAP data
+        assert "NetApp Release 9.14.1" in html_content
+        assert "svm-data-01" in html_content
 
-        # Wrap cluster configs in mock ClusterEntry objects
-        wrapped_configs: dict[str, Any] = {}
-        for name, data in comprehensive_cluster_configs.items():
-            wrapped_configs[name] = _make_mock_entry(name, data)
+        # Verify active cluster buttons
+        assert "Go to Active Cluster(s)" in html_content
 
-        # Store original _gather_data
-        original_gather_data = ClusterData._gather_data
-
-        # Mock _gather_data to populate typed model attributes without calling ONTAP
-        def mock_gather_data(cluster_self: Any) -> None:
-            cluster_self.management_ip = getattr(cluster_self, "ip", "")
-            # Use different data based on cluster name for variety
-            if "ONPREM" in cluster_self.name or "DR" in cluster_self.name:
-                cluster_self.cluster_info = comprehensive_ontap_models["cluster_info"]
-                cluster_self.nodes = comprehensive_ontap_models["nodes"]
-                cluster_self.svms = comprehensive_ontap_models["svms"]
-                cluster_self.cifs_services = comprehensive_ontap_models["cifs_services"]
-                cluster_self.cluster_type = "HA"
-            elif "DEV" in cluster_self.name:
-                cluster_self.cluster_info = comprehensive_ontap_models["cluster_info"]
-                cluster_self.nodes = [comprehensive_ontap_models["nodes"][0]]
-                cluster_self.svms = [comprehensive_ontap_models["svms"][1]]
-                cluster_self.cifs_services = []
-                cluster_self.cluster_type = "SN"
-            else:
-                cluster_self.cluster_info = comprehensive_ontap_models["cluster_info"]
-                cluster_self.nodes = comprehensive_ontap_models["nodes"]
-                cluster_self.svms = comprehensive_ontap_models["svms"]
-                cluster_self.cifs_services = comprehensive_ontap_models["cifs_services"]
-                cluster_self.cluster_type = "HA"
-            cluster_self.cluster_traits = ClusterTraits(is_cloud=True)
-            # Cloud metadata is gated on cluster_traits.is_cloud (issue #547),
-            # so build it after cluster_traits is populated.
-            cluster_self._build_cloud_info()
-
-        # Monkey-patch the method
-        ClusterData._gather_data = mock_gather_data  # type: ignore[assignment]
-
-        try:
-            builder = HTMLReportBuilder(
-                "NetApp Infrastructure Report",
-                wrapped_configs,
-                mock_config,
-            )
-            html_content = builder.generate_html()
-
-            # Write to tmp_path for inspection
-            output_file = tmp_path / "test_report.html"
-            output_file.write_text(html_content)
-
-            # Also write to a known location for easy access during development
-            import tempfile
-
-            dev_output = Path(tempfile.gettempdir()) / "test_html_report.html"
-            dev_output.write_text(html_content)
-
-            # Verify the HTML contains expected elements
-            assert "<!DOCTYPE html>" in html_content
-            assert "NetApp Cluster Report" in html_content
-
-            # Verify all divisions are present
-            assert "Engineering" in html_content
-            assert "Finance" in html_content
-            assert "Research" in html_content
-            assert "Corporate" in html_content
-
-            # Verify cloud providers are shown (cluster-level sections)
-            assert "Cloud - Azure" in html_content
-            assert "Cloud - AWS" in html_content
-            assert "Cloud - GCP" in html_content
-
-            # Verify Azure-specific fields
-            assert "Subscription ID" in html_content
-            assert "Resource Group" in html_content
-            assert "12345678-1234-1234-1234-123456789abc" in html_content
-
-            # Verify cluster data
-            assert "AZURE-PROD-01" in html_content
-            assert "AWS-PROD-01" in html_content
-            assert "ONPREM-PROD-01" in html_content
-
-            # Verify ONTAP data
-            assert "NetApp Release 9.14.1" in html_content
-            assert "svm-data-01" in html_content
-
-            # Verify active cluster buttons
-            assert "Go to Active Cluster(s)" in html_content
-
-            # Verify CSS and JS included
-            assert ".tree" in html_content
-            assert "openActiveTrees" in html_content
-
-            print(f"\nHTML report generated at: {dev_output}")
-            print("Open this file in a browser to visually inspect the output.")
-        finally:
-            # Restore original method
-            ClusterData._gather_data = original_gather_data  # type: ignore[method-assign]
+        # Verify CSS and JS included
+        assert ".tree" in html_content
+        assert "openActiveTrees" in html_content
 
 
 class TestCloudSections:

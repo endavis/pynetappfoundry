@@ -1,0 +1,1727 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetApp Cluster Report</title>
+    <base target="_blank" rel="noopener noreferrer"></base>
+    <style>
+.tree {
+  --spacing: 1.5rem;
+  --radius: 10px;
+}
+
+.tree li {
+  display: block;
+  position: relative;
+  padding-left: calc(2 * var(--spacing) - var(--radius) - 2px);
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.tree ul {
+  margin-left: calc(var(--radius) - var(--spacing));
+  padding-left: 0;
+}
+
+.tree ul li {
+  border-left: 2px solid #ddd;
+}
+
+.tree ul li:last-child {
+  border-color: transparent;
+}
+
+.tree ul li::before {
+  content: '';
+  display: block;
+  position: absolute;
+  top: calc(var(--spacing) / -2);
+  left: -2px;
+  width: calc(var(--spacing) + 2px);
+  height: calc(var(--spacing) + 1px);
+  border: solid #ddd;
+  border-width: 0 0 2px 2px;
+}
+
+.tree summary {
+  display: block;
+  cursor: pointer;
+  width: max-content;
+  padding-right: 2em;
+}
+
+.tree summary::marker,
+.tree summary::-webkit-details-marker {
+  display: none;
+}
+
+.tree summary:focus {
+  outline: none;
+}
+
+.tree summary:focus-visible {
+  outline: 1px dotted #000;
+}
+
+.tree li::after,
+.tree summary::before {
+  content: '';
+  display: block;
+  position: absolute;
+  top: calc(var(--spacing) / 2 - var(--radius));
+  left: calc(var(--spacing) - var(--radius) - 1px);
+  width: calc(2 * var(--radius));
+  height: calc(2 * var(--radius));
+  border-radius: 50%;
+  background: #ddd;
+}
+
+.tree summary::before {
+  z-index: 1;
+  background: rgb(86, 48, 253) url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><g fill="%23fff"><path d="m5 9h4v-4h2v4h4v2h-4v4h-2v-4h-4z"/><path d="m25 9h10v2h-10z"/></g></svg>') 0 0;
+}
+
+.tree summary.prod::before {
+  z-index: 1;
+  background: green url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><g fill="%23fff"><path d="m5 9h4v-4h2v4h4v2h-4v4h-2v-4h-4z"/><path d="m25 9h10v2h-10z"/></g></svg>') 0 0;
+}
+
+.tree details[open] > summary::before {
+  background-position: calc(-2 * var(--radius)) 0;
+}
+
+.custom-table td {
+  padding: 2px;
+  padding-right: 1em;
+  padding-left: 1em;
+  border: 1px solid black;
+}
+
+.custom-table th {
+  padding: 2px;
+  padding-right: 1em;
+  padding-left: 1em;
+  border: 2px solid black;
+  background-color: rgb(17, 239, 247);
+}
+
+.noborder-table td {
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-right: .5em;
+  padding-left: .5em;
+  border: none;
+  margin: 0;
+}
+
+.noborder-table tr {
+  border: none;
+}
+
+table {
+  border: none;
+  border-collapse: collapse;
+}
+
+.error {
+  background-color: red;
+}
+
+.active {
+  background-color: green;
+  color: white;
+  padding-left: 2em;
+  padding-right: 2em;
+}
+
+table.custom-table {
+  border-collapse: collapse;
+}
+
+.env-button {
+  border: none;
+  color: black;
+  text-align: center;
+  text-decoration: underline;
+  display: inline-block;
+  cursor: pointer;
+}
+</style>
+  </head>
+  <body>
+    <ul class="tree">
+      <li>
+        <details open="">
+          <summary>Corp</summary>
+          <ul>
+            <li>
+              <details>
+                <summary>
+                  <table class="noborder-table">
+                    <tr>
+                      <td>Apps</td>
+                    </tr>
+                  </table>
+                </summary>
+                <ul>
+                  <li>
+                    <details>
+                      <summary>
+                        <table class="noborder-table">
+                          <tr>
+                            <td>Core</td>
+                          </tr>
+                        </table>
+                      </summary>
+                      <ul>
+                        <li>
+                          <details class="button-stop">
+                            <summary>
+                              <table class="noborder-table">
+                                <tr>
+                                  <td>Prod</td>
+                                  <td>
+                                    <button class="env-button" id="Corp-Apps-Core-Prod-active">Go to Active Cluster(s)</button>
+                                  </td>
+                                </tr>
+                              </table>
+                            </summary>
+                            <ul>
+                              <li>
+                                <details>
+                                  <summary>GCP</summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>us-central1</summary>
+                                        <ul>
+                                          <li>
+                                            <a href="https://cloudinsights.example/div=Corp/bu=Apps/app=Core/env=Prod/subapp=/cloud=gcp/region=us-central1">Cloud Insights</a>
+                                          </li>
+                                          <li>
+                                            <details>
+                                              <summary>
+                                                <a href="https://aiqums.example/div=Corp/bu=Apps/app=Core/env=Prod/subapp=/cloud=gcp/region=us-central1">AIQUM</a>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <table class="custom-table">
+                                                    <tr>
+                                                      <td>IP</td>
+                                                      <td>aiqums.example/div=Corp/bu=Apps/app=Core/env=Prod/subapp=/cloud=gcp/region=us-central1</td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Application</td>
+                                                      <td>
+                                                        <a href="https://aiqums.example/div=Corp/bu=Apps/app=Core/env=Prod/subapp=/cloud=gcp/region=us-central1">Link</a>
+                                                      </td>
+                                                    </tr>
+                                                  </table>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                          <li>
+                                            <details>
+                                              <summary>
+                                                <a href="https://connectors.example/div=Corp/bu=Apps/app=Core/env=Prod/subapp=/cloud=gcp/region=us-central1">Connector</a>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <table class="custom-table">
+                                                    <tr>
+                                                      <td>IP</td>
+                                                      <td>connectors.example/div=Corp/bu=Apps/app=Core/env=Prod/subapp=/cloud=gcp/region=us-central1</td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Application</td>
+                                                      <td>
+                                                        <a href="https://connectors.example/div=Corp/bu=Apps/app=Core/env=Prod/subapp=/cloud=gcp/region=us-central1">Link</a>
+                                                      </td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Console</td>
+                                                      <td>
+                                                        <a href="https://console.netapp.com/agents-mgmt/agent-div%3DCorp%2Fbu%3DApps%2Fapp%3DCore%2Fenv%3DProd%2Fsubapp%3D%2Fcloud%3Dgcp%2Fregion%3Dus-central1/edit">Edit agent</a>
+                                                      </td>
+                                                    </tr>
+                                                  </table>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                          <li>
+                                            <details class="Corp-Apps-Core-Prod-active">
+                                              <summary>
+                                                <table>
+                                                  <tr>
+                                                    <td>c-core</td>
+                                                    <td class="active">Active</td>
+                                                  </tr>
+                                                </table>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <details>
+                                                    <summary>Node: a</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table"></table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                      </ul>
+                    </details>
+                  </li>
+                  <li>
+                    <details class="button-stop">
+                      <summary>
+                        <table class="noborder-table">
+                          <tr>
+                            <td>Core-Prod</td>
+                            <td>
+                              <button class="env-button" id="Corp-Apps-Core-Prod-active">Go to Active Cluster(s)</button>
+                            </td>
+                          </tr>
+                        </table>
+                      </summary>
+                      <ul>
+                        <li>
+                          <details>
+                            <summary>
+                              <table class="noborder-table">
+                                <tr>
+                                  <td>Stage</td>
+                                </tr>
+                              </table>
+                            </summary>
+                            <ul>
+                              <li>
+                                <details>
+                                  <summary>GCP</summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>us-central1</summary>
+                                        <ul>
+                                          <li>
+                                            <a href="https://cloudinsights.example/div=Corp/bu=Apps/app=Core-Prod/env=Stage/subapp=/cloud=gcp/region=us-central1">Cloud Insights</a>
+                                          </li>
+                                          <li>
+                                            <details>
+                                              <summary>
+                                                <a href="https://aiqums.example/div=Corp/bu=Apps/app=Core-Prod/env=Stage/subapp=/cloud=gcp/region=us-central1">AIQUM</a>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <table class="custom-table">
+                                                    <tr>
+                                                      <td>IP</td>
+                                                      <td>aiqums.example/div=Corp/bu=Apps/app=Core-Prod/env=Stage/subapp=/cloud=gcp/region=us-central1</td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Application</td>
+                                                      <td>
+                                                        <a href="https://aiqums.example/div=Corp/bu=Apps/app=Core-Prod/env=Stage/subapp=/cloud=gcp/region=us-central1">Link</a>
+                                                      </td>
+                                                    </tr>
+                                                  </table>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                          <li>
+                                            <details>
+                                              <summary>
+                                                <a href="https://connectors.example/div=Corp/bu=Apps/app=Core-Prod/env=Stage/subapp=/cloud=gcp/region=us-central1">Connector</a>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <table class="custom-table">
+                                                    <tr>
+                                                      <td>IP</td>
+                                                      <td>connectors.example/div=Corp/bu=Apps/app=Core-Prod/env=Stage/subapp=/cloud=gcp/region=us-central1</td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Application</td>
+                                                      <td>
+                                                        <a href="https://connectors.example/div=Corp/bu=Apps/app=Core-Prod/env=Stage/subapp=/cloud=gcp/region=us-central1">Link</a>
+                                                      </td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Console</td>
+                                                      <td>
+                                                        <a href="https://console.netapp.com/agents-mgmt/agent-div%3DCorp%2Fbu%3DApps%2Fapp%3DCore-Prod%2Fenv%3DStage%2Fsubapp%3D%2Fcloud%3Dgcp%2Fregion%3Dus-central1/edit">Edit agent</a>
+                                                      </td>
+                                                    </tr>
+                                                  </table>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                          <li>
+                                            <details>
+                                              <summary>
+                                                <table>
+                                                  <tr>
+                                                    <td>c-core-prod</td>
+                                                  </tr>
+                                                </table>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <details>
+                                                    <summary>Node: a</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table"></table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                      </ul>
+                    </details>
+                  </li>
+                  <li>
+                    <details>
+                      <summary>
+                        <table class="noborder-table">
+                          <tr>
+                            <td>Mixed</td>
+                          </tr>
+                        </table>
+                      </summary>
+                      <ul>
+                        <li>
+                          <details>
+                            <summary>
+                              <table class="noborder-table">
+                                <tr>
+                                  <td>Prod</td>
+                                </tr>
+                              </table>
+                            </summary>
+                            <ul>
+                              <li>
+                                <details>
+                                  <summary>
+                                    <table class="noborder-table">
+                                      <tr>
+                                        <td></td>
+                                      </tr>
+                                    </table>
+                                  </summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>On-Premises</summary>
+                                        <ul>
+                                          <li>
+                                            <details>
+                                              <summary>dc-east</summary>
+                                              <ul>
+                                                <li>
+                                                  <a href="https://cloudinsights.example/div=Corp/bu=Apps/app=Mixed/env=Prod/subapp=/cloud=/region=dc-east">Cloud Insights</a>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://aiqums.example/div=Corp/bu=Apps/app=Mixed/env=Prod/subapp=/cloud=/region=dc-east">AIQUM</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>IP</td>
+                                                            <td>aiqums.example/div=Corp/bu=Apps/app=Mixed/env=Prod/subapp=/cloud=/region=dc-east</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Application</td>
+                                                            <td>
+                                                              <a href="https://aiqums.example/div=Corp/bu=Apps/app=Mixed/env=Prod/subapp=/cloud=/region=dc-east">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://connectors.example/div=Corp/bu=Apps/app=Mixed/env=Prod/subapp=/cloud=/region=dc-east">Connector</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>IP</td>
+                                                            <td>connectors.example/div=Corp/bu=Apps/app=Mixed/env=Prod/subapp=/cloud=/region=dc-east</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Application</td>
+                                                            <td>
+                                                              <a href="https://connectors.example/div=Corp/bu=Apps/app=Mixed/env=Prod/subapp=/cloud=/region=dc-east">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Console</td>
+                                                            <td>
+                                                              <a href="https://console.netapp.com/agents-mgmt/agent-div%3DCorp%2Fbu%3DApps%2Fapp%3DMixed%2Fenv%3DProd%2Fsubapp%3D%2Fcloud%3D%2Fregion%3Ddc-east/edit">Edit agent</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <table>
+                                                        <tr>
+                                                          <td>c-mixed</td>
+                                                        </tr>
+                                                      </table>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Node: a</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table"></table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                              <li>
+                                <details>
+                                  <summary>
+                                    <table class="noborder-table">
+                                      <tr>
+                                        <td>extra</td>
+                                      </tr>
+                                    </table>
+                                  </summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>On-Premises</summary>
+                                        <ul>
+                                          <li>
+                                            <details>
+                                              <summary>dc-east</summary>
+                                              <ul>
+                                                <li>
+                                                  <a href="https://cloudinsights.example/div=Corp/bu=Apps/app=Mixed/env=Prod/subapp=extra/cloud=/region=dc-east">Cloud Insights</a>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://aiqums.example/div=Corp/bu=Apps/app=Mixed/env=Prod/subapp=extra/cloud=/region=dc-east">AIQUM</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>IP</td>
+                                                            <td>aiqums.example/div=Corp/bu=Apps/app=Mixed/env=Prod/subapp=extra/cloud=/region=dc-east</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Application</td>
+                                                            <td>
+                                                              <a href="https://aiqums.example/div=Corp/bu=Apps/app=Mixed/env=Prod/subapp=extra/cloud=/region=dc-east">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://connectors.example/div=Corp/bu=Apps/app=Mixed/env=Prod/subapp=extra/cloud=/region=dc-east">Connector</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>IP</td>
+                                                            <td>connectors.example/div=Corp/bu=Apps/app=Mixed/env=Prod/subapp=extra/cloud=/region=dc-east</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Application</td>
+                                                            <td>
+                                                              <a href="https://connectors.example/div=Corp/bu=Apps/app=Mixed/env=Prod/subapp=extra/cloud=/region=dc-east">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Console</td>
+                                                            <td>
+                                                              <a href="https://console.netapp.com/agents-mgmt/agent-div%3DCorp%2Fbu%3DApps%2Fapp%3DMixed%2Fenv%3DProd%2Fsubapp%3Dextra%2Fcloud%3D%2Fregion%3Ddc-east/edit">Edit agent</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <table>
+                                                        <tr>
+                                                          <td>c-mixed-sub</td>
+                                                        </tr>
+                                                      </table>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Node: a</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table"></table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                      </ul>
+                    </details>
+                  </li>
+                  <li>
+                    <details>
+                      <summary>
+                        <table class="noborder-table">
+                          <tr>
+                            <td>Solo</td>
+                          </tr>
+                        </table>
+                      </summary>
+                      <ul>
+                        <li>
+                          <details>
+                            <summary>
+                              <table class="noborder-table">
+                                <tr>
+                                  <td>Prod</td>
+                                </tr>
+                              </table>
+                            </summary>
+                            <ul>
+                              <li>
+                                <details class="button-stop">
+                                  <summary>
+                                    <table class="noborder-table">
+                                      <tr>
+                                        <td>only</td>
+                                        <td>
+                                          <button class="env-button" id="Corp-Apps-Solo-Prod-only-active">Go to Active Cluster(s)</button>
+                                        </td>
+                                      </tr>
+                                    </table>
+                                  </summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>On-Premises</summary>
+                                        <ul>
+                                          <li>
+                                            <details>
+                                              <summary>dc-east</summary>
+                                              <ul>
+                                                <li>
+                                                  <a href="https://cloudinsights.example/div=Corp/bu=Apps/app=Solo/env=Prod/subapp=only/cloud=/region=dc-east">Cloud Insights</a>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://aiqums.example/div=Corp/bu=Apps/app=Solo/env=Prod/subapp=only/cloud=/region=dc-east">AIQUM</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>IP</td>
+                                                            <td>aiqums.example/div=Corp/bu=Apps/app=Solo/env=Prod/subapp=only/cloud=/region=dc-east</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Application</td>
+                                                            <td>
+                                                              <a href="https://aiqums.example/div=Corp/bu=Apps/app=Solo/env=Prod/subapp=only/cloud=/region=dc-east">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://connectors.example/div=Corp/bu=Apps/app=Solo/env=Prod/subapp=only/cloud=/region=dc-east">Connector</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>IP</td>
+                                                            <td>connectors.example/div=Corp/bu=Apps/app=Solo/env=Prod/subapp=only/cloud=/region=dc-east</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Application</td>
+                                                            <td>
+                                                              <a href="https://connectors.example/div=Corp/bu=Apps/app=Solo/env=Prod/subapp=only/cloud=/region=dc-east">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Console</td>
+                                                            <td>
+                                                              <a href="https://console.netapp.com/agents-mgmt/agent-div%3DCorp%2Fbu%3DApps%2Fapp%3DSolo%2Fenv%3DProd%2Fsubapp%3Donly%2Fcloud%3D%2Fregion%3Ddc-east/edit">Edit agent</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details class="Corp-Apps-Solo-Prod-only-active">
+                                                    <summary>
+                                                      <table>
+                                                        <tr>
+                                                          <td>c-solo</td>
+                                                          <td class="active">Active</td>
+                                                        </tr>
+                                                      </table>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Node: a</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table"></table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                      </ul>
+                    </details>
+                  </li>
+                  <li>
+                    <details>
+                      <summary>
+                        <table class="noborder-table">
+                          <tr>
+                            <td>Web</td>
+                          </tr>
+                        </table>
+                      </summary>
+                      <ul>
+                        <li>
+                          <details>
+                            <summary>
+                              <table class="noborder-table">
+                                <tr>
+                                  <td>Dev/Test&amp;Co</td>
+                                </tr>
+                              </table>
+                            </summary>
+                            <ul>
+                              <li>
+                                <details class="button-stop">
+                                  <summary>
+                                    <table class="noborder-table">
+                                      <tr>
+                                        <td>api</td>
+                                        <td>
+                                          <button class="env-button" id="Corp-Apps-Web-DevTestCo-api-active">Go to Active Cluster(s)</button>
+                                        </td>
+                                      </tr>
+                                    </table>
+                                  </summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>AWS</summary>
+                                        <ul>
+                                          <li>
+                                            <details>
+                                              <summary>us-east-1</summary>
+                                              <ul>
+                                                <li>
+                                                  <a href="https://cloudinsights.example/div=Corp/bu=Apps/app=Web/env=Dev/Test&amp;Co/subapp=api/cloud=aws/region=us-east-1">Cloud Insights</a>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://aiqums.example/div=Corp/bu=Apps/app=Web/env=Dev/Test&amp;Co/subapp=api/cloud=aws/region=us-east-1">AIQUM</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>IP</td>
+                                                            <td>aiqums.example/div=Corp/bu=Apps/app=Web/env=Dev/Test&amp;Co/subapp=api/cloud=aws/region=us-east-1</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Application</td>
+                                                            <td>
+                                                              <a href="https://aiqums.example/div=Corp/bu=Apps/app=Web/env=Dev/Test&amp;Co/subapp=api/cloud=aws/region=us-east-1">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://connectors.example/div=Corp/bu=Apps/app=Web/env=Dev/Test&amp;Co/subapp=api/cloud=aws/region=us-east-1">Connector</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>IP</td>
+                                                            <td>connectors.example/div=Corp/bu=Apps/app=Web/env=Dev/Test&amp;Co/subapp=api/cloud=aws/region=us-east-1</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Application</td>
+                                                            <td>
+                                                              <a href="https://connectors.example/div=Corp/bu=Apps/app=Web/env=Dev/Test&amp;Co/subapp=api/cloud=aws/region=us-east-1">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Console</td>
+                                                            <td>
+                                                              <a href="https://console.netapp.com/agents-mgmt/agent-div%3DCorp%2Fbu%3DApps%2Fapp%3DWeb%2Fenv%3DDev%2FTest%26Co%2Fsubapp%3Dapi%2Fcloud%3Daws%2Fregion%3Dus-east-1/edit">Edit agent</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details class="Corp-Apps-Web-DevTestCo-api-active">
+                                                    <summary>
+                                                      <table>
+                                                        <tr>
+                                                          <td>c-web-dev</td>
+                                                          <td class="active">Active</td>
+                                                        </tr>
+                                                      </table>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Node: a</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table"></table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Node: b</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table"></table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                              <li>
+                                <details>
+                                  <summary>
+                                    <table class="noborder-table">
+                                      <tr>
+                                        <td>ui</td>
+                                      </tr>
+                                    </table>
+                                  </summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>AWS</summary>
+                                        <ul>
+                                          <li>
+                                            <details>
+                                              <summary>us-east-1</summary>
+                                              <ul>
+                                                <li>
+                                                  <a href="https://cloudinsights.example/div=Corp/bu=Apps/app=Web/env=Dev/Test&amp;Co/subapp=ui/cloud=aws/region=us-east-1">Cloud Insights</a>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://aiqums.example/div=Corp/bu=Apps/app=Web/env=Dev/Test&amp;Co/subapp=ui/cloud=aws/region=us-east-1">AIQUM</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>IP</td>
+                                                            <td>aiqums.example/div=Corp/bu=Apps/app=Web/env=Dev/Test&amp;Co/subapp=ui/cloud=aws/region=us-east-1</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Application</td>
+                                                            <td>
+                                                              <a href="https://aiqums.example/div=Corp/bu=Apps/app=Web/env=Dev/Test&amp;Co/subapp=ui/cloud=aws/region=us-east-1">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://connectors.example/div=Corp/bu=Apps/app=Web/env=Dev/Test&amp;Co/subapp=ui/cloud=aws/region=us-east-1">Connector</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>IP</td>
+                                                            <td>connectors.example/div=Corp/bu=Apps/app=Web/env=Dev/Test&amp;Co/subapp=ui/cloud=aws/region=us-east-1</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Application</td>
+                                                            <td>
+                                                              <a href="https://connectors.example/div=Corp/bu=Apps/app=Web/env=Dev/Test&amp;Co/subapp=ui/cloud=aws/region=us-east-1">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Console</td>
+                                                            <td>
+                                                              <a href="https://console.netapp.com/agents-mgmt/agent-div%3DCorp%2Fbu%3DApps%2Fapp%3DWeb%2Fenv%3DDev%2FTest%26Co%2Fsubapp%3Dui%2Fcloud%3Daws%2Fregion%3Dus-east-1/edit">Edit agent</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <table>
+                                                        <tr>
+                                                          <td>c-web-dev-ui</td>
+                                                        </tr>
+                                                      </table>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Node: a</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table"></table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Node: b</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table"></table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                        <li>
+                          <details class="button-stop">
+                            <summary>
+                              <table class="noborder-table">
+                                <tr>
+                                  <td>Prod</td>
+                                  <td>
+                                    <button class="env-button" id="Corp-Apps-Web-Prod-active">Go to Active Cluster(s)</button>
+                                  </td>
+                                </tr>
+                              </table>
+                            </summary>
+                            <ul>
+                              <li>
+                                <details>
+                                  <summary>AZURE</summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>eastus</summary>
+                                        <ul>
+                                          <li>
+                                            <a href="https://cloudinsights.example/div=Corp/bu=Apps/app=Web/env=Prod/subapp=/cloud=azure/region=eastus">Cloud Insights</a>
+                                          </li>
+                                          <li>
+                                            <details>
+                                              <summary>
+                                                <a href="https://aiqums.example/div=Corp/bu=Apps/app=Web/env=Prod/subapp=/cloud=azure/region=eastus">AIQUM</a>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <table class="custom-table">
+                                                    <tr>
+                                                      <td>IP</td>
+                                                      <td>aiqums.example/div=Corp/bu=Apps/app=Web/env=Prod/subapp=/cloud=azure/region=eastus</td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Application</td>
+                                                      <td>
+                                                        <a href="https://aiqums.example/div=Corp/bu=Apps/app=Web/env=Prod/subapp=/cloud=azure/region=eastus">Link</a>
+                                                      </td>
+                                                    </tr>
+                                                  </table>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                          <li>
+                                            <details>
+                                              <summary>
+                                                <a href="https://connectors.example/div=Corp/bu=Apps/app=Web/env=Prod/subapp=/cloud=azure/region=eastus">Connector</a>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <table class="custom-table">
+                                                    <tr>
+                                                      <td>IP</td>
+                                                      <td>connectors.example/div=Corp/bu=Apps/app=Web/env=Prod/subapp=/cloud=azure/region=eastus</td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Application</td>
+                                                      <td>
+                                                        <a href="https://connectors.example/div=Corp/bu=Apps/app=Web/env=Prod/subapp=/cloud=azure/region=eastus">Link</a>
+                                                      </td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Console</td>
+                                                      <td>
+                                                        <a href="https://console.netapp.com/agents-mgmt/agent-div%3DCorp%2Fbu%3DApps%2Fapp%3DWeb%2Fenv%3DProd%2Fsubapp%3D%2Fcloud%3Dazure%2Fregion%3Deastus/edit">Edit agent</a>
+                                                      </td>
+                                                    </tr>
+                                                  </table>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                          <li>
+                                            <details class="Corp-Apps-Web-Prod-active">
+                                              <summary>
+                                                <table>
+                                                  <tr>
+                                                    <td>c-web-prod</td>
+                                                    <td class="active">Active</td>
+                                                  </tr>
+                                                </table>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <details>
+                                                    <summary>Node: a</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table"></table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>Node: b</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table"></table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                      </ul>
+                    </details>
+                  </li>
+                </ul>
+              </details>
+            </li>
+            <li>
+              <details>
+                <summary>
+                  <table class="noborder-table">
+                    <tr>
+                      <td>Infra</td>
+                    </tr>
+                  </table>
+                </summary>
+                <ul>
+                  <li>
+                    <details>
+                      <summary>
+                        <table class="noborder-table">
+                          <tr>
+                            <td>DR</td>
+                          </tr>
+                        </table>
+                      </summary>
+                      <ul>
+                        <li>
+                          <details>
+                            <summary>On-Premises</summary>
+                            <ul>
+                              <li>
+                                <details>
+                                  <summary>dc-west</summary>
+                                  <ul>
+                                    <li>
+                                      <a href="https://cloudinsights.example/div=Corp/bu=Infra/app=/env=DR/subapp=/cloud=/region=dc-west">Cloud Insights</a>
+                                    </li>
+                                    <li>
+                                      <details>
+                                        <summary>
+                                          <a href="https://aiqums.example/div=Corp/bu=Infra/app=/env=DR/subapp=/cloud=/region=dc-west">AIQUM</a>
+                                        </summary>
+                                        <ul>
+                                          <li>
+                                            <table class="custom-table">
+                                              <tr>
+                                                <td>IP</td>
+                                                <td>aiqums.example/div=Corp/bu=Infra/app=/env=DR/subapp=/cloud=/region=dc-west</td>
+                                              </tr>
+                                              <tr>
+                                                <td>Application</td>
+                                                <td>
+                                                  <a href="https://aiqums.example/div=Corp/bu=Infra/app=/env=DR/subapp=/cloud=/region=dc-west">Link</a>
+                                                </td>
+                                              </tr>
+                                            </table>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                    <li>
+                                      <details>
+                                        <summary>
+                                          <a href="https://connectors.example/div=Corp/bu=Infra/app=/env=DR/subapp=/cloud=/region=dc-west">Connector</a>
+                                        </summary>
+                                        <ul>
+                                          <li>
+                                            <table class="custom-table">
+                                              <tr>
+                                                <td>IP</td>
+                                                <td>connectors.example/div=Corp/bu=Infra/app=/env=DR/subapp=/cloud=/region=dc-west</td>
+                                              </tr>
+                                              <tr>
+                                                <td>Application</td>
+                                                <td>
+                                                  <a href="https://connectors.example/div=Corp/bu=Infra/app=/env=DR/subapp=/cloud=/region=dc-west">Link</a>
+                                                </td>
+                                              </tr>
+                                              <tr>
+                                                <td>Console</td>
+                                                <td>
+                                                  <a href="https://console.netapp.com/agents-mgmt/agent-div%3DCorp%2Fbu%3DInfra%2Fapp%3D%2Fenv%3DDR%2Fsubapp%3D%2Fcloud%3D%2Fregion%3Ddc-west/edit">Edit agent</a>
+                                                </td>
+                                              </tr>
+                                            </table>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                    <li>
+                                      <details>
+                                        <summary>
+                                          <table>
+                                            <tr>
+                                              <td>c-onprem-dr</td>
+                                            </tr>
+                                          </table>
+                                        </summary>
+                                        <ul>
+                                          <li>
+                                            <details>
+                                              <summary>Node: a</summary>
+                                              <ul>
+                                                <li>
+                                                  <table class="custom-table"></table>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                      </ul>
+                    </details>
+                  </li>
+                  <li>
+                    <details class="button-stop">
+                      <summary>
+                        <table class="noborder-table">
+                          <tr>
+                            <td>Prod</td>
+                            <td>
+                              <button class="env-button" id="Corp-Infra--Prod-active">Go to Active Cluster(s)</button>
+                            </td>
+                          </tr>
+                        </table>
+                      </summary>
+                      <ul>
+                        <li>
+                          <details>
+                            <summary>On-Premises</summary>
+                            <ul>
+                              <li>
+                                <details>
+                                  <summary>Default</summary>
+                                  <ul>
+                                    <li>
+                                      <a href="https://cloudinsights.example/div=Corp/bu=Infra/app=/env=Prod/subapp=/cloud=/region=">Cloud Insights</a>
+                                    </li>
+                                    <li>
+                                      <details>
+                                        <summary>
+                                          <a href="https://aiqums.example/div=Corp/bu=Infra/app=/env=Prod/subapp=/cloud=/region=">AIQUM</a>
+                                        </summary>
+                                        <ul>
+                                          <li>
+                                            <table class="custom-table">
+                                              <tr>
+                                                <td>IP</td>
+                                                <td>aiqums.example/div=Corp/bu=Infra/app=/env=Prod/subapp=/cloud=/region=</td>
+                                              </tr>
+                                              <tr>
+                                                <td>Application</td>
+                                                <td>
+                                                  <a href="https://aiqums.example/div=Corp/bu=Infra/app=/env=Prod/subapp=/cloud=/region=">Link</a>
+                                                </td>
+                                              </tr>
+                                            </table>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                    <li>
+                                      <details>
+                                        <summary>
+                                          <a href="https://connectors.example/div=Corp/bu=Infra/app=/env=Prod/subapp=/cloud=/region=">Connector</a>
+                                        </summary>
+                                        <ul>
+                                          <li>
+                                            <table class="custom-table">
+                                              <tr>
+                                                <td>IP</td>
+                                                <td>connectors.example/div=Corp/bu=Infra/app=/env=Prod/subapp=/cloud=/region=</td>
+                                              </tr>
+                                              <tr>
+                                                <td>Application</td>
+                                                <td>
+                                                  <a href="https://connectors.example/div=Corp/bu=Infra/app=/env=Prod/subapp=/cloud=/region=">Link</a>
+                                                </td>
+                                              </tr>
+                                              <tr>
+                                                <td>Console</td>
+                                                <td>
+                                                  <a href="https://console.netapp.com/agents-mgmt/agent-div%3DCorp%2Fbu%3DInfra%2Fapp%3D%2Fenv%3DProd%2Fsubapp%3D%2Fcloud%3D%2Fregion%3D/edit">Edit agent</a>
+                                                </td>
+                                              </tr>
+                                            </table>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                    <li>
+                                      <details class="Corp-Infra--Prod-active">
+                                        <summary>
+                                          <table>
+                                            <tr>
+                                              <td>c-onprem</td>
+                                              <td class="active">Active</td>
+                                            </tr>
+                                          </table>
+                                        </summary>
+                                        <ul>
+                                          <li>
+                                            <details>
+                                              <summary>Node: a</summary>
+                                              <ul>
+                                                <li>
+                                                  <table class="custom-table"></table>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                      </ul>
+                    </details>
+                  </li>
+                </ul>
+              </details>
+            </li>
+          </ul>
+        </details>
+      </li>
+      <li>
+        <details open="">
+          <summary>Finance</summary>
+          <ul>
+            <li>
+              <details>
+                <summary>
+                  <table class="noborder-table">
+                    <tr>
+                      <td>Treasury</td>
+                    </tr>
+                  </table>
+                </summary>
+                <ul>
+                  <li>
+                    <details>
+                      <summary>
+                        <table class="noborder-table">
+                          <tr>
+                            <td></td>
+                          </tr>
+                        </table>
+                      </summary>
+                      <ul>
+                        <li>
+                          <details>
+                            <summary>
+                              <table class="noborder-table">
+                                <tr>
+                                  <td>Prod</td>
+                                </tr>
+                              </table>
+                            </summary>
+                            <ul>
+                              <li>
+                                <details>
+                                  <summary>On-Premises</summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>Default</summary>
+                                        <ul>
+                                          <li>
+                                            <a href="https://cloudinsights.example/div=Finance/bu=Treasury/app=/env=Prod/subapp=/cloud=/region=">Cloud Insights</a>
+                                          </li>
+                                          <li>
+                                            <details>
+                                              <summary>
+                                                <a href="https://aiqums.example/div=Finance/bu=Treasury/app=/env=Prod/subapp=/cloud=/region=">AIQUM</a>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <table class="custom-table">
+                                                    <tr>
+                                                      <td>IP</td>
+                                                      <td>aiqums.example/div=Finance/bu=Treasury/app=/env=Prod/subapp=/cloud=/region=</td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Application</td>
+                                                      <td>
+                                                        <a href="https://aiqums.example/div=Finance/bu=Treasury/app=/env=Prod/subapp=/cloud=/region=">Link</a>
+                                                      </td>
+                                                    </tr>
+                                                  </table>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                          <li>
+                                            <details>
+                                              <summary>
+                                                <a href="https://connectors.example/div=Finance/bu=Treasury/app=/env=Prod/subapp=/cloud=/region=">Connector</a>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <table class="custom-table">
+                                                    <tr>
+                                                      <td>IP</td>
+                                                      <td>connectors.example/div=Finance/bu=Treasury/app=/env=Prod/subapp=/cloud=/region=</td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Application</td>
+                                                      <td>
+                                                        <a href="https://connectors.example/div=Finance/bu=Treasury/app=/env=Prod/subapp=/cloud=/region=">Link</a>
+                                                      </td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Console</td>
+                                                      <td>
+                                                        <a href="https://console.netapp.com/agents-mgmt/agent-div%3DFinance%2Fbu%3DTreasury%2Fapp%3D%2Fenv%3DProd%2Fsubapp%3D%2Fcloud%3D%2Fregion%3D/edit">Edit agent</a>
+                                                      </td>
+                                                    </tr>
+                                                  </table>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                          <li>
+                                            <details>
+                                              <summary>
+                                                <table>
+                                                  <tr>
+                                                    <td>c-nobody</td>
+                                                  </tr>
+                                                </table>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <details>
+                                                    <summary>Node: a</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table"></table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                      </ul>
+                    </details>
+                  </li>
+                  <li>
+                    <details>
+                      <summary>
+                        <table class="noborder-table">
+                          <tr>
+                            <td>Ledger</td>
+                          </tr>
+                        </table>
+                      </summary>
+                      <ul>
+                        <li>
+                          <details class="button-stop">
+                            <summary>
+                              <table class="noborder-table">
+                                <tr>
+                                  <td>Prod</td>
+                                  <td>
+                                    <button class="env-button" id="Finance-Treasury-Ledger-Prod-active">Go to Active Cluster(s)</button>
+                                  </td>
+                                </tr>
+                              </table>
+                            </summary>
+                            <ul>
+                              <li>
+                                <details>
+                                  <summary>AZURE</summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>westus</summary>
+                                        <ul>
+                                          <li>
+                                            <a href="https://cloudinsights.example/div=Finance/bu=Treasury/app=Ledger/env=Prod/subapp=/cloud=azure/region=westus">Cloud Insights</a>
+                                          </li>
+                                          <li>
+                                            <details>
+                                              <summary>
+                                                <a href="https://aiqums.example/div=Finance/bu=Treasury/app=Ledger/env=Prod/subapp=/cloud=azure/region=westus">AIQUM</a>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <table class="custom-table">
+                                                    <tr>
+                                                      <td>IP</td>
+                                                      <td>aiqums.example/div=Finance/bu=Treasury/app=Ledger/env=Prod/subapp=/cloud=azure/region=westus</td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Application</td>
+                                                      <td>
+                                                        <a href="https://aiqums.example/div=Finance/bu=Treasury/app=Ledger/env=Prod/subapp=/cloud=azure/region=westus">Link</a>
+                                                      </td>
+                                                    </tr>
+                                                  </table>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                          <li>
+                                            <details>
+                                              <summary>
+                                                <a href="https://connectors.example/div=Finance/bu=Treasury/app=Ledger/env=Prod/subapp=/cloud=azure/region=westus">Connector</a>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <table class="custom-table">
+                                                    <tr>
+                                                      <td>IP</td>
+                                                      <td>connectors.example/div=Finance/bu=Treasury/app=Ledger/env=Prod/subapp=/cloud=azure/region=westus</td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Application</td>
+                                                      <td>
+                                                        <a href="https://connectors.example/div=Finance/bu=Treasury/app=Ledger/env=Prod/subapp=/cloud=azure/region=westus">Link</a>
+                                                      </td>
+                                                    </tr>
+                                                    <tr>
+                                                      <td>Console</td>
+                                                      <td>
+                                                        <a href="https://console.netapp.com/agents-mgmt/agent-div%3DFinance%2Fbu%3DTreasury%2Fapp%3DLedger%2Fenv%3DProd%2Fsubapp%3D%2Fcloud%3Dazure%2Fregion%3Dwestus/edit">Edit agent</a>
+                                                      </td>
+                                                    </tr>
+                                                  </table>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                          <li>
+                                            <details class="Finance-Treasury-Ledger-Prod-active">
+                                              <summary>
+                                                <table>
+                                                  <tr>
+                                                    <td>c-fin</td>
+                                                    <td class="active">Active</td>
+                                                  </tr>
+                                                </table>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <details>
+                                                    <summary>Node: a</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table"></table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                          <li>
+                                            <details>
+                                              <summary>
+                                                <table>
+                                                  <tr>
+                                                    <td>c-nobody2</td>
+                                                  </tr>
+                                                </table>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <details>
+                                                    <summary>Node: a</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table"></table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                      </ul>
+                    </details>
+                  </li>
+                </ul>
+              </details>
+            </li>
+          </ul>
+        </details>
+      </li>
+    </ul>
+    <script>
+const envButtons = document.querySelectorAll('.env-button');
+document.addEventListener('DOMContentLoaded', function() {
+    openDetailsToButtons();
+}, false);
+
+envButtons.forEach(button => {
+    button.addEventListener('click', function() {
+        openActiveTrees(this.id);
+    });
+});
+
+function openDetailsToButtons() {
+    const activeElements = document.querySelectorAll('.button-stop');
+    activeElements.forEach(element => {
+        let open_flag = true;
+        let parent = element.closest('details');
+        parent = parent.parentElement.closest('details');
+        while (parent) {
+            parent.open = true;
+            parent = parent.parentElement.closest('details');
+        }
+    });
+}
+
+function openActiveTrees(buttonid) {
+    active_class = '.' + buttonid.replace('button', 'active');
+    stop_class = 'button-stop';
+    const activeElements = document.querySelectorAll(active_class);
+    activeElements.forEach(element => {
+        open_flag = !element.open;
+        let parent = element.closest('details');
+
+        while (parent) {
+            if (!open_flag && parent.classList.contains(stop_class)) {
+                parent.open = true;
+                break;
+            } else {
+                parent.open = open_flag;
+            }
+            parent = parent.parentElement.closest('details');
+        }
+        if (parent) {
+            parent.open = open_flag;
+        }
+    });
+}
+</script>
+  </body>
+</html>

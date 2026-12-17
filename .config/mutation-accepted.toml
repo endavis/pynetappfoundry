@@ -15,3 +15,131 @@
 # -        with self.path.open("a", encoding="utf-8") as handle:
 # +        with self.path.open("a", encoding="UTF-8") as handle:
 # '''
+
+# --- reports.html (#1279) ---
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.html"
+function = "xǁHTMLReportBuilderǁ__init__"
+reason = "__init__ calls _build_hierarchy, which assigns counts['aiqums'] and counts['connectors'] from config.count before anything reads them, so the initial value of these two keys is never observed."
+diff = '''
+-    self.counts: dict[str, int] = {"ha": 0, "sn": 0, "aiqums": 0, "connectors": 0}
++    self.counts: dict[str, int] = {"ha": 0, "sn": 0, "aiqums": 1, "connectors": 0}
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.html"
+function = "xǁHTMLReportBuilderǁ__init__"
+reason = "__init__ calls _build_hierarchy, which assigns counts['aiqums'] and counts['connectors'] from config.count before anything reads them, so the initial value of these two keys is never observed."
+diff = '''
+-    self.counts: dict[str, int] = {"ha": 0, "sn": 0, "aiqums": 0, "connectors": 0}
++    self.counts: dict[str, int] = {"ha": 0, "sn": 0, "aiqums": 0, "connectors": 1}
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.html"
+function = "xǁHTMLReportBuilderǁformat_generic_cloud_item"
+reason = "The default is followed by `or ''`, so a None default (or no default, which yields None) and the original empty-string default all reduce to the same empty string."
+diff = '''
+-                        agent_id = str(item.get("agent_id", "") or "").strip()
++                        agent_id = str(item.get("agent_id", None) or "").strip()
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.html"
+function = "xǁHTMLReportBuilderǁformat_generic_cloud_item"
+reason = "The default is followed by `or ''`, so a None default (or no default, which yields None) and the original empty-string default all reduce to the same empty string."
+diff = '''
+-                        agent_id = str(item.get("agent_id", "") or "").strip()
++                        agent_id = str(item.get("agent_id", ) or "").strip()
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.html"
+function = "xǁClusterDataǁ__init__"
+reason = "ClusterData.cluster_type is assigned here and never read by html.py or its callers (the report no longer shows a cluster type), so its initial value cannot change any output."
+diff = '''
+-    self.cluster_type = ""
++    self.cluster_type = None
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.html"
+function = "xǁClusterDataǁ__init__"
+reason = "ClusterData.cluster_type is assigned here and never read by html.py or its callers (the report no longer shows a cluster type), so its initial value cannot change any output."
+diff = '''
+-    self.cluster_type = ""
++    self.cluster_type = "XXXX"
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.html"
+function = "xǁClusterDataǁ__init__"
+reason = "The getattr(self, 'tags', ...) is guarded by hasattr(self, 'tags') on the same line, so its default is never used."
+diff = '''
+-    if hasattr(self, "tags") and "active" in getattr(self, "tags", []):
++    if hasattr(self, "tags") and "active" in getattr(self, "tags", None):
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.html"
+function = "xǁClusterDataǁ__init__"
+reason = "The getattr(self, 'tags', ...) is guarded by hasattr(self, 'tags') on the same line, so its default is never used."
+diff = '''
+-    if hasattr(self, "tags") and "active" in getattr(self, "tags", []):
++    if hasattr(self, "tags") and "active" in getattr(self, "tags", ):
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.html"
+function = "xǁClusterDataǁ__init__"
+reason = "The default feeds an f-string choice `-{subapp} if subapp else ''`: None and the empty string are both falsy, so the element class is identical."
+diff = '''
+-        subapp = getattr(self, "subapp", "")
++        subapp = getattr(self, "subapp", None)
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.html"
+function = "xǁClusterDataǁformat"
+reason = "The getattr(self, 'tags', ...) is guarded by hasattr(self, 'tags') on the same line, so its default is never used."
+diff = '''
+-    is_active = hasattr(self, "tags") and "active" in getattr(self, "tags", [])
++    is_active = hasattr(self, "tags") and "active" in getattr(self, "tags", None)
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.html"
+function = "xǁClusterDataǁformat"
+reason = "The getattr(self, 'tags', ...) is guarded by hasattr(self, 'tags') on the same line, so its default is never used."
+diff = '''
+-    is_active = hasattr(self, "tags") and "active" in getattr(self, "tags", [])
++    is_active = hasattr(self, "tags") and "active" in getattr(self, "tags", )
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.html"
+function = "xǁClusterDataǁ_format_netapp_cloud_info"
+reason = "build_vm_name lower-cases its provider argument before comparing, so AZURE and azure take the same branch."
+diff = '''
+-                            "azure",
++                            "AZURE",
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.html"
+function = "xǁClusterDataǁ_format_netapp_cluster_info"
+reason = "format_table_row_text renders every cell with str(item), so None and the string None produce the same cell text."
+diff = '''
+-                                            "None", error=True
++                                            None, error=True
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cli.commands.reports.html"
+function = "xǁClusterDataǁ_format_netapp_node"
+reason = "The default of next(...) only matters when no management interface has an address; None and the empty string are both falsy and the value is only used under `if mgmt_ip`, so the output is identical."
+diff = '''
+-        "",
++        None,
+'''
