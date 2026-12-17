@@ -218,6 +218,16 @@ uv run pytest tests/test_example.py
 uv run pytest tests/test_example.py::test_specific_function -v
 ```
 
+### Golden Files
+
+Tests that check rendered output (the HTML report) compare it byte for byte with a checked-in
+file, so a changed tag, label or link fails the test instead of slipping past a substring
+assertion. The files live in a `golden/` directory next to the tests, for example
+`tests/unit/cli/commands/reports/golden/`. After an intended change to the output, regenerate them
+with `UPDATE_GOLDEN=1 uv run pytest <test file>` and review the golden's diff in the PR like code.
+A golden is excluded from the whitespace and end-of-file pre-commit hooks, because it must stay
+exactly what the code returns.
+
 ### Test Structure
 
 ```python

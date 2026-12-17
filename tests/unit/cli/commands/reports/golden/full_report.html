@@ -1,0 +1,2625 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NetApp Cluster Report</title>
+    <base target="_blank" rel="noopener noreferrer"></base>
+    <style>
+.tree {
+  --spacing: 1.5rem;
+  --radius: 10px;
+}
+
+.tree li {
+  display: block;
+  position: relative;
+  padding-left: calc(2 * var(--spacing) - var(--radius) - 2px);
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.tree ul {
+  margin-left: calc(var(--radius) - var(--spacing));
+  padding-left: 0;
+}
+
+.tree ul li {
+  border-left: 2px solid #ddd;
+}
+
+.tree ul li:last-child {
+  border-color: transparent;
+}
+
+.tree ul li::before {
+  content: '';
+  display: block;
+  position: absolute;
+  top: calc(var(--spacing) / -2);
+  left: -2px;
+  width: calc(var(--spacing) + 2px);
+  height: calc(var(--spacing) + 1px);
+  border: solid #ddd;
+  border-width: 0 0 2px 2px;
+}
+
+.tree summary {
+  display: block;
+  cursor: pointer;
+  width: max-content;
+  padding-right: 2em;
+}
+
+.tree summary::marker,
+.tree summary::-webkit-details-marker {
+  display: none;
+}
+
+.tree summary:focus {
+  outline: none;
+}
+
+.tree summary:focus-visible {
+  outline: 1px dotted #000;
+}
+
+.tree li::after,
+.tree summary::before {
+  content: '';
+  display: block;
+  position: absolute;
+  top: calc(var(--spacing) / 2 - var(--radius));
+  left: calc(var(--spacing) - var(--radius) - 1px);
+  width: calc(2 * var(--radius));
+  height: calc(2 * var(--radius));
+  border-radius: 50%;
+  background: #ddd;
+}
+
+.tree summary::before {
+  z-index: 1;
+  background: rgb(86, 48, 253) url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><g fill="%23fff"><path d="m5 9h4v-4h2v4h4v2h-4v4h-2v-4h-4z"/><path d="m25 9h10v2h-10z"/></g></svg>') 0 0;
+}
+
+.tree summary.prod::before {
+  z-index: 1;
+  background: green url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><g fill="%23fff"><path d="m5 9h4v-4h2v4h4v2h-4v4h-2v-4h-4z"/><path d="m25 9h10v2h-10z"/></g></svg>') 0 0;
+}
+
+.tree details[open] > summary::before {
+  background-position: calc(-2 * var(--radius)) 0;
+}
+
+.custom-table td {
+  padding: 2px;
+  padding-right: 1em;
+  padding-left: 1em;
+  border: 1px solid black;
+}
+
+.custom-table th {
+  padding: 2px;
+  padding-right: 1em;
+  padding-left: 1em;
+  border: 2px solid black;
+  background-color: rgb(17, 239, 247);
+}
+
+.noborder-table td {
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-right: .5em;
+  padding-left: .5em;
+  border: none;
+  margin: 0;
+}
+
+.noborder-table tr {
+  border: none;
+}
+
+table {
+  border: none;
+  border-collapse: collapse;
+}
+
+.error {
+  background-color: red;
+}
+
+.active {
+  background-color: green;
+  color: white;
+  padding-left: 2em;
+  padding-right: 2em;
+}
+
+table.custom-table {
+  border-collapse: collapse;
+}
+
+.env-button {
+  border: none;
+  color: black;
+  text-align: center;
+  text-decoration: underline;
+  display: inline-block;
+  cursor: pointer;
+}
+</style>
+  </head>
+  <body>
+    <ul class="tree">
+      <li>
+        <details open="">
+          <summary>Corporate</summary>
+          <ul>
+            <li>
+              <details>
+                <summary>
+                  <table class="noborder-table">
+                    <tr>
+                      <td>Infrastructure</td>
+                    </tr>
+                  </table>
+                </summary>
+                <ul>
+                  <li>
+                    <details>
+                      <summary>
+                        <table class="noborder-table">
+                          <tr>
+                            <td>FileServices</td>
+                          </tr>
+                        </table>
+                      </summary>
+                      <ul>
+                        <li>
+                          <details>
+                            <summary>
+                              <table class="noborder-table">
+                                <tr>
+                                  <td>DR</td>
+                                </tr>
+                              </table>
+                            </summary>
+                            <ul>
+                              <li>
+                                <details>
+                                  <summary>ONPREM</summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>DATACENTER-WEST</summary>
+                                        <ul>
+                                          <li>
+                                            <details>
+                                              <summary>
+                                                <table>
+                                                  <tr>
+                                                    <td>ONPREM-DR-01</td>
+                                                  </tr>
+                                                </table>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://192.168.3.100">Cluster</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Version</td>
+                                                            <td>NetApp Release 9.14.1</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Cluster Management IP</td>
+                                                            <td>192.168.3.100</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://192.168.3.100">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://192.168.3.100/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com, example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 2</td>
+                                                                  <td>10.0.0.11</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>NTP</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>time1.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 2</td>
+                                                                  <td>time2.example.com</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>VServer: svm-data-01</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Interfaces</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <th>LIF name</th>
+                                                                  <th>LIF IP</th>
+                                                                  <th>Home Node</th>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-01</td>
+                                                                  <td>10.0.1.100/24</td>
+                                                                  <td>cluster-01</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-02</td>
+                                                                  <td>10.0.1.101/24</td>
+                                                                  <td>cluster-02</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>SMB Server</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Enabled</td>
+                                                                  <td>True</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Name</td>
+                                                                  <td>CIFS-SVM01</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Domain</td>
+                                                                  <td>ad.corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Organizational Unit</td>
+                                                                  <td>OU=NetApp,OU=Servers,DC=corp,DC=example,DC=com</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                            <li>
+                                                              <details>
+                                                                <summary>Security</summary>
+                                                                <ul>
+                                                                  <li>
+                                                                    <table class="custom-table">
+                                                                      <tr>
+                                                                        <td>Is Signing Required</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Use start_tls for AD LDAP connection</td>
+                                                                        <td>False</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>LM Compatibility Level</td>
+                                                                        <td>ntlm_ntlmv2_krb</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Is SMB Encryption Required</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Client Session Security</td>
+                                                                        <td>seal</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>LDAP Referral Enabled For AD LDAP connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Use LDAPS for AD LDAP connection</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Encryption is required for DC Connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>AES session key enabled for NetLogon channel</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Try Channel Binding For AD LDAP Connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Encryption Types Advertised to Kerberos</td>
+                                                                        <td>aes128, aes256, des3</td>
+                                                                      </tr>
+                                                                    </table>
+                                                                  </li>
+                                                                </ul>
+                                                              </details>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>VServer: svm-data-02</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Interfaces</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <th>LIF name</th>
+                                                                  <th>LIF IP</th>
+                                                                  <th>Home Node</th>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-03</td>
+                                                                  <td>10.0.2.100/24</td>
+                                                                  <td>cluster-01</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.0.0.11">Node: cluster-01</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Node Management IP</td>
+                                                            <td>10.0.0.11</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Serial Number</td>
+                                                            <td>SN-ABC123456</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.11">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.11/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.0.0.12">Node: cluster-02</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Node Management IP</td>
+                                                            <td>10.0.0.12</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Serial Number</td>
+                                                            <td>SN-ABC123457</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.12">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.12/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                        <li>
+                          <details class="button-stop">
+                            <summary>
+                              <table class="noborder-table">
+                                <tr>
+                                  <td>Prod</td>
+                                  <td>
+                                    <button class="env-button" id="Corporate-Infrastructure-FileServices-Prod-active">Go to Active Cluster(s)</button>
+                                  </td>
+                                </tr>
+                              </table>
+                            </summary>
+                            <ul>
+                              <li>
+                                <details>
+                                  <summary>ONPREM</summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>DATACENTER-EAST</summary>
+                                        <ul>
+                                          <li>
+                                            <details class="Corporate-Infrastructure-FileServices-Prod-active">
+                                              <summary>
+                                                <table>
+                                                  <tr>
+                                                    <td>ONPREM-PROD-01</td>
+                                                    <td class="active">Active</td>
+                                                  </tr>
+                                                </table>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://192.168.1.100">Cluster</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Version</td>
+                                                            <td>NetApp Release 9.14.1</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Cluster Management IP</td>
+                                                            <td>192.168.1.100</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://192.168.1.100">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://192.168.1.100/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com, example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 2</td>
+                                                                  <td>10.0.0.11</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>NTP</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>time1.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 2</td>
+                                                                  <td>time2.example.com</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>VServer: svm-data-01</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Interfaces</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <th>LIF name</th>
+                                                                  <th>LIF IP</th>
+                                                                  <th>Home Node</th>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-01</td>
+                                                                  <td>10.0.1.100/24</td>
+                                                                  <td>cluster-01</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-02</td>
+                                                                  <td>10.0.1.101/24</td>
+                                                                  <td>cluster-02</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>SMB Server</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Enabled</td>
+                                                                  <td>True</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Name</td>
+                                                                  <td>CIFS-SVM01</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Domain</td>
+                                                                  <td>ad.corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Organizational Unit</td>
+                                                                  <td>OU=NetApp,OU=Servers,DC=corp,DC=example,DC=com</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                            <li>
+                                                              <details>
+                                                                <summary>Security</summary>
+                                                                <ul>
+                                                                  <li>
+                                                                    <table class="custom-table">
+                                                                      <tr>
+                                                                        <td>Is Signing Required</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Use start_tls for AD LDAP connection</td>
+                                                                        <td>False</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>LM Compatibility Level</td>
+                                                                        <td>ntlm_ntlmv2_krb</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Is SMB Encryption Required</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Client Session Security</td>
+                                                                        <td>seal</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>LDAP Referral Enabled For AD LDAP connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Use LDAPS for AD LDAP connection</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Encryption is required for DC Connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>AES session key enabled for NetLogon channel</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Try Channel Binding For AD LDAP Connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Encryption Types Advertised to Kerberos</td>
+                                                                        <td>aes128, aes256, des3</td>
+                                                                      </tr>
+                                                                    </table>
+                                                                  </li>
+                                                                </ul>
+                                                              </details>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>VServer: svm-data-02</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Interfaces</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <th>LIF name</th>
+                                                                  <th>LIF IP</th>
+                                                                  <th>Home Node</th>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-03</td>
+                                                                  <td>10.0.2.100/24</td>
+                                                                  <td>cluster-01</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.0.0.11">Node: cluster-01</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Node Management IP</td>
+                                                            <td>10.0.0.11</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Serial Number</td>
+                                                            <td>SN-ABC123456</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.11">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.11/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.0.0.12">Node: cluster-02</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Node Management IP</td>
+                                                            <td>10.0.0.12</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Serial Number</td>
+                                                            <td>SN-ABC123457</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.12">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.12/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                      </ul>
+                    </details>
+                  </li>
+                </ul>
+              </details>
+            </li>
+          </ul>
+        </details>
+      </li>
+      <li>
+        <details open="">
+          <summary>Engineering</summary>
+          <ul>
+            <li>
+              <details>
+                <summary>
+                  <table class="noborder-table">
+                    <tr>
+                      <td>Platform</td>
+                    </tr>
+                  </table>
+                </summary>
+                <ul>
+                  <li>
+                    <details>
+                      <summary>
+                        <table class="noborder-table">
+                          <tr>
+                            <td>DataServices</td>
+                          </tr>
+                        </table>
+                      </summary>
+                      <ul>
+                        <li>
+                          <details class="button-stop">
+                            <summary>
+                              <table class="noborder-table">
+                                <tr>
+                                  <td>Dev</td>
+                                  <td>
+                                    <button class="env-button" id="Engineering-Platform-DataServices-Dev-active">Go to Active Cluster(s)</button>
+                                  </td>
+                                </tr>
+                              </table>
+                            </summary>
+                            <ul>
+                              <li>
+                                <details>
+                                  <summary>AZURE</summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>westus</summary>
+                                        <ul>
+                                          <li>
+                                            <details class="Engineering-Platform-DataServices-Dev-active">
+                                              <summary>
+                                                <table>
+                                                  <tr>
+                                                    <td>AZURE-DEV-01</td>
+                                                    <td class="active">Active</td>
+                                                  </tr>
+                                                </table>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <details>
+                                                    <summary>Cloud - Azure</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Provider</td>
+                                                            <td>Azure</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Subscription ID</td>
+                                                            <td>12345678-1234-1234-1234-123456789abc</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Resource Group</td>
+                                                            <td>rg-netapp-dev</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Region</td>
+                                                            <td>westus</td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>AZURE-DEV-01</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>VM Name</td>
+                                                                  <td>AZURE-DEV-01</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.0.2.100">Cluster</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Version</td>
+                                                            <td>NetApp Release 9.14.1</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Cluster Management IP</td>
+                                                            <td>10.0.2.100</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.0.2.100">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.0.2.100/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com, example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 2</td>
+                                                                  <td>10.0.0.11</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>NTP</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>time1.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 2</td>
+                                                                  <td>time2.example.com</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>VServer: svm-data-02</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Interfaces</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <th>LIF name</th>
+                                                                  <th>LIF IP</th>
+                                                                  <th>Home Node</th>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-03</td>
+                                                                  <td>10.0.2.100/24</td>
+                                                                  <td>cluster-01</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.0.0.11">Node: cluster-01</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Node Management IP</td>
+                                                            <td>10.0.0.11</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Serial Number</td>
+                                                            <td>SN-ABC123456</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.11">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.11/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                        <li>
+                          <details class="button-stop">
+                            <summary>
+                              <table class="noborder-table">
+                                <tr>
+                                  <td>Prod</td>
+                                  <td>
+                                    <button class="env-button" id="Engineering-Platform-DataServices-Prod-active">Go to Active Cluster(s)</button>
+                                  </td>
+                                </tr>
+                              </table>
+                            </summary>
+                            <ul>
+                              <li>
+                                <details>
+                                  <summary>AZURE</summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>eastus</summary>
+                                        <ul>
+                                          <li>
+                                            <details class="Engineering-Platform-DataServices-Prod-active">
+                                              <summary>
+                                                <table>
+                                                  <tr>
+                                                    <td>AZURE-PROD-01</td>
+                                                    <td class="active">Active</td>
+                                                  </tr>
+                                                </table>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <details>
+                                                    <summary>Cloud - Azure</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Provider</td>
+                                                            <td>Azure</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Subscription ID</td>
+                                                            <td>12345678-1234-1234-1234-123456789abc</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Resource Group</td>
+                                                            <td>
+                                                              <a href="https://portal.azure.com/#resource/subscriptions/12345678-1234-1234-1234-123456789abc/resourceGroups/rg-netapp-prod">rg-netapp-prod</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Region</td>
+                                                            <td>eastus</td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>
+                                                            <a href="https://portal.azure.com/#resource/subscriptions/12345678-1234-1234-1234-123456789abc/resourceGroups/rg-netapp-prod/providers/Microsoft.Compute/virtualMachines/test-cluster-vm1">AZURE-PROD-01-vm1</a>
+                                                          </summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>VM Name</td>
+                                                                  <td>
+                                                                    <a href="https://portal.azure.com/#resource/subscriptions/12345678-1234-1234-1234-123456789abc/resourceGroups/rg-netapp-prod/providers/Microsoft.Compute/virtualMachines/test-cluster-vm1">AZURE-PROD-01-vm1</a>
+                                                                  </td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Instance ID</td>
+                                                                  <td>i-azure123</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Instance Type</td>
+                                                                  <td>Standard_DS4_v2</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Availability Zone</td>
+                                                                  <td>eastus-1</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>
+                                                            <a href="https://portal.azure.com/#resource/subscriptions/12345678-1234-1234-1234-123456789abc/resourceGroups/rg-netapp-prod/providers/Microsoft.Compute/virtualMachines/test-cluster-vm2">AZURE-PROD-01-vm2</a>
+                                                          </summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>VM Name</td>
+                                                                  <td>
+                                                                    <a href="https://portal.azure.com/#resource/subscriptions/12345678-1234-1234-1234-123456789abc/resourceGroups/rg-netapp-prod/providers/Microsoft.Compute/virtualMachines/test-cluster-vm2">AZURE-PROD-01-vm2</a>
+                                                                  </td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Instance ID</td>
+                                                                  <td>i-azure456</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Instance Type</td>
+                                                                  <td>Standard_DS4_v2</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Availability Zone</td>
+                                                                  <td>eastus-2</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.0.1.100">Cluster</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Version</td>
+                                                            <td>NetApp Release 9.14.1</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Cluster Management IP</td>
+                                                            <td>10.0.1.100</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.0.1.100">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.0.1.100/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com, example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 2</td>
+                                                                  <td>10.0.0.11</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>NTP</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>time1.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 2</td>
+                                                                  <td>time2.example.com</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>VServer: svm-data-01</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Interfaces</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <th>LIF name</th>
+                                                                  <th>LIF IP</th>
+                                                                  <th>Home Node</th>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-01</td>
+                                                                  <td>10.0.1.100/24</td>
+                                                                  <td>cluster-01</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-02</td>
+                                                                  <td>10.0.1.101/24</td>
+                                                                  <td>cluster-02</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>SMB Server</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Enabled</td>
+                                                                  <td>True</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Name</td>
+                                                                  <td>CIFS-SVM01</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Domain</td>
+                                                                  <td>ad.corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Organizational Unit</td>
+                                                                  <td>OU=NetApp,OU=Servers,DC=corp,DC=example,DC=com</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                            <li>
+                                                              <details>
+                                                                <summary>Security</summary>
+                                                                <ul>
+                                                                  <li>
+                                                                    <table class="custom-table">
+                                                                      <tr>
+                                                                        <td>Is Signing Required</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Use start_tls for AD LDAP connection</td>
+                                                                        <td>False</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>LM Compatibility Level</td>
+                                                                        <td>ntlm_ntlmv2_krb</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Is SMB Encryption Required</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Client Session Security</td>
+                                                                        <td>seal</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>LDAP Referral Enabled For AD LDAP connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Use LDAPS for AD LDAP connection</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Encryption is required for DC Connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>AES session key enabled for NetLogon channel</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Try Channel Binding For AD LDAP Connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Encryption Types Advertised to Kerberos</td>
+                                                                        <td>aes128, aes256, des3</td>
+                                                                      </tr>
+                                                                    </table>
+                                                                  </li>
+                                                                </ul>
+                                                              </details>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>VServer: svm-data-02</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Interfaces</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <th>LIF name</th>
+                                                                  <th>LIF IP</th>
+                                                                  <th>Home Node</th>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-03</td>
+                                                                  <td>10.0.2.100/24</td>
+                                                                  <td>cluster-01</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.0.0.11">Node: cluster-01</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Node Management IP</td>
+                                                            <td>10.0.0.11</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Serial Number</td>
+                                                            <td>SN-ABC123456</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.11">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.11/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.0.0.12">Node: cluster-02</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Node Management IP</td>
+                                                            <td>10.0.0.12</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Serial Number</td>
+                                                            <td>SN-ABC123457</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.12">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.12/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                      </ul>
+                    </details>
+                  </li>
+                </ul>
+              </details>
+            </li>
+          </ul>
+        </details>
+      </li>
+      <li>
+        <details open="">
+          <summary>Finance</summary>
+          <ul>
+            <li>
+              <details>
+                <summary>
+                  <table class="noborder-table">
+                    <tr>
+                      <td>Treasury</td>
+                    </tr>
+                  </table>
+                </summary>
+                <ul>
+                  <li>
+                    <details>
+                      <summary>
+                        <table class="noborder-table">
+                          <tr>
+                            <td>FinanceData</td>
+                          </tr>
+                        </table>
+                      </summary>
+                      <ul>
+                        <li>
+                          <details class="button-stop">
+                            <summary>
+                              <table class="noborder-table">
+                                <tr>
+                                  <td>Prod</td>
+                                  <td>
+                                    <button class="env-button" id="Finance-Treasury-FinanceData-Prod-active">Go to Active Cluster(s)</button>
+                                  </td>
+                                </tr>
+                              </table>
+                            </summary>
+                            <ul>
+                              <li>
+                                <details>
+                                  <summary>AWS</summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>us-east-1</summary>
+                                        <ul>
+                                          <li>
+                                            <details class="Finance-Treasury-FinanceData-Prod-active">
+                                              <summary>
+                                                <table>
+                                                  <tr>
+                                                    <td>AWS-PROD-01</td>
+                                                    <td class="active">Active</td>
+                                                  </tr>
+                                                </table>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <details>
+                                                    <summary>Cloud - AWS</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Provider</td>
+                                                            <td>AWS</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Account ID</td>
+                                                            <td>123456789012</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Region</td>
+                                                            <td>us-east-1</td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>
+                                                            <a href="https://us-east-1.console.aws.amazon.com/ec2/home?region=us-east-1#InstanceDetails:instanceId=i-0abc123def456">cluster-01</a>
+                                                          </summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>VM Name</td>
+                                                                  <td>
+                                                                    <a href="https://us-east-1.console.aws.amazon.com/ec2/home?region=us-east-1#InstanceDetails:instanceId=i-0abc123def456">cluster-01</a>
+                                                                  </td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Instance ID</td>
+                                                                  <td>i-0abc123def456</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Instance Type</td>
+                                                                  <td>m5.xlarge</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Availability Zone</td>
+                                                                  <td>us-east-1a</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>
+                                                            <a href="https://us-east-1.console.aws.amazon.com/ec2/home?region=us-east-1#InstanceDetails:instanceId=i-0abc123def789">cluster-02</a>
+                                                          </summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>VM Name</td>
+                                                                  <td>
+                                                                    <a href="https://us-east-1.console.aws.amazon.com/ec2/home?region=us-east-1#InstanceDetails:instanceId=i-0abc123def789">cluster-02</a>
+                                                                  </td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Instance ID</td>
+                                                                  <td>i-0abc123def789</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Instance Type</td>
+                                                                  <td>m5.xlarge</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Availability Zone</td>
+                                                                  <td>us-east-1b</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.1.1.100">Cluster</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Version</td>
+                                                            <td>NetApp Release 9.14.1</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Cluster Management IP</td>
+                                                            <td>10.1.1.100</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.1.1.100">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.1.1.100/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com, example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 2</td>
+                                                                  <td>10.0.0.11</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>NTP</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>time1.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 2</td>
+                                                                  <td>time2.example.com</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>VServer: svm-data-01</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Interfaces</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <th>LIF name</th>
+                                                                  <th>LIF IP</th>
+                                                                  <th>Home Node</th>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-01</td>
+                                                                  <td>10.0.1.100/24</td>
+                                                                  <td>cluster-01</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-02</td>
+                                                                  <td>10.0.1.101/24</td>
+                                                                  <td>cluster-02</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>SMB Server</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Enabled</td>
+                                                                  <td>True</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Name</td>
+                                                                  <td>CIFS-SVM01</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Domain</td>
+                                                                  <td>ad.corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Organizational Unit</td>
+                                                                  <td>OU=NetApp,OU=Servers,DC=corp,DC=example,DC=com</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                            <li>
+                                                              <details>
+                                                                <summary>Security</summary>
+                                                                <ul>
+                                                                  <li>
+                                                                    <table class="custom-table">
+                                                                      <tr>
+                                                                        <td>Is Signing Required</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Use start_tls for AD LDAP connection</td>
+                                                                        <td>False</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>LM Compatibility Level</td>
+                                                                        <td>ntlm_ntlmv2_krb</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Is SMB Encryption Required</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Client Session Security</td>
+                                                                        <td>seal</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>LDAP Referral Enabled For AD LDAP connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Use LDAPS for AD LDAP connection</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Encryption is required for DC Connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>AES session key enabled for NetLogon channel</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Try Channel Binding For AD LDAP Connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Encryption Types Advertised to Kerberos</td>
+                                                                        <td>aes128, aes256, des3</td>
+                                                                      </tr>
+                                                                    </table>
+                                                                  </li>
+                                                                </ul>
+                                                              </details>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>VServer: svm-data-02</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Interfaces</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <th>LIF name</th>
+                                                                  <th>LIF IP</th>
+                                                                  <th>Home Node</th>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-03</td>
+                                                                  <td>10.0.2.100/24</td>
+                                                                  <td>cluster-01</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.0.0.11">Node: cluster-01</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Node Management IP</td>
+                                                            <td>10.0.0.11</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Serial Number</td>
+                                                            <td>SN-ABC123456</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.11">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.11/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.0.0.12">Node: cluster-02</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Node Management IP</td>
+                                                            <td>10.0.0.12</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Serial Number</td>
+                                                            <td>SN-ABC123457</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.12">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.12/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                      </ul>
+                    </details>
+                  </li>
+                </ul>
+              </details>
+            </li>
+          </ul>
+        </details>
+      </li>
+      <li>
+        <details open="">
+          <summary>Research</summary>
+          <ul>
+            <li>
+              <details>
+                <summary>
+                  <table class="noborder-table">
+                    <tr>
+                      <td>DataScience</td>
+                    </tr>
+                  </table>
+                </summary>
+                <ul>
+                  <li>
+                    <details>
+                      <summary>
+                        <table class="noborder-table">
+                          <tr>
+                            <td>MLPipeline</td>
+                          </tr>
+                        </table>
+                      </summary>
+                      <ul>
+                        <li>
+                          <details class="button-stop">
+                            <summary>
+                              <table class="noborder-table">
+                                <tr>
+                                  <td>Prod</td>
+                                  <td>
+                                    <button class="env-button" id="Research-DataScience-MLPipeline-Prod-active">Go to Active Cluster(s)</button>
+                                  </td>
+                                </tr>
+                              </table>
+                            </summary>
+                            <ul>
+                              <li>
+                                <details>
+                                  <summary>GCP</summary>
+                                  <ul>
+                                    <li>
+                                      <details>
+                                        <summary>us-central1</summary>
+                                        <ul>
+                                          <li>
+                                            <details class="Research-DataScience-MLPipeline-Prod-active">
+                                              <summary>
+                                                <table>
+                                                  <tr>
+                                                    <td>GCP-PROD-01</td>
+                                                    <td class="active">Active</td>
+                                                  </tr>
+                                                </table>
+                                              </summary>
+                                              <ul>
+                                                <li>
+                                                  <details>
+                                                    <summary>Cloud - GCP</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Provider</td>
+                                                            <td>GCP</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Account ID</td>
+                                                            <td>my-gcp-project</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Region</td>
+                                                            <td>us-central1</td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>cluster-01</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>VM Name</td>
+                                                                  <td>cluster-01</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Instance Type</td>
+                                                                  <td>n1-standard-4</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Availability Zone</td>
+                                                                  <td>us-central1-a</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.2.1.100">Cluster</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Version</td>
+                                                            <td>NetApp Release 9.14.1</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Cluster Management IP</td>
+                                                            <td>10.2.1.100</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.2.1.100">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.2.1.100/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com, example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 2</td>
+                                                                  <td>10.0.0.11</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>NTP</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>time1.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 2</td>
+                                                                  <td>time2.example.com</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>VServer: svm-data-01</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Interfaces</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <th>LIF name</th>
+                                                                  <th>LIF IP</th>
+                                                                  <th>Home Node</th>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-01</td>
+                                                                  <td>10.0.1.100/24</td>
+                                                                  <td>cluster-01</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-02</td>
+                                                                  <td>10.0.1.101/24</td>
+                                                                  <td>cluster-02</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>SMB Server</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Enabled</td>
+                                                                  <td>True</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Name</td>
+                                                                  <td>CIFS-SVM01</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Domain</td>
+                                                                  <td>ad.corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Organizational Unit</td>
+                                                                  <td>OU=NetApp,OU=Servers,DC=corp,DC=example,DC=com</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                            <li>
+                                                              <details>
+                                                                <summary>Security</summary>
+                                                                <ul>
+                                                                  <li>
+                                                                    <table class="custom-table">
+                                                                      <tr>
+                                                                        <td>Is Signing Required</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Use start_tls for AD LDAP connection</td>
+                                                                        <td>False</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>LM Compatibility Level</td>
+                                                                        <td>ntlm_ntlmv2_krb</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Is SMB Encryption Required</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Client Session Security</td>
+                                                                        <td>seal</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>LDAP Referral Enabled For AD LDAP connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Use LDAPS for AD LDAP connection</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Encryption is required for DC Connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>AES session key enabled for NetLogon channel</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Try Channel Binding For AD LDAP Connections</td>
+                                                                        <td>True</td>
+                                                                      </tr>
+                                                                      <tr>
+                                                                        <td>Encryption Types Advertised to Kerberos</td>
+                                                                        <td>aes128, aes256, des3</td>
+                                                                      </tr>
+                                                                    </table>
+                                                                  </li>
+                                                                </ul>
+                                                              </details>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>VServer: svm-data-02</summary>
+                                                    <ul>
+                                                      <li>
+                                                        <details>
+                                                          <summary>Interfaces</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <th>LIF name</th>
+                                                                  <th>LIF IP</th>
+                                                                  <th>Home Node</th>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>lif-data-03</td>
+                                                                  <td>10.0.2.100/24</td>
+                                                                  <td>cluster-01</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                      <li>
+                                                        <details>
+                                                          <summary>DNS</summary>
+                                                          <ul>
+                                                            <li>
+                                                              <table class="custom-table">
+                                                                <tr>
+                                                                  <td>Domains</td>
+                                                                  <td>corp.example.com</td>
+                                                                </tr>
+                                                                <tr>
+                                                                  <td>Server 1</td>
+                                                                  <td>10.0.0.10</td>
+                                                                </tr>
+                                                              </table>
+                                                            </li>
+                                                          </ul>
+                                                        </details>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.0.0.11">Node: cluster-01</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Node Management IP</td>
+                                                            <td>10.0.0.11</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Serial Number</td>
+                                                            <td>SN-ABC123456</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.11">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.11/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                                <li>
+                                                  <details>
+                                                    <summary>
+                                                      <a href="https://10.0.0.12">Node: cluster-02</a>
+                                                    </summary>
+                                                    <ul>
+                                                      <li>
+                                                        <table class="custom-table">
+                                                          <tr>
+                                                            <td>Node Management IP</td>
+                                                            <td>10.0.0.12</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>Serial Number</td>
+                                                            <td>SN-ABC123457</td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>System Manager</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.12">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                          <tr>
+                                                            <td>SPI</td>
+                                                            <td>
+                                                              <a href="https://10.0.0.12/spi">Link</a>
+                                                            </td>
+                                                          </tr>
+                                                        </table>
+                                                      </li>
+                                                    </ul>
+                                                  </details>
+                                                </li>
+                                              </ul>
+                                            </details>
+                                          </li>
+                                        </ul>
+                                      </details>
+                                    </li>
+                                  </ul>
+                                </details>
+                              </li>
+                            </ul>
+                          </details>
+                        </li>
+                      </ul>
+                    </details>
+                  </li>
+                </ul>
+              </details>
+            </li>
+          </ul>
+        </details>
+      </li>
+    </ul>
+    <script>
+const envButtons = document.querySelectorAll('.env-button');
+document.addEventListener('DOMContentLoaded', function() {
+    openDetailsToButtons();
+}, false);
+
+envButtons.forEach(button => {
+    button.addEventListener('click', function() {
+        openActiveTrees(this.id);
+    });
+});
+
+function openDetailsToButtons() {
+    const activeElements = document.querySelectorAll('.button-stop');
+    activeElements.forEach(element => {
+        let open_flag = true;
+        let parent = element.closest('details');
+        parent = parent.parentElement.closest('details');
+        while (parent) {
+            parent.open = true;
+            parent = parent.parentElement.closest('details');
+        }
+    });
+}
+
+function openActiveTrees(buttonid) {
+    active_class = '.' + buttonid.replace('button', 'active');
+    stop_class = 'button-stop';
+    const activeElements = document.querySelectorAll(active_class);
+    activeElements.forEach(element => {
+        open_flag = !element.open;
+        let parent = element.closest('details');
+
+        while (parent) {
+            if (!open_flag && parent.classList.contains(stop_class)) {
+                parent.open = true;
+                break;
+            } else {
+                parent.open = open_flag;
+            }
+            parent = parent.parentElement.closest('details');
+        }
+        if (parent) {
+            parent.open = open_flag;
+        }
+    });
+}
+</script>
+  </body>
+</html>

@@ -1,0 +1,187 @@
+<li>
+  <details>
+    <summary>VServer: svm-a - State: Stopped</summary>
+    <ul>
+      <li>
+        <details>
+          <summary>DNS</summary>
+          <ul>
+            <li>
+              <table class="custom-table">
+                <tr>
+                  <td>Domains</td>
+                  <td>None</td>
+                </tr>
+              </table>
+            </li>
+          </ul>
+        </details>
+      </li>
+    </ul>
+  </details>
+</li>
+<li>
+  <details>
+    <summary>VServer: svm-b</summary>
+    <ul>
+      <li>
+        <details>
+          <summary>Interfaces</summary>
+          <ul>
+            <li>
+              <table class="custom-table">
+                <tr>
+                  <th>LIF name</th>
+                  <th>LIF IP</th>
+                  <th>Home Node</th>
+                </tr>
+                <tr>
+                  <td>lif-lookup</td>
+                  <td>10.0.1.10/24</td>
+                  <td>node-lookup</td>
+                </tr>
+                <tr>
+                  <td>lif-embedded</td>
+                  <td>10.0.1.11</td>
+                  <td>node-embedded</td>
+                </tr>
+                <tr>
+                  <td>lif-unknown</td>
+                  <td>Unknown</td>
+                  <td>Unknown</td>
+                </tr>
+              </table>
+            </li>
+          </ul>
+        </details>
+      </li>
+      <li>
+        <details>
+          <summary>DNS</summary>
+          <ul>
+            <li>
+              <table class="custom-table">
+                <tr>
+                  <td>Domains</td>
+                  <td>corp.example.com, example.com</td>
+                </tr>
+                <tr>
+                  <td>Server 1</td>
+                  <td>10.0.0.10</td>
+                </tr>
+                <tr>
+                  <td>Server 2</td>
+                  <td>10.0.0.11</td>
+                </tr>
+              </table>
+            </li>
+          </ul>
+        </details>
+      </li>
+      <li>
+        <details>
+          <summary>SMB Server</summary>
+          <ul>
+            <li>
+              <table class="custom-table">
+                <tr>
+                  <td>Enabled</td>
+                  <td>True</td>
+                </tr>
+                <tr>
+                  <td>Name</td>
+                  <td>CIFS-B</td>
+                </tr>
+                <tr>
+                  <td>Domain</td>
+                  <td>ad.corp.example.com</td>
+                </tr>
+                <tr>
+                  <td>Organizational Unit</td>
+                  <td>OU=NetApp,OU=Servers,DC=corp,DC=example,DC=com</td>
+                </tr>
+              </table>
+            </li>
+            <li>
+              <details>
+                <summary>Security</summary>
+                <ul>
+                  <li>
+                    <table class="custom-table">
+                      <tr>
+                        <td>Is Signing Required</td>
+                        <td>True</td>
+                      </tr>
+                      <tr>
+                        <td>Use start_tls for AD LDAP connection</td>
+                        <td>False</td>
+                      </tr>
+                      <tr>
+                        <td>LM Compatibility Level</td>
+                        <td>ntlm_ntlmv2_krb</td>
+                      </tr>
+                      <tr>
+                        <td>Is SMB Encryption Required</td>
+                        <td>True</td>
+                      </tr>
+                      <tr>
+                        <td>Client Session Security</td>
+                        <td>seal</td>
+                      </tr>
+                      <tr>
+                        <td>LDAP Referral Enabled For AD LDAP connections</td>
+                        <td>True</td>
+                      </tr>
+                      <tr>
+                        <td>Use LDAPS for AD LDAP connection</td>
+                        <td>True</td>
+                      </tr>
+                      <tr>
+                        <td>Encryption is required for DC Connections</td>
+                        <td>True</td>
+                      </tr>
+                      <tr>
+                        <td>AES session key enabled for NetLogon channel</td>
+                        <td>False</td>
+                      </tr>
+                      <tr>
+                        <td>Try Channel Binding For AD LDAP Connections</td>
+                        <td>True</td>
+                      </tr>
+                      <tr>
+                        <td>Encryption Types Advertised to Kerberos</td>
+                        <td>aes128, aes256</td>
+                      </tr>
+                    </table>
+                  </li>
+                </ul>
+              </details>
+            </li>
+          </ul>
+        </details>
+      </li>
+    </ul>
+  </details>
+</li>
+<li>
+  <details>
+    <summary>VServer: svm-c</summary>
+    <ul>
+      <li>
+        <details>
+          <summary>DNS</summary>
+          <ul>
+            <li>
+              <table class="custom-table">
+                <tr>
+                  <td>Domains</td>
+                  <td>None</td>
+                </tr>
+              </table>
+            </li>
+          </ul>
+        </details>
+      </li>
+    </ul>
+  </details>
+</li>

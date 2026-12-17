@@ -1243,57 +1243,57 @@ class ClusterData:
                                         items: list[tuple[str, str, Any]] = [
                                             (
                                                 "Is Signing Required",
-                                                "security.smb_signing",
+                                                "security.smb_signing",  # pragma: no mutate
                                                 cifs.security.smb_signing,
                                             ),
                                             (
                                                 "Use start_tls for AD LDAP connection",
-                                                "security.use_start_tls",
+                                                "security.use_start_tls",  # pragma: no mutate
                                                 cifs.security.use_start_tls,
                                             ),
                                             (
                                                 "LM Compatibility Level",
-                                                "security.lm_compatibility_level",
+                                                "security.lm_compatibility_level",  # pragma: no mutate  # noqa: E501  # the pragma pushes the line past 100 columns
                                                 cifs.security.lm_compatibility_level,
                                             ),
                                             (
                                                 "Is SMB Encryption Required",
-                                                "security.smb_encryption",
+                                                "security.smb_encryption",  # pragma: no mutate
                                                 cifs.security.smb_encryption,
                                             ),
                                             (
                                                 "Client Session Security",
-                                                "security.session_security",
+                                                "security.session_security",  # pragma: no mutate
                                                 cifs.security.session_security,
                                             ),
                                             (
                                                 "LDAP Referral Enabled For AD LDAP connections",
-                                                "security.ldap_referral_enabled",
+                                                "security.ldap_referral_enabled",  # pragma: no mutate  # noqa: E501  # the pragma pushes the line past 100 columns
                                                 cifs.security.ldap_referral_enabled,
                                             ),
                                             (
                                                 "Use LDAPS for AD LDAP connection",
-                                                "security.use_ldaps",
+                                                "security.use_ldaps",  # pragma: no mutate
                                                 cifs.security.use_ldaps,
                                             ),
                                             (
                                                 "Encryption is required for DC Connections",
-                                                "security.encrypt_dc_connection",
+                                                "security.encrypt_dc_connection",  # pragma: no mutate  # noqa: E501  # the pragma pushes the line past 100 columns
                                                 cifs.security.encrypt_dc_connection,
                                             ),
                                             (
                                                 "AES session key enabled for NetLogon channel",
-                                                "security.aes_netlogon_enabled",
+                                                "security.aes_netlogon_enabled",  # pragma: no mutate  # noqa: E501  # the pragma pushes the line past 100 columns
                                                 cifs.security.aes_netlogon_enabled,
                                             ),
                                             (
                                                 "Try Channel Binding For AD LDAP Connections",
-                                                "security.try_ldap_channel_binding",
+                                                "security.try_ldap_channel_binding",  # pragma: no mutate  # noqa: E501  # the pragma pushes the line past 100 columns
                                                 cifs.security.try_ldap_channel_binding,
                                             ),
                                             (
                                                 "Encryption Types Advertised to Kerberos",
-                                                "security.advertised_kdc_encryptions",
+                                                "security.advertised_kdc_encryptions",  # pragma: no mutate  # noqa: E501  # the pragma pushes the line past 100 columns
                                                 cifs.security.advertised_kdc_encryptions,
                                             ),
                                         ]
