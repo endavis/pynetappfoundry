@@ -168,13 +168,23 @@ class TypeMapping:
         Raises:
             ValueError: If both ``parent_id_field`` and ``parent_id_fields``
                 are set, or the number of ``parent_id_fields`` differs from
-                the number of path placeholders in ``api_endpoint``; or if a
+                the number of path placeholders in ``api_endpoint``, or
+                ``parent_id_field`` is set and ``api_endpoint`` does not have
+                exactly one placeholder; or if a
                 ``computed`` mapping declares an endpoint, a CLI command, a
                 parent, no fields, or a field that is not derived with a
                 ``post_collection`` hook.
         """
         if self.response_shape == "computed":
             self._validate_computed()
+        if self.parent_id_field is not None and not self.parent_id_fields:
+            placeholders = self._placeholder_count()
+            if placeholders != 1:
+                raise ValueError(
+                    f"TypeMapping '{self.name}': parent_id_field requires exactly 1 "
+                    f"placeholder but api_endpoint has {placeholders} placeholders"
+                )
+            return
         if not self.parent_id_fields:
             return
         if self.parent_id_field is not None:
@@ -182,13 +192,17 @@ class TypeMapping:
                 f"TypeMapping '{self.name}': parent_id_field and parent_id_fields "
                 "are mutually exclusive"
             )
-        placeholders = len(re.findall(r"\{[^}]+\}", self.api_endpoint.split("?", 1)[0]))
+        placeholders = self._placeholder_count()
         if len(self.parent_id_fields) != placeholders:
             raise ValueError(
                 f"TypeMapping '{self.name}': parent_id_fields has "
                 f"{len(self.parent_id_fields)} entries but api_endpoint has "
                 f"{placeholders} placeholders"
             )
+
+    def _placeholder_count(self) -> int:
+        """Count the path placeholders in ``api_endpoint`` (the part before ``?``)."""
+        return len(re.findall(r"\{[^}]+\}", self.api_endpoint.split("?", 1)[0]))
 
     @property
     def is_computed(self) -> bool:

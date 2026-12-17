@@ -376,7 +376,7 @@ class TestTypeMapping:
         tm = TypeMapping(
             name="T",
             model_class=_SampleModel,
-            api_endpoint="/t",
+            api_endpoint="/svms/{svm.uuid}/t",
             parent_mapping="Svm",
             parent_id_field="uuid",
         )
@@ -1627,9 +1627,37 @@ class TestParentIdFields:
         with pytest.raises(ValueError, match="mutually exclusive"):
             self._tm("/a/{x}/b/{y}/c", parent_id_field="x", parent_id_fields=("x", "y"))
 
+    def test_both_set_error_message(self) -> None:
+        with pytest.raises(ValueError) as exc_info:
+            self._tm("/a/{x}/b/{y}/c", parent_id_field="x", parent_id_fields=("x", "y"))
+        assert str(exc_info.value) == (
+            "TypeMapping 'T': parent_id_field and parent_id_fields are mutually exclusive"
+        )
+
     def test_length_mismatch_raises(self) -> None:
         with pytest.raises(ValueError, match="1 entries but api_endpoint has 2"):
             self._tm("/a/{x}/b/{y}/c", parent_id_fields=("x",))
+
+    @pytest.mark.parametrize("endpoint", ["/a/b", "/a/b?fields={x}"])
+    def test_single_field_without_path_placeholder_raises(self, endpoint: str) -> None:
+        with pytest.raises(
+            ValueError, match=r"parent_id_field requires exactly 1.*has 0 placeholders"
+        ):
+            self._tm(endpoint, parent_id_field="x")
+
+    def test_single_field_with_two_placeholders_raises(self) -> None:
+        with pytest.raises(
+            ValueError, match=r"parent_id_field requires exactly 1.*has 2 placeholders"
+        ):
+            self._tm("/a/{x}/b/{y}/c", parent_id_field="x")
+
+    def test_single_field_with_one_placeholder_accepted(self) -> None:
+        tm = self._tm("/a/{x}/c?fields=*", parent_id_field="x")
+        assert tm.effective_parent_id_fields() == ("x",)
+
+    def test_single_field_error_names_mapping(self) -> None:
+        with pytest.raises(ValueError, match=r"^TypeMapping 'T': parent_id_field requires"):
+            self._tm("/a", parent_id_field="x")
 
     def test_valid_multi(self) -> None:
         tm = self._tm("/a/{x}/b/{y}/c?fields=*", parent_id_fields=("x", "y"))

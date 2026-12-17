@@ -713,7 +713,7 @@ class TestCollectParameterized:
         mapping = TypeMapping(
             name="Bad",
             model_class=_ChildModel,
-            api_endpoint="/bad",
+            api_endpoint="/bad/{parent.uuid}",
             fields=(),
             parent_mapping=None,
             parent_id_field="uuid",
