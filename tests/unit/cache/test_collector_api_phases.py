@@ -1,0 +1,395 @@
+"""Behavior tests for the API phases of ``MetadataCollector`` (``_collector_api``, #1282)."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+from pydantic import BaseModel
+
+from pynetappfoundry.cache._collector_runner import CollectionError
+from pynetappfoundry.cache._metadata import RelationshipsInfo
+from pynetappfoundry.cache.collector import MetadataCollector
+from pynetappfoundry.models.ontap.cloud.targets.model import OntapCloudTarget
+from pynetappfoundry.models.ontap.cluster.mediators.model import OntapMediatorResponse
+from pynetappfoundry.models.ontap.cluster.model import OntapCluster
+from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
+from pynetappfoundry.models.ontap.network.model import NetworkInfo
+from pynetappfoundry.models.ontap.private.cli.vserver.services.web.model import (
+    OntapSvmWebService,
+)
+from pynetappfoundry.models.ontap.protocols.model import ProtocolsInfo
+from pynetappfoundry.models.ontap.storage.aggregates.model import OntapAggregate
+from pynetappfoundry.models.ontap.storage.luns.model import OntapLun
+from pynetappfoundry.models.ontap.storage.model import StorageInfo
+from pynetappfoundry.models.ontap.svm.svms.model import OntapSvm
+
+LOGGER = "pynetappfoundry.cache.collector"
+
+
+def _messages(caplog: pytest.LogCaptureFixture, level: int, logger: str = LOGGER) -> list[str]:
+    """Messages of the records ``logger`` logged at exactly ``level``."""
+    return [r.getMessage() for r in caplog.records if r.name == logger and r.levelno == level]
+
+
+def _collector(*, api_client: Any = None, cluster_name: str = "") -> MetadataCollector:
+    collector = MetadataCollector(api_client=api_client, parallel=False)
+    collector._cluster_name = cluster_name
+    return collector
+
+
+def _fake_fetch(
+    model_tasks: list[type[BaseModel]],
+    fail: dict[type[BaseModel], Exception] | None = None,
+) -> tuple[dict[type[BaseModel], list[BaseModel]], Callable[[type[BaseModel]], Any]]:
+    """A ``_fetch_model`` fake giving the n-th class n+1 models, or raising for ``fail``."""
+    lists = {mc: [mc() for _ in range(i + 1)] for i, mc in enumerate(model_tasks)}
+    failures = fail or {}
+
+    def fake(model_class: type[BaseModel]) -> Any:
+        if model_class in failures:
+            raise failures[model_class]
+        return lists[model_class]
+
+    return lists, fake
+
+
+_PHASE_LABELS = [
+    ("collect_cluster_info", "Cluster info"),
+    ("collect_cluster_traits", "Cluster traits"),
+    ("collect_nodes", "Nodes"),
+    ("collect_network", "Network"),
+    ("collect_storage", "Storage"),
+    ("collect_licenses", "Licenses"),
+    ("collect_mediator", "Mediator"),
+    ("collect_relationships", "Relationships"),
+    ("collect_protocols", "Protocols"),
+]
+
+
+class TestApiPhase:
+    @pytest.mark.parametrize(("method", "label"), _PHASE_LABELS)
+    def test_public_phase_without_client_raises_labelled_error(
+        self, method: str, label: str
+    ) -> None:
+        with pytest.raises(CollectionError) as exc:
+            getattr(_collector(), method)()
+        assert str(exc.value) == f"[collector] API_FAILURE: {label} - no API client available"
+
+    def test_no_client_error_carries_the_cluster_prefix(self) -> None:
+        with pytest.raises(CollectionError) as exc:
+            _collector(cluster_name="c1").collect_nodes()
+        assert str(exc.value) == "[c1:collector] API_FAILURE: Nodes - no API client available"
+
+    def test_failure_is_logged_and_reraised(self, caplog: pytest.LogCaptureFixture) -> None:
+        def fail() -> None:
+            raise RuntimeError("boom")
+
+        caplog.set_level(logging.DEBUG, logger=LOGGER)
+        with pytest.raises(RuntimeError, match="boom"):
+            _collector(api_client=MagicMock())._api_phase("Storage", fail)
+        assert _messages(caplog, logging.ERROR) == [
+            "[collector] API_FAILURE: Storage - RuntimeError: boom"
+        ]
+
+    def test_success_returns_value_without_logging(self, caplog: pytest.LogCaptureFixture) -> None:
+        caplog.set_level(logging.DEBUG, logger=LOGGER)
+        assert _collector(api_client=MagicMock())._api_phase("Storage", lambda: [1]) == [1]
+        assert _messages(caplog, logging.ERROR) == []
+
+
+class TestFetchModel:
+    def test_delegates_to_fetch_with_the_collector_state(self) -> None:
+        api, cli = MagicMock(), MagicMock()
+        collector = MetadataCollector(api_client=api, cli_client=cli, parallel=False)
+        collector._cluster_name = "c1"
+        with patch("pynetappfoundry.cache._collector_api._fetch") as fetch:
+            result = collector._fetch_model(OntapLun)
+        assert result is fetch.return_value
+        fetch.assert_called_once_with(
+            OntapLun,
+            cluster="c1",
+            config=None,
+            api_client=api,
+            cli_client=cli,
+            results_cache=collector._results_cache,
+            log_prefix="[c1:collector]",
+        )
+        assert fetch.call_args.kwargs["results_cache"] is collector._results_cache
+
+
+class TestNoClientBranches:
+    @pytest.mark.parametrize(
+        ("method", "default", "suffix"),
+        [
+            ("_collect_cluster_info_via_api", OntapCluster(), "cluster info collection"),
+            ("_collect_cluster_traits_via_api", ClusterTraits(), "cluster traits"),
+            ("_collect_nodes_via_api", [], "nodes collection"),
+            ("_collect_network_via_api", NetworkInfo(), "network collection"),
+            ("_collect_storage_via_api", StorageInfo(), "storage collection"),
+            ("_collect_licenses_via_api", [], "license collection"),
+            ("_collect_relationships_via_api", RelationshipsInfo(), "relationships collection"),
+            ("_collect_protocols_via_api", ProtocolsInfo(), "protocols collection"),
+        ],
+    )
+    def test_returns_default_and_logs(
+        self, caplog: pytest.LogCaptureFixture, method: str, default: Any, suffix: str
+    ) -> None:
+        caplog.set_level(logging.DEBUG, logger=LOGGER)
+        assert getattr(_collector(), method)() == default
+        assert _messages(caplog, logging.DEBUG) == [
+            f"[collector] No API client available for {suffix}"
+        ]
+
+    def test_mediator_returns_default(self) -> None:
+        assert _collector()._collect_mediator_via_api() == OntapMediatorResponse()
+
+
+class TestNetworkComposite:
+    @staticmethod
+    def _classes() -> list[type[BaseModel]]:
+        from pynetappfoundry.models.ontap.name_services.dns.model import OntapDns
+        from pynetappfoundry.models.ontap.network.ethernet.broadcast_domains.model import (
+            OntapBroadcastDomain,
+        )
+        from pynetappfoundry.models.ontap.network.ip.interfaces.model import OntapIpInterface
+        from pynetappfoundry.models.ontap.network.ip.subnets.model import OntapIpSubnet
+
+        return [OntapIpInterface, OntapBroadcastDomain, OntapDns, OntapIpSubnet]
+
+    def _run(
+        self, ipspace_payload: Any, caplog: pytest.LogCaptureFixture
+    ) -> tuple[NetworkInfo, dict[type[BaseModel], list[BaseModel]]]:
+        client = MagicMock()
+
+        def get_all_records(url: str, method: str = "GET") -> Any:
+            assert url == "/network/ipspaces?fields=*"
+            return ipspace_payload
+
+        client.get_all_records.side_effect = get_all_records
+        collector = _collector(api_client=client)
+        lists, fake = _fake_fetch(self._classes())
+        caplog.set_level(logging.DEBUG, logger=LOGGER)
+        with patch.object(collector, "_fetch_model", side_effect=fake):
+            return collector._collect_network_via_api(), lists
+
+    def test_full_output(self, caplog: pytest.LogCaptureFixture) -> None:
+        result, lists = self._run({"records": [{"name": "Default"}, {}]}, caplog)
+        ip, bd, dns, subnets = (lists[c] for c in self._classes())
+        assert result == NetworkInfo(
+            ip_interfaces=ip,  # type: ignore[arg-type]
+            ethernet_broadcast_domains=bd,  # type: ignore[arg-type]
+            ipspaces=["Default", ""],
+            dns=dns,  # type: ignore[arg-type]
+            ip_subnets=subnets,  # type: ignore[arg-type]
+        )
+        assert _messages(caplog, logging.DEBUG) == [
+            "[collector] API call: GET /network/ipspaces?fields=*",
+            "[collector] API response: 2 IPspaces",
+        ]
+
+    def test_ipspaces_response_without_records(self, caplog: pytest.LogCaptureFixture) -> None:
+        result, _ = self._run({}, caplog)
+        assert result.ipspaces == []
+        assert _messages(caplog, logging.DEBUG)[-1] == "[collector] API response: 0 IPspaces"
+
+
+class TestStorageComposite:
+    @staticmethod
+    def _classes() -> list[type[BaseModel]]:
+        from pynetappfoundry.models.ontap.cluster.schedules.model import OntapSchedule
+        from pynetappfoundry.models.ontap.protocols.san.igroups.model import OntapIgroup
+        from pynetappfoundry.models.ontap.storage.flexcache.flexcaches.model import (
+            OntapFlexcache,
+        )
+        from pynetappfoundry.models.ontap.storage.qos.policies.model import OntapQosPolicy
+        from pynetappfoundry.models.ontap.storage.qtrees.model import OntapQtree
+        from pynetappfoundry.models.ontap.storage.snapshot_policies.model import (
+            OntapSnapshotPolicy,
+        )
+        from pynetappfoundry.models.ontap.storage.volumes.model import OntapVolume
+
+        return [
+            OntapAggregate,
+            OntapSvm,
+            OntapCloudTarget,
+            OntapVolume,
+            OntapQtree,
+            OntapSnapshotPolicy,
+            OntapSchedule,
+            OntapLun,
+            OntapIgroup,
+            OntapQosPolicy,
+            OntapFlexcache,
+            OntapSvmWebService,
+        ]
+
+    def test_full_output(self) -> None:
+        collector = _collector(api_client=MagicMock())
+        lists, fake = _fake_fetch(self._classes())
+        with patch.object(collector, "_fetch_model", side_effect=fake):
+            result = collector._collect_storage_via_api()
+        agg, svms, cloud, vols, qtrees, snaps, scheds, luns, igroups, qos, flex, web = (
+            lists[c] for c in self._classes()
+        )
+        assert result == StorageInfo(
+            aggregates=agg,  # type: ignore[arg-type]
+            svms=svms,  # type: ignore[arg-type]
+            cloud_targets=cloud,  # type: ignore[arg-type]
+            volumes=vols,  # type: ignore[arg-type]
+            qtrees=qtrees,  # type: ignore[arg-type]
+            snapshot_policies=snaps,  # type: ignore[arg-type]
+            schedules=scheds,  # type: ignore[arg-type]
+            luns=luns,  # type: ignore[arg-type]
+            igroups=igroups,  # type: ignore[arg-type]
+            qos_policies=qos,  # type: ignore[arg-type]
+            flexcaches=flex,  # type: ignore[arg-type]
+            svm_web_services=web,  # type: ignore[arg-type]
+        )
+
+    def test_cloud_targets_failure_is_tolerated(self, caplog: pytest.LogCaptureFixture) -> None:
+        collector = _collector(api_client=MagicMock())
+        _, fake = _fake_fetch(self._classes(), {OntapCloudTarget: RuntimeError("boom")})
+        caplog.set_level(logging.DEBUG, logger=LOGGER)
+        with patch.object(collector, "_fetch_model", side_effect=fake):
+            result = collector._collect_storage_via_api()
+        assert result.cloud_targets == []
+        assert len(result.svm_web_services) == len(self._classes())
+        assert _messages(caplog, logging.DEBUG) == [
+            "[collector] Cloud targets endpoint not available: boom"
+        ]
+
+    def test_svm_web_services_failure_is_tolerated(self, caplog: pytest.LogCaptureFixture) -> None:
+        collector = _collector(api_client=MagicMock())
+        _, fake = _fake_fetch(self._classes(), {OntapSvmWebService: RuntimeError("denied")})
+        caplog.set_level(logging.DEBUG, logger=LOGGER)
+        with patch.object(collector, "_fetch_model", side_effect=fake):
+            result = collector._collect_storage_via_api()
+        assert result.svm_web_services == []
+        assert len(result.cloud_targets) == self._classes().index(OntapCloudTarget) + 1
+        assert _messages(caplog, logging.DEBUG) == [
+            "[collector] SVM web services (private CLI) not available: denied"
+        ]
+
+    def test_required_model_failure_propagates(self) -> None:
+        collector = _collector(api_client=MagicMock())
+        _, fake = _fake_fetch(self._classes(), {OntapAggregate: RuntimeError("agg down")})
+        with (
+            patch.object(collector, "_fetch_model", side_effect=fake),
+            pytest.raises(RuntimeError, match="agg down"),
+        ):
+            collector._collect_storage_via_api()
+
+
+class TestLicensesAndMediator:
+    def test_licenses_returns_the_fetched_list(self) -> None:
+        from pynetappfoundry.models.ontap.cluster.licensing.licenses.model import (
+            OntapLicensePackageResponse,
+        )
+
+        collector = _collector(api_client=MagicMock())
+        lists, fake = _fake_fetch([OntapLicensePackageResponse])
+        with patch.object(collector, "_fetch_model", side_effect=fake):
+            result = collector._collect_licenses_via_api()
+        assert result is lists[OntapLicensePackageResponse]
+
+    def test_mediator_returns_first_item(self) -> None:
+        first = OntapMediatorResponse(ip_address="10.0.0.1")
+        second = OntapMediatorResponse(ip_address="10.0.0.2")
+        collector = _collector(api_client=MagicMock())
+
+        def fake(model_class: type[BaseModel]) -> Any:
+            assert model_class is OntapMediatorResponse
+            return [first, second]
+
+        with patch.object(collector, "_fetch_model", side_effect=fake):
+            assert collector._collect_mediator_via_api() is first
+
+    def test_mediator_empty_result_gives_default(self) -> None:
+        collector = _collector(api_client=MagicMock())
+        with patch.object(collector, "_fetch_model", return_value=[]):
+            assert collector._collect_mediator_via_api() == OntapMediatorResponse()
+
+    def test_mediator_fetch_failure_gives_default_and_logs(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        collector = _collector(api_client=MagicMock())
+        caplog.set_level(logging.DEBUG, logger=LOGGER)
+        with patch.object(collector, "_fetch_model", side_effect=RuntimeError("no mediator")):
+            result = collector._collect_mediator_via_api()
+        assert result == OntapMediatorResponse()
+        assert _messages(caplog, logging.DEBUG) == [
+            "[collector] Mediator endpoint not available: no mediator"
+        ]
+
+
+class TestRelationshipsAndProtocols:
+    def test_relationships_full_output(self) -> None:
+        from pynetappfoundry.models.ontap.cluster.peers.model import OntapClusterPeer
+        from pynetappfoundry.models.ontap.snapmirror.relationships.model import (
+            OntapSnapmirrorRelationship,
+        )
+        from pynetappfoundry.models.ontap.svm.peers.model import OntapSvmPeer
+
+        classes: list[type[BaseModel]] = [
+            OntapSnapmirrorRelationship,
+            OntapClusterPeer,
+            OntapSvmPeer,
+        ]
+        collector = _collector(api_client=MagicMock())
+        lists, fake = _fake_fetch(classes)
+        with patch.object(collector, "_fetch_model", side_effect=fake):
+            result = collector._collect_relationships_via_api()
+        assert result == RelationshipsInfo(
+            snapmirror_destinations=lists[OntapSnapmirrorRelationship],  # type: ignore[arg-type]
+            cluster_peers=lists[OntapClusterPeer],  # type: ignore[arg-type]
+            svm_peers=lists[OntapSvmPeer],  # type: ignore[arg-type]
+        )
+
+    def test_protocols_full_output(self) -> None:
+        from pynetappfoundry.models.ontap.protocols.cifs.services.model import OntapCifsService
+        from pynetappfoundry.models.ontap.protocols.cifs.shares.model import OntapCifsShare
+        from pynetappfoundry.models.ontap.protocols.nfs.export_policies.model import (
+            OntapExportPolicy,
+        )
+        from pynetappfoundry.models.ontap.protocols.nfs.services.model import OntapNfsService
+        from pynetappfoundry.models.ontap.protocols.s3.buckets.model import OntapS3Bucket
+
+        classes: list[type[BaseModel]] = [
+            OntapExportPolicy,
+            OntapCifsShare,
+            OntapNfsService,
+            OntapCifsService,
+            OntapS3Bucket,
+        ]
+        collector = _collector(api_client=MagicMock())
+        lists, fake = _fake_fetch(classes)
+        with patch.object(collector, "_fetch_model", side_effect=fake):
+            result = collector._collect_protocols_via_api()
+        assert result == ProtocolsInfo(
+            nfs_export_policies=lists[OntapExportPolicy],  # type: ignore[arg-type]
+            cifs_shares=lists[OntapCifsShare],  # type: ignore[arg-type]
+            nfs_services=lists[OntapNfsService],  # type: ignore[arg-type]
+            cifs_services=lists[OntapCifsService],  # type: ignore[arg-type]
+            s3_buckets=lists[OntapS3Bucket],  # type: ignore[arg-type]
+        )
+
+
+class TestWithSvmTopMetricsUsers:
+    def test_keeps_storage_and_sets_users(self) -> None:
+        from pynetappfoundry.models.ontap.svm.svms.top_metrics.users.model import (
+            OntapTopMetricsSvmUser,
+        )
+
+        svm = OntapSvm(name="svm1", uuid="uuid-1")
+        users = [OntapTopMetricsSvmUser(), OntapTopMetricsSvmUser()]
+        collector = _collector(api_client=MagicMock())
+        with patch.object(
+            collector, "_collect_svm_top_metrics_users", return_value=users
+        ) as collect:
+            result = collector._with_svm_top_metrics_users(StorageInfo(svms=[svm]))
+        collect.assert_called_once_with([svm])
+        assert result == StorageInfo(svms=[svm], svm_top_metrics_users=users)

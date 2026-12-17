@@ -417,3 +417,347 @@ diff = '''
 -    link_props = {**base, "font_size": 10, "font_color": "#0563C1", "underline": 1}
 +    link_props = {**base, "font_size": 10, "font_color": "#0563c1", "underline": 1}
 '''
+
+# --- cache._collector_api (#1282) ---
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_single_flight"
+reason = "waiting_on is reassigned from `self._inflight.get(cache_key)` inside the lock before any read; the only path that skips that assignment is the cache-hit return, which never reads it."
+diff = '''
+-    waiting_on: Future[Any] | None = None
++    waiting_on: Future[Any] | None = ""
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_single_flight"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-            return cast(_T, self._api_cache[cache_key])
++            return cast(None, self._api_cache[cache_key])
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_single_flight"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        return cast(_T, waiting_on.result())
++        return cast(None, waiting_on.result())
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_single_flight"
+reason = "Only the owning call reaches either pop. It inserted cache_key under the lock, waiters never remove it, `_clear_cache` clears only `_api_cache`, and nothing else in src touches `_inflight`, so the key is always present and pop(cache_key) never raises KeyError."
+diff = '''
+-            self._inflight.pop(cache_key, None)
++            self._inflight.pop(cache_key, )
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_cluster_info_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-    return cast(OntapCluster, self._fetch_model(OntapCluster))
++    return cast(None, self._fetch_model(OntapCluster))
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_cluster_traits_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-    return cast(ClusterTraits, self._fetch_model(ClusterTraits))
++    return cast(None, self._fetch_model(ClusterTraits))
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_nodes_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        "model:OntapNodeResponse",
++        None,
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_nodes_via_api"
+reason = "The key only identifies the nodes fetch in `_single_flight`. The only other keys are `f'{method}:{endpoint}'` from `_cached_api_call`, and every caller uses the default method GET and an endpoint starting with '/', so no other key equals these constants. Assumes all `_cached_api_call` callers use method GET."
+diff = '''
+-        "model:OntapNodeResponse",
++        "XXmodel:OntapNodeResponseXX",
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_nodes_via_api"
+reason = "The key only identifies the nodes fetch in `_single_flight`. The only other keys are `f'{method}:{endpoint}'` from `_cached_api_call`, and every caller uses the default method GET and an endpoint starting with '/', so no other key equals these constants. Assumes all `_cached_api_call` callers use method GET."
+diff = '''
+-        "model:OntapNodeResponse",
++        "model:ontapnoderesponse",
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_nodes_via_api"
+reason = "The key only identifies the nodes fetch in `_single_flight`. The only other keys are `f'{method}:{endpoint}'` from `_cached_api_call`, and every caller uses the default method GET and an endpoint starting with '/', so no other key equals these constants. Assumes all `_cached_api_call` callers use method GET."
+diff = '''
+-        "model:OntapNodeResponse",
++        "MODEL:ONTAPNODERESPONSE",
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_nodes_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        lambda: cast(list[OntapNodeResponse], self._fetch_model(OntapNodeResponse)),
++        lambda: cast(None, self._fetch_model(OntapNodeResponse)),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_network_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        ip_interfaces=cast(list[OntapIpInterface], results["ip_interfaces"]),
++        ip_interfaces=cast(None, results["ip_interfaces"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_network_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-            list[OntapBroadcastDomain], results["broadcast_domains"]
++            None, results["broadcast_domains"]
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_network_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        dns=cast(list[OntapDns], results["dns"]),
++        dns=cast(None, results["dns"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_network_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        ip_subnets=cast(list[OntapIpSubnet], results["subnets"]),
++        ip_subnets=cast(None, results["subnets"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_storage_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        aggregates=cast(list[OntapAggregate], results["aggregates"]),
++        aggregates=cast(None, results["aggregates"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_storage_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        svms=cast(list[OntapSvm], results["svms"]),
++        svms=cast(None, results["svms"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_storage_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        cloud_targets=cast(list[OntapCloudTarget], results["cloud_targets"]),
++        cloud_targets=cast(None, results["cloud_targets"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_storage_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        volumes=cast(list[OntapVolume], results["volumes"]),
++        volumes=cast(None, results["volumes"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_storage_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        qtrees=cast(list[OntapQtree], results["qtrees"]),
++        qtrees=cast(None, results["qtrees"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_storage_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        snapshot_policies=cast(list[OntapSnapshotPolicy], results["snapshot_policies"]),
++        snapshot_policies=cast(None, results["snapshot_policies"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_storage_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        schedules=cast(list[OntapSchedule], results["schedules"]),
++        schedules=cast(None, results["schedules"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_storage_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        luns=cast(list[OntapLun], results["luns"]),
++        luns=cast(None, results["luns"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_storage_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        igroups=cast(list[OntapIgroup], results["igroups"]),
++        igroups=cast(None, results["igroups"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_storage_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        qos_policies=cast(list[OntapQosPolicy], results["qos_policies"]),
++        qos_policies=cast(None, results["qos_policies"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_storage_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        flexcaches=cast(list[OntapFlexcache], results["flexcaches"]),
++        flexcaches=cast(None, results["flexcaches"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_storage_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        svm_web_services=cast(list[OntapSvmWebService], results["svm_web_services"]),
++        svm_web_services=cast(None, results["svm_web_services"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_licenses_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        list[OntapLicensePackageResponse], self._fetch_model(OntapLicensePackageResponse)
++        None, self._fetch_model(OntapLicensePackageResponse)
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_mediator_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        parsed = cast(list[OntapMediatorResponse], self._fetch_model(OntapMediatorResponse))
++        parsed = cast(None, self._fetch_model(OntapMediatorResponse))
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_relationships_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-            list[OntapSnapmirrorRelationship], results["snapmirror_destinations"]
++            None, results["snapmirror_destinations"]
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_relationships_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        cluster_peers=cast(list[OntapClusterPeer], results["cluster_peers"]),
++        cluster_peers=cast(None, results["cluster_peers"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_relationships_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        svm_peers=cast(list[OntapSvmPeer], results["svm_peers"]),
++        svm_peers=cast(None, results["svm_peers"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_svm_top_metrics_users"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        list[OntapTopMetricsSvmUser],
++        None,
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_protocols_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        nfs_export_policies=cast(list[OntapExportPolicy], results["nfs_export_policies"]),
++        nfs_export_policies=cast(None, results["nfs_export_policies"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_protocols_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        cifs_shares=cast(list[OntapCifsShare], results["cifs_shares"]),
++        cifs_shares=cast(None, results["cifs_shares"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_protocols_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        nfs_services=cast(list[OntapNfsService], results["nfs_services"]),
++        nfs_services=cast(None, results["nfs_services"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_protocols_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        cifs_services=cast(list[OntapCifsService], results["cifs_services"]),
++        cifs_services=cast(None, results["cifs_services"]),
+'''
+
+[[accepted]]
+module = "pynetappfoundry.cache._collector_api"
+function = "xǁApiPhasesMixinǁ_collect_protocols_via_api"
+reason = "typing.cast returns its second argument unchanged at runtime and never inspects the type argument, so cast(None, x) returns the same x."
+diff = '''
+-        s3_buckets=cast(list[OntapS3Bucket], results["s3_buckets"]),
++        s3_buckets=cast(None, results["s3_buckets"]),
+'''
