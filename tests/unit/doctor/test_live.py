@@ -1382,6 +1382,10 @@ def test_failure_http_error_without_response_has_the_service_hint() -> None:
     assert _failure(requests.HTTPError("x"))[1:] == (SERVICE_HINT, CheckStatus.ERROR)
 
 
+def test_failure_http_error_without_response_label_is_not_http_none() -> None:
+    assert _failure(requests.HTTPError("x"))[0] == "HTTP error (no response)"
+
+
 def test_ontap_403_is_an_error_with_both_hints() -> None:
     results = check_ontap(
         MagicMock(), CLUSTERS, client_factory=_ontap_factory(error=_http_error(403))
