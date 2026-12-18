@@ -250,15 +250,31 @@ class TestPathFormatting:
         assert path == "/api/v1/users"
 
     def test_format_path_double_braces(self, api_wrapper: APIWrapper) -> None:
-        """Test path formatting handles double braces.
+        """Test path formatting replaces a double-brace placeholder entirely.
 
-        The code first replaces {key} then {{key}}.
-        So {{user_id}} becomes {789} (inner braces replaced), not 789.
-        This documents the existing behavior - double braces are partially handled.
+        The double-brace form is replaced before the single-brace form, so
+        {{user_id}} becomes 789 with no leftover braces.
         """
         path = api_wrapper._format_path("/users/{{user_id}}", {"user_id": "789"})
-        # The replacement produces {789} because it replaces inner {user_id} first
-        assert path == "/api/v1/users/{789}"
+        assert path == "/api/v1/users/789"
+
+    def test_format_path_single_braces(self, api_wrapper: APIWrapper) -> None:
+        """Test a single-brace placeholder is still replaced."""
+        path = api_wrapper._format_path("/users/{user_id}", {"user_id": "789"})
+        assert path == "/api/v1/users/789"
+
+    def test_format_path_mixed_brace_styles(self, api_wrapper: APIWrapper) -> None:
+        """Test one path holding the same parameter in both brace styles."""
+        path = api_wrapper._format_path("/a/{{id}}/b/{id}", {"id": "7"})
+        assert path == "/api/v1/a/7/b/7"
+
+    def test_format_path_multiple_params_both_styles(self, api_wrapper: APIWrapper) -> None:
+        """Test several parameters, each written in a different brace style."""
+        path = api_wrapper._format_path(
+            "/orgs/{{org}}/users/{id}/keys/{{key}}",
+            {"org": "acme", "id": "456", "key": "k1"},
+        )
+        assert path == "/api/v1/orgs/acme/users/456/keys/k1"
 
 
 class TestParameterExtraction:

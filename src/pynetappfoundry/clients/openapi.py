@@ -279,13 +279,14 @@ class APIWrapper:
     ) -> str:
         """Replace placeholders like {id} in the path template with provided values.
 
-        Also tolerates {{id}} just in case.
+        Also tolerates {{id}}: the double-brace form is replaced first, so the
+        value does not end up wrapped in leftover braces.
         """
         path = f"{self._path_prefix(path_template, method)}{path_template}"
         if path_params:
             for k, v in path_params.items():
+                path = path.replace(f"{{{{{k}}}}}", str(v))  # tolerate double braces first
                 path = path.replace(f"{{{k}}}", str(v))  # OpenAPI style
-                path = path.replace(f"{{{{{k}}}}}", str(v))  # tolerate double braces
         return path
 
     def _extract_parameters(
