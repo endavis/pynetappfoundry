@@ -2052,6 +2052,14 @@ class TestTriageInit:
         _spec_wrapper(tmp_path, {"paths": {}}, base_api_path="/given")
         assert _messages(caplog, logging.WARNING) == []
 
+    def test_spec_base_path_does_not_warn(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        wrapper = _spec_wrapper(tmp_path, {"paths": {}, "basePath": "/from/spec"})
+        assert wrapper.base_api_path == "/from/spec"
+        assert _messages(caplog, logging.WARNING) == []
+
     def test_base_url_keeps_non_slash_trailing_chars(self, tmp_path: Path) -> None:
         wrapper = _make_servers_wrapper(
             tmp_path, _servers_spec(), base_url="https://api.example.com/gwX/"
