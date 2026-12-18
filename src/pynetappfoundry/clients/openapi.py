@@ -153,7 +153,7 @@ class APIWrapper:
             with contextlib.suppress(KeyError):
                 self.base_api_path = self.api_spec["basePath"]
 
-        if not base_api_path:
+        if not self.base_api_path:
             logging.warning(f"{self.log_prefix} No base api path found for base_url: {base_url}")
 
         if not auth_header:
