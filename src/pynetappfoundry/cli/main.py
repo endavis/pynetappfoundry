@@ -21,8 +21,37 @@ from pynetappfoundry.cli.commands.metrics import metrics
 from pynetappfoundry.cli.commands.reports import reports
 from pynetappfoundry.cli.commands.utils import utils
 from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.utils import console, is_debug_mode, print_exception
+from pynetappfoundry.cli.utils import (
+    console,
+    is_debug_mode,
+    message_console,
+    print_error,
+    print_exception,
+)
+from pynetappfoundry.clients.digitaladvisor.auth import (
+    clear_persist_failures,
+    take_persist_failures,
+)
 from pynetappfoundry.db.base import SchemaUpgradeError
+
+_SET_REFRESH_COMMAND = "nf config set-credential --setting digitaladvisorapi.refresh_token"
+
+
+def _persist_failure_hints() -> list[str]:
+    """Rich-markup next steps after a failed Digital Advisor token write-back."""
+    return [
+        "[yellow]The stored refresh token may now be stale: the service may no longer accept "
+        "the old one, so the next run can fail.[/yellow]",
+        "Fix the write error (for example the file's permissions), or log in to the Digital "
+        "Advisor portal and store a new refresh token with:",
+        f"  [bold]{escape(_SET_REFRESH_COMMAND)}[/bold]",
+    ]
+
+
+def _persist_failure_message(failures: list[str]) -> str:
+    """One message for every recorded write-back failure (messages hold no token values)."""
+    unique = list(dict.fromkeys(failures))
+    return "Digital Advisor tokens were refreshed but not saved: " + "; ".join(unique)
 
 
 class NfGroup(click.Group):
@@ -33,7 +62,38 @@ class NfGroup(click.Group):
 
         Click's own control-flow exceptions (usage errors, ``Abort``, ``Exit``)
         and ``EOFError`` are re-raised so click handles them as usual.
+
+        A Digital Advisor token write-back failure during the command is reported
+        after the command's own output, and makes a command that would have
+        succeeded exit 1.
         """
+        clear_persist_failures()
+        try:
+            result = self._invoke_handled(ctx)
+        except click.exceptions.Exit as e:
+            failures = take_persist_failures()
+            if not failures:
+                raise
+            self._print_persist_failure(failures)
+            raise click.exceptions.Exit(e.exit_code or 1) from e
+        except BaseException:
+            failures = take_persist_failures()
+            if failures:
+                self._print_persist_failure(failures)
+            raise
+        failures = take_persist_failures()
+        if failures:
+            raise CliError(_persist_failure_message(failures), hints=_persist_failure_hints())
+        return result
+
+    @staticmethod
+    def _print_persist_failure(failures: list[str]) -> None:
+        """Print the write-back failure and its next steps on the message console."""
+        print_error(_persist_failure_message(failures))
+        for hint in _persist_failure_hints():
+            message_console().print(hint)
+
+    def _invoke_handled(self, ctx: click.Context) -> Any:
         try:
             return super().invoke(ctx)
         except (click.ClickException, click.exceptions.Abort, click.exceptions.Exit, EOFError):
