@@ -22,7 +22,10 @@ def _run_refresh(ref: str) -> list[list[str]]:
 def task_console_openapi_refresh() -> dict[str, Any]:
     """Regenerate tools/console_openapi/generated/console_openapi.yaml from upstream docs.
 
-    Pass a full commit SHA with ``--ref`` so the lockfile pin is reproducible.
+    The upstream repository (``NetAppDocs/console-automation``) is no longer
+    public (#1366), so this task fails on a fresh clone; the committed spec is the
+    source of truth.  Pass a full commit SHA with ``--ref`` so the lockfile pin is
+    reproducible if a source returns.
     """
 
     def action(ref: str) -> None:
@@ -44,24 +47,6 @@ def task_console_openapi_refresh() -> dict[str, Any]:
             },
         ],
     }
-
-
-_CONSOLE_GENERATED_DIR = Path("tools/console_openapi/generated")
-_CONSOLE_LOCKFILE = _CONSOLE_GENERATED_DIR / "console_openapi.lock.json"
-
-
-def _pinned_ref(lockfile: Path | None = None) -> str:
-    """Return the commit SHA the committed spec was built from, read from the lock file."""
-    from tools.console_openapi.lockfile import Lockfile
-
-    return Lockfile.read(lockfile or _CONSOLE_LOCKFILE).resolved_sha
-
-
-def _build_console_spec(ref: str) -> None:
-    """Rebuild the spec and lock file in place from upstream at *ref*."""
-    import subprocess  # nosec B404  # subprocess is required for doit tasks
-
-    subprocess.run(_run_refresh(ref)[0], check=True)
 
 
 def _check_paths_unchanged(
@@ -86,31 +71,6 @@ def _check_paths_unchanged(
         return False
     print(f"{task}: the committed files match a fresh build.")
     return True
-
-
-def task_console_openapi_check() -> dict[str, Any]:
-    """Verify the checked-in spec matches a build from the commit its lock file pins.
-
-    Reads the commit from ``console_openapi.lock.json``, rebuilds the spec from it
-    and fails if git sees a change under ``tools/console_openapi/generated/``, then
-    restores that directory.  It refuses to run while the directory holds
-    uncommitted changes.  A build from the pin is reproducible; a build from
-    ``main`` is not, so upstream edits never fail this check (#1327).
-
-    This task performs a network git-clone of the upstream docs repo and a full
-    rebuild, so it is **not** wired into ``doit code_check`` (which is designed to
-    run quickly and offline).  The scheduled ``console-spec-check`` workflow runs it.
-    """
-
-    def check() -> bool:
-        return _check_paths_unchanged(
-            lambda: _build_console_spec(_pinned_ref()),
-            [_CONSOLE_GENERATED_DIR],
-            "console_openapi_check",
-            "doit console_openapi_refresh --ref=<sha>",
-        )
-
-    return {"actions": [check], "verbosity": 2}
 
 
 def task_console_openapi_fragments() -> dict[str, Any]:
