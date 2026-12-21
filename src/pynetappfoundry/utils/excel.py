@@ -6,6 +6,7 @@ sheet-name limits, BLOB values and NaN/inf are handled in one place.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
@@ -13,16 +14,20 @@ from typing import Any
 import xlsxwriter
 
 MAX_SHEET_NAME_LEN = 31
+_FORBIDDEN_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")
 
 
 def safe_sheet_name(name: str, existing: Iterable[str] = ()) -> str:
     """Return a valid, unique sheet name.
 
-    Truncates to :data:`MAX_SHEET_NAME_LEN`. Excel compares names
+    Replaces the characters Excel forbids (``[]:*?/\\``) with ``_``, drops leading and
+    trailing apostrophes, falls back to ``Sheet`` for an empty name, and truncates to
+    :data:`MAX_SHEET_NAME_LEN`. Excel compares names
     case-insensitively, so a collision with ``existing`` gets a numeric suffix
     (``1``, ``2``, ...) with the base shortened to keep the result within the limit.
     """
     taken = {n.lower() for n in existing}
+    name = _FORBIDDEN_SHEET_CHARS.sub("_", name).strip("'") or "Sheet"
     base = name[:MAX_SHEET_NAME_LEN]
     if base.lower() not in taken:
         return base

@@ -13,6 +13,11 @@ class TestSafeSheetName:
     def test_short_name_unchanged(self) -> None:
         assert safe_sheet_name("abc", []) == "abc"
 
+    def test_forbidden_characters_and_apostrophes(self) -> None:
+        assert safe_sheet_name("a[b]c:d*e?f/g\\h") == "a_b_c_d_e_f_g_h"
+        assert safe_sheet_name("'quoted'") == "quoted"
+        assert safe_sheet_name("''") == "Sheet"
+
     def test_truncates(self) -> None:
         assert safe_sheet_name("x" * 50, []) == "x" * MAX_SHEET_NAME_LEN
 
