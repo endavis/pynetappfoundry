@@ -225,12 +225,12 @@ def test_aiqum_401_has_set_credential_hint(tmp_path: Path) -> None:
     ]
 
 
-def test_aiqum_missing_spec_is_skipped(tmp_path: Path) -> None:
+def test_aiqum_missing_spec_is_an_error(tmp_path: Path) -> None:
     config = _config(tmp_path, AIQUM_FILES)
 
     results = check_aiqum(config, "Org1", client_factory=MagicMock(side_effect=FileNotFoundError))
 
-    assert results[0].status is CheckStatus.SKIPPED
+    assert results[0].status is CheckStatus.ERROR
     assert results[0].label == "a2: spec file missing"
 
 
@@ -389,9 +389,9 @@ def test_dii_rw_row_omitted_after_a_read_only_non_http_failure(tmp_path: Path) -
     assert results == [
         CheckResult(
             "live.dii.general",
-            CheckStatus.SKIPPED,
+            CheckStatus.ERROR,
             "general: spec file missing",
-            (),
+            ("general: spec file missing",),
             spec_download_hint("dii"),
         )
     ]
@@ -1070,6 +1070,27 @@ def test_run_live_checks_puts_digitaladvisor_last(tmp_path: Path) -> None:
 # --- run_live_checks ---
 
 
+def test_run_live_checks_emits_skipped_row_when_scope_leaves_no_clusters(tmp_path: Path) -> None:
+    config = _config(tmp_path, {"inv.toml": DATA + '[clusters.c1]\nip = "192.0.2.1"\n'})
+
+    sections = run_live_checks(config, apis=("ontap",), scope="Org1", clusters={})
+
+    assert [s.title for s in sections] == ["ONTAP"]
+    row = sections[0].results[0]
+    assert (row.subject, row.status, row.label) == (
+        "live.ontap",
+        CheckStatus.SKIPPED,
+        "ONTAP: no clusters selected",
+    )
+    assert row.hint
+
+
+def test_run_live_checks_no_clusters_configured_adds_no_row(tmp_path: Path) -> None:
+    config = _config(tmp_path, {"inv.toml": DATA})
+
+    assert run_live_checks(config, apis=("ontap",), scope=None, clusters={}) == []
+
+
 def test_run_live_checks_sections_follow_apis(tmp_path: Path) -> None:
     config = _config(tmp_path, {"inv.toml": AIQUM_FILES["inv.toml"]})
     factories = Factories(aiqum=MagicMock(return_value=MagicMock()))
@@ -1432,7 +1453,7 @@ def test_ontap_runtime_error_is_logged_with_its_traceback(
 # G2: check_ontap
 
 
-def test_ontap_missing_spec_is_skipped_with_the_download_hint() -> None:
+def test_ontap_missing_spec_is_an_error_with_the_download_hint() -> None:
     results = check_ontap(
         MagicMock(), CLUSTERS, client_factory=_ontap_factory(error=FileNotFoundError())
     )
@@ -1440,9 +1461,9 @@ def test_ontap_missing_spec_is_skipped_with_the_download_hint() -> None:
     assert results == [
         CheckResult(
             "live.ontap.c1",
-            CheckStatus.SKIPPED,
+            CheckStatus.ERROR,
             "c1: spec file missing",
-            (),
+            ("c1: spec file missing",),
             spec_download_hint("ontap"),
         )
     ]
@@ -1656,16 +1677,16 @@ def test_dii_rw_absent_general_row(tmp_path: Path) -> None:
     )
 
 
-def test_dii_rw_missing_spec_is_skipped(tmp_path: Path) -> None:
+def test_dii_rw_missing_spec_is_an_error(tmp_path: Path) -> None:
     config = _config(tmp_path, {"diiapi.toml": RW_GENERAL})
 
     results = check_dii(config, None, client_factory=_rw_factory(rw_error=FileNotFoundError()))
 
     assert results[1] == CheckResult(
         "live.dii.general.rw",
-        CheckStatus.SKIPPED,
+        CheckStatus.ERROR,
         "general read-write key: spec file missing",
-        (),
+        ("general read-write key: spec file missing",),
         spec_download_hint("dii"),
     )
 
@@ -1785,7 +1806,7 @@ def test_da_default_session_and_factory_arguments(tmp_path: Path) -> None:
     )
 
 
-def test_da_missing_spec_is_skipped_with_the_download_hint(tmp_path: Path) -> None:
+def test_da_missing_spec_is_an_error_with_the_download_hint(tmp_path: Path) -> None:
     config = _da_config(tmp_path, pat=True)
     factory = MagicMock(side_effect=FileNotFoundError())
 
@@ -1794,9 +1815,9 @@ def test_da_missing_spec_is_skipped_with_the_download_hint(tmp_path: Path) -> No
     assert results == [
         CheckResult(
             "live.digitaladvisor",
-            CheckStatus.SKIPPED,
+            CheckStatus.ERROR,
             "Digital Advisor: spec file missing",
-            (),
+            ("Digital Advisor: spec file missing",),
             "Run: nf config download --api digitaladvisor; "
             "see docs/getting-started/configuration.md.",
         )
@@ -1967,7 +1988,7 @@ def test_console_agent_failure_whole_row_and_scope(tmp_path: Path) -> None:
     )
 
 
-def test_console_agent_missing_spec_is_skipped(tmp_path: Path) -> None:
+def test_console_agent_missing_spec_is_an_error(tmp_path: Path) -> None:
     config = _console_config(tmp_path)
     agent = MagicMock(spec=ConsoleAgentClient)
     agent.about.side_effect = FileNotFoundError()
@@ -1981,9 +2002,9 @@ def test_console_agent_missing_spec_is_skipped(tmp_path: Path) -> None:
 
     assert results[1] == CheckResult(
         "live.console.Org1.org-1.a1",
-        CheckStatus.SKIPPED,
+        CheckStatus.ERROR,
         "Org1/Org Name/name-a1: spec file missing",
-        (),
+        ("Org1/Org Name/name-a1: spec file missing",),
         spec_download_hint("console"),
     )
 
@@ -2016,9 +2037,9 @@ def test_console_account_missing_spec_row(tmp_path: Path) -> None:
     assert results == [
         CheckResult(
             "live.console.root",
-            CheckStatus.SKIPPED,
+            CheckStatus.ERROR,
             "root: spec file missing",
-            (),
+            ("root: spec file missing",),
             spec_download_hint("console"),
         )
     ]
@@ -2051,7 +2072,7 @@ def test_console_org_listing_failure_does_not_stop_the_next_org(tmp_path: Path) 
     ]
 
 
-def test_console_org_listing_missing_spec_is_skipped(tmp_path: Path) -> None:
+def test_console_org_listing_missing_spec_is_an_error(tmp_path: Path) -> None:
     config = _config(tmp_path, {"consoleapi.toml": '[general]\nuser_token = "placeholder-token"\n'})
     api = _api_client([])
     api.list_agents.side_effect = FileNotFoundError()
@@ -2060,9 +2081,9 @@ def test_console_org_listing_missing_spec_is_skipped(tmp_path: Path) -> None:
 
     assert results[1] == CheckResult(
         "live.console.root.org-1",
-        CheckStatus.SKIPPED,
+        CheckStatus.ERROR,
         "root/Org Name: spec file missing",
-        (),
+        ("root/Org Name: spec file missing",),
         spec_download_hint("console"),
     )
 

@@ -654,8 +654,8 @@ def test_cluster_option_intersects_with_scope(tmp_path: Path) -> None:
         assert list(live.call_args.kwargs["clusters"]) == ["o1"]
         result = _run("-C", "c1", "--scope", "Org1")
 
-    assert result.exit_code == 0, result.output
-    assert list(live.call_args.kwargs["clusters"]) == []
+    assert result.exit_code == 2
+    assert "no cluster matches" in result.output
 
 
 @pytest.mark.parametrize(("args", "active"), [(["-C", "c1"], True), ([], False)])
@@ -705,3 +705,89 @@ def test_ssh_section_is_a_live_group_in_json(tmp_path: Path) -> None:
 def test_utils_validate_is_removed() -> None:
     assert "validate" not in CliRunner().invoke(nf, ["utils", "--help"]).output
     assert CliRunner().invoke(nf, ["utils", "validate"]).exit_code == 2
+
+
+# --- skipped work is visible (#1334) ---
+
+
+def test_empty_filter_selection_exits_two_and_probes_nothing(tmp_path: Path) -> None:
+    _write(tmp_path, VALID)
+    with patch(LIVE, _ok_live()) as live:
+        result = _run("-f", '{"env":"Nowhere"}')
+
+    assert result.exit_code == 2
+    assert "no cluster matches" in result.output
+    live.assert_not_called()
+
+
+def test_empty_filter_selection_is_ignored_without_ontap(tmp_path: Path) -> None:
+    _write(tmp_path, VALID)
+    with patch(LIVE, _ok_live()):
+        result = _run("--api", "aiqum", "-f", '{"env":"Nowhere"}')
+
+    assert result.exit_code == 0, result.output
+
+
+def test_scope_only_empty_selection_lists_skipped_row_in_table_and_json(tmp_path: Path) -> None:
+    files = {**VALID, "Org2/scope.toml": ""}
+    _write(tmp_path, files)
+
+    table = _run("--scope", "Org2", "--api", "ontap")
+    machine = _run("--scope", "Org2", "--api", "ontap", "--format", "json")
+
+    assert table.exit_code == 0, table.output
+    assert "Skipped: ONTAP: ONTAP: no clusters selected" in table.output
+    skipped = json.loads(machine.output)["skipped"]
+    assert {
+        "section": "ONTAP",
+        "subject": "live.ontap",
+        "label": "ONTAP: no clusters selected",
+    } in skipped
+
+
+def test_json_has_skipped_list_of_skipped_rows(tmp_path: Path) -> None:
+    _write(tmp_path, VALID)
+    with patch(LIVE, _ok_live()):
+        result = _run("--format", "json")
+
+    document = json.loads(result.output)
+    assert document["skipped"] == [
+        {"section": s["title"], "subject": r["subject"], "label": r["label"]}
+        for s in document["sections"]
+        for r in s["results"]
+        if r["status"] == "skipped"
+    ]
+    assert len(document["skipped"]) == document["summary"]["skipped"] > 0
+
+
+def test_missing_spec_exits_one_through_the_cli(tmp_path: Path) -> None:
+    _write(tmp_path, VALID)
+    row = CheckResult(
+        "live.ontap.c1", CheckStatus.ERROR, "c1: spec file missing", ("c1: spec file missing",)
+    )
+    live = MagicMock(return_value=[CheckSection("ONTAP", (row,))])
+    with patch(LIVE, live):
+        result = _run("--api", "ontap")
+
+    assert result.exit_code == 1
+    assert "spec file missing" in result.output
+
+
+def test_missing_spec_is_an_error_end_to_end(tmp_path: Path) -> None:
+    _write(tmp_path, VALID)
+    with patch(
+        "pynetappfoundry.clients.ontap.probe.probe_cluster", side_effect=FileNotFoundError()
+    ):
+        result = _run("--api", "ontap", "--format", "json")
+
+    document = json.loads(result.output)
+    assert result.exit_code == 1
+    assert document["summary"]["error"] >= 2
+
+
+def test_help_names_the_local_trust_store_writes() -> None:
+    output = " ".join(CliRunner().invoke(nf, ["doctor", "--help"]).output.split())
+
+    assert "fingerprint" in output
+    assert "host key" in output
+    assert "read-only" in output

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
@@ -101,6 +102,41 @@ def test_sops_missing_without_values_is_skipped(tmp_path: Path) -> None:
     assert "nf config init-sops" in rows["env.sops"].hint
     assert rows["env.age_key"].status is CheckStatus.SKIPPED
     assert rows["sops.values"].status is CheckStatus.SKIPPED
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file mode bits")
+@pytest.mark.parametrize(("mode", "warns"), [(0o644, True), (0o600, False)])
+def test_age_key_file_permissions_warning(tmp_path: Path, mode: int, warns: bool) -> None:
+    config = _config(tmp_path, SOPS_FILES)
+    key = tmp_path / "age-keys.txt"
+    key.write_text("placeholder key file")
+    key.chmod(mode)
+    with patch(INSTALLED, return_value=True), patch(DECRYPT, return_value=SENTINEL):
+        rows = _by_subject(check_sops(config))
+
+    assert ("env.age_key_permissions" in rows) is warns
+    if warns:
+        row = rows["env.age_key_permissions"]
+        assert row.status is CheckStatus.WARNING
+        assert row.label == "age key file is readable by group or others (mode 644)"
+        assert row.hint is not None
+        assert row.hint.startswith("Run: chmod 600 ")
+        assert "placeholder key file" not in row.label + row.hint
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file mode bits")
+def test_age_key_env_var_has_no_permissions_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _config(tmp_path, SOPS_FILES)
+    key = tmp_path / "age-keys.txt"
+    key.write_text("placeholder key file")
+    key.chmod(0o644)
+    monkeypatch.setenv("SOPS_AGE_KEY", "placeholder-key")
+    with patch(INSTALLED, return_value=True), patch(DECRYPT, return_value=SENTINEL):
+        rows = _by_subject(check_sops(config))
+
+    assert "env.age_key_permissions" not in rows
 
 
 def test_age_key_from_file_env_and_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -566,6 +602,7 @@ def test_check_sops_with_apis_and_no_values_returns_no_rows(tmp_path: Path) -> N
 def test_check_sops_with_apis_checks_only_their_values(tmp_path: Path) -> None:
     config = _config(tmp_path, API_SOPS_FILES)
     Path("age-keys.txt").write_text("placeholder", encoding="utf-8")
+    Path("age-keys.txt").chmod(0o600)  # keep the permissions warning out of this row list
     with patch(INSTALLED, return_value=True), patch(DECRYPT, return_value=SENTINEL):
         rows = _by_subject(check_sops(config, apis=("digitaladvisor",)))
 
