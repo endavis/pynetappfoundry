@@ -60,8 +60,9 @@ def test_auto_query_goes_live(op: MagicMock) -> None:
     op.assert_called_once_with()
 
 
-def test_cache_source_on_empty_cache_returns_nothing(op: MagicMock) -> None:
-    assert list(_ds().query(ResponseBody, cluster="c1", source="cache")) == []
+def test_cache_source_on_empty_cache_names_the_refresh(op: MagicMock) -> None:
+    with pytest.raises(ValueError, match="nf cache occm refresh"):
+        list(_ds().query(ResponseBody, cluster="c1", source="cache"))
     op.assert_not_called()
 
 

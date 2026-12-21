@@ -197,6 +197,8 @@ snapshot = refresh_occm_cache(config)
 snapshot.failed_agents  # agents whose collection failed; their old rows are kept
 snapshot.skipped_agents  # agents with a status other than active; not contacted, old rows kept
 snapshot.failed_mappings  # (agent_id, mapping) pairs whose list raised TypeError or ValueError; old rows kept
+snapshot.mapping_errors  # (agent_id, mapping) -> exception type and field names, no values
+snapshot.failed_organizations  # (scope, organization_id, reason) for organizations whose discovery failed
 
 with OccmCacheDB(config=config) as db:
     db.agents_for_working_environment("<publicId>")  # sorted agent ids that list it
@@ -215,7 +217,7 @@ nf cache occm agents [PUBLIC_ID]       # which agents manage a working environme
 nf cache occm clear [AGENT_ID] [--all] [--force/-y]
 ```
 
-`refresh` exits 1 when an agent failed; the other agents are still cached. A failed agent is not stored, so `status` shows it as Not collected until a refresh succeeds.
+`refresh` exits 1 when an agent, a mapping or an organization failed; the others are still cached. A failed mapping prints the exception type and the failing field names, never the values. A failed organization is named, and the other organizations are still discovered. A malformed agent item (for example one without `agentId`) is skipped with a warning. `source="cache"` on an agent that was never collected raises `ValueError` naming `nf cache occm refresh`. A failed agent is not stored, so `status` shows it as Not collected until a refresh succeeds.
 
 ## Marketplace subscriptions
 
@@ -269,7 +271,7 @@ one = discovery.discover_account("Org1")  # a single account
 - For each account, discovery lists its organizations (`GET /v1/management/organizations`). For each organization it lists the resources (`GET /v1/management/organizations/{organization_id}/resources`, following the `continue` cursor) and the agents (`GET /agents-mgmt/list-connectors/{organization_id}`).
 - A working environment is an organization resource of type `ON_PREM`. `ConsoleWorkingEnvironment.public_id` is the resource's `rawId`.
 - Each `ConsoleAgentInfo` and `ConsoleWorkingEnvironment` carries the `scope` of the account that listed it (None for the root) and the `organization_id` it was listed under. An organization is only reached with the account that sees it.
-- Errors from an account's own calls propagate. A failing account is not skipped, because a partial inventory would look complete.
+- Errors from an account's own calls propagate. A failing account is not skipped, because a partial inventory would look complete. A failing organization is skipped and recorded in `failed_organizations`; the cache refresh reports it and exits 1.
 - Discovery does not map a working environment to an agent: that mapping lives in the [OCCM cache](#cache) (#1076). It does not reconcile the agents against `[connectors]`; `DataSource` resolves a connector without `agent_id`, and the scope of a raw agent id, from the [OCCM cache](#cache) (#1083). `Console(config, scope=...)` without an `org_id` (argument or `consoleapi.toml`) makes one live `list_organizations()` call and uses the account's only organization; zero or several organizations raise `ValueError`.
 - `ConsoleAPIClient` also has `list_organization_resources(organization_id)`, `list_agents(organization_id)` and `get_agent(agent_id)`. The `/agents-mgmt` operations have no token type, so either token works and the user token is preferred.
 

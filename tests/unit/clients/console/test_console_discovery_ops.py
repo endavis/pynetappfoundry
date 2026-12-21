@@ -228,3 +228,16 @@ def test_connector_payload_with_nulls_validates() -> None:
     body = get_list_connectors.ResponseBody.model_validate({"occms": [_OCCM, {"agent": None}]})
     assert body.occms is not None
     assert len(body.occms) == 2
+
+
+def test_list_agents_skips_an_item_without_an_agent_id(
+    real_spec_dir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    broken = {**_OCCM, "agent": {**cast("dict[str, Any]", _OCCM["agent"]), "agentId": None}}
+    client = _client(real_spec_dir, scope="A")
+    with _respond(client, {"occms": [broken, _OCCM]}), caplog.at_level("WARNING"):
+        agents = client.list_agents("org-a")
+
+    assert [a.agent_id for a in agents] == ["agent-1clients"]
+    assert "skipped agent item 0" in caplog.text
+    assert "agentId" in caplog.text

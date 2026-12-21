@@ -156,6 +156,15 @@ class Backend(ABC):
         """
         return False
 
+    def require_collected(self, mapping: TypeMapping, cluster: str) -> None:
+        """Raise :class:`ValueError` when a cache-only read of *mapping* has nothing to read.
+
+        ``source="cache"`` calls this before reading, so a cluster that was never
+        collected is reported, naming the refresh command, instead of answering with an
+        empty list (#1331).  The default does nothing; a backend with a cache overrides it.
+        """
+        return None
+
     @abstractmethod
     def query(
         self,

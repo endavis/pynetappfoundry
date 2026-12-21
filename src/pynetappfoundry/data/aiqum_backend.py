@@ -213,6 +213,18 @@ class AiqumBackend(Backend):
             cluster, mapping.name
         )
 
+    def require_collected(self, mapping: TypeMapping, cluster: str) -> None:
+        """Raise :class:`ValueError` naming the refresh when *cluster* has no entry (#1331).
+
+        A mapping the cache does not hold is left to :meth:`_query_cache`, which reports it.
+        """
+        if mapping.name in AIQUM_CACHED_MAPPINGS and not self.has_cache_entry(mapping, cluster):
+            msg = (
+                f"{mapping.name} has not been collected for AIQUM instance {cluster!r}; "
+                f"run 'nf cache aiqum refresh {cluster}' to collect it"
+            )
+            raise ValueError(msg)
+
     def _query_cache(
         self,
         model_class: type[T],

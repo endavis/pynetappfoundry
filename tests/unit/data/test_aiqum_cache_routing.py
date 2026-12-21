@@ -287,3 +287,22 @@ def test_instance_collected_without_the_mapping_falls_back_to_live(
     results = list(DataSource(MagicMock()).query(AiqumVolume, cluster="aiq1"))
     assert [v.key for v in results] == ["k1"]
     client.get_all_records.assert_called_once()
+
+
+def test_cache_source_on_uncollected_instance_names_the_refresh(
+    cache_db: AiqumCacheDB, client: MagicMock
+) -> None:
+    with pytest.raises(ValueError, match=r"nf cache aiqum refresh aiq9"):
+        list(DataSource(MagicMock()).query(AiqumVolume, cluster="aiq9", source="cache"))
+    client.cls.assert_not_called()
+
+
+def test_cache_source_on_collected_instance_with_no_match_is_empty(
+    collected: AiqumCacheDB, client: MagicMock
+) -> None:
+    results = list(
+        DataSource(MagicMock())
+        .query(AiqumVolume, cluster="aiq1", source="cache")
+        .filter({"svm.name": "none"})
+    )
+    assert results == []

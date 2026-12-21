@@ -41,7 +41,7 @@ This supersedes [ADR-0027](0027-occm-backend-is-live-only-and-delegates-to-the-t
 
 ## Consequences
 
-- `source="cache"` and `source="auto"` read the OCCM cache for the on-prem working environments; `auto` on an agent that has not been collected, or was collected without the mapping, falls back to live once (`OccmBackend.has_cache_entry`, [#1323](https://github.com/endavis/pynetappfoundry/issues/1323)); a collected agent with no matching record returns empty without a live call.
+- `source="cache"` and `source="auto"` read the OCCM cache for the on-prem working environments; `auto` on an agent that has not been collected, or was collected without the mapping, falls back to live once (`OccmBackend.has_cache_entry`, [#1323](https://github.com/endavis/pynetappfoundry/issues/1323)); a collected agent with no matching record returns empty without a live call. `source="cache"` on an agent that was never collected, or collected without the mapping, raises `ValueError` naming `nf cache occm refresh` (`Backend.require_collected`, [#1331](https://github.com/endavis/pynetappfoundry/issues/1331)). A refresh whose mapping fails exits 1 and prints the exception type and failing field names (never values); a discovery failure for one organization is recorded in `OccmSnapshot.failed_organizations`, the other organizations are still collected, and the refresh exits 1 naming it.
 - Cache reads of a stale agent return old data. Age never affects routing; `OccmCacheDB.is_stale` only reports it.
 - Until the follow-up issues land, nothing in the package refreshes the cache outside a call to `refresh_occm_cache()`, and the reports still parse the CLI cloud metadata.
 

@@ -498,6 +498,8 @@ class QueryBuilder[T: BaseModel]:
         ) and mode == "auto":
             mode = "live"
         decision = decide_path(self._mapping, self._fields, mode)
+        if mode == "cache" and decision.cache_fields:
+            backend.require_collected(self._mapping, self._cluster)
         # Only pass path_params when used, so backends and mocks that predate it still work.
         extra: dict[str, Any] = {"path_params": self._path_params} if self._path_params else {}
         if self._parent_filters:

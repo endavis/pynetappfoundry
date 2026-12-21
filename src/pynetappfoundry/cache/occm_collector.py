@@ -31,6 +31,7 @@ from tenacity import RetryError
 
 from pynetappfoundry.cache._registry import model_registry
 from pynetappfoundry.clients.console.auth import ConsoleAuthError
+from pynetappfoundry.core.error_summary import summarize_error
 
 if TYPE_CHECKING:
     from pynetappfoundry.cache.field_mapping import TypeMapping
@@ -100,6 +101,10 @@ class OccmSnapshot:
         failed_mappings: ``(agent_id, mapping)`` pairs whose list failed with a
             ``TypeError`` or ``ValueError`` while the agent itself was collected;
             the mapping keeps its earlier rows.
+        mapping_errors: ``(agent_id, mapping)`` -> the exception type and failing field
+            names (never values) for each pair in ``failed_mappings``.
+        failed_organizations: ``(scope, organization_id, reason)`` for each organization
+            whose discovery failed; the others were still discovered (#1331).
         scopes: The Console account scopes the run was limited to (``None`` is the
             root account), or ``None`` when every account was collected.
     """
@@ -110,6 +115,8 @@ class OccmSnapshot:
     failed_agents: tuple[str, ...] = field(default=())
     skipped_agents: tuple[str, ...] = field(default=())
     failed_mappings: tuple[tuple[str, str], ...] = field(default=())
+    mapping_errors: dict[tuple[str, str], str] = field(default_factory=dict)
+    failed_organizations: tuple[tuple[str | None, str, str], ...] = field(default=())
     scopes: tuple[str | None, ...] | None = None
 
 
@@ -193,6 +200,7 @@ class OccmCollector:
         failed: list[str] = []
         skipped: list[str] = []
         failed_mappings: list[tuple[str, str]] = []
+        mapping_errors: dict[tuple[str, str], str] = {}
         seen: set[str] = set()
         for agent in inventory.agents():
             if agent.agent_id in seen:
@@ -211,12 +219,14 @@ class OccmCollector:
                         items = getattr(client.ops, op_name)(fields="*")
                         records[mapping.name] = [item.model_dump(mode="json") for item in items]
                     except (TypeError, ValueError) as exc:
+                        reason = summarize_error(exc)
                         logger.warning(
                             "OCCM agent %s: mapping %s failed: %s",
                             agent.agent_id,
                             mapping.name,
-                            exc,
+                            reason,
                         )
+                        mapping_errors[(agent.agent_id, mapping.name)] = reason
                         agent_failed_mappings.append((agent.agent_id, mapping.name))
             except (
                 requests.RequestException,
@@ -255,6 +265,8 @@ class OccmCollector:
             failed_agents=tuple(failed),
             skipped_agents=tuple(skipped),
             failed_mappings=tuple(failed_mappings),
+            mapping_errors={key: mapping_errors[key] for key in failed_mappings},
+            failed_organizations=tuple(inventory.failed_organizations()),
             scopes=self._scopes,
         )
 

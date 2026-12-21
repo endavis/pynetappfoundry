@@ -128,14 +128,31 @@ def refresh(ctx: click.Context, scope: str | None) -> None:
     for agent_id in snapshot.skipped_agents:
         print_warning(f"Agent '{escape(agent_id)}' skipped: not active.")
     for agent_id, mapping in snapshot.failed_mappings:
-        print_warning(f"Agent '{escape(agent_id)}': mapping {escape(mapping)} failed.")
+        reason = snapshot.mapping_errors.get((agent_id, mapping), "")
+        print_warning(
+            f"Agent '{escape(agent_id)}': mapping {escape(mapping)} failed"
+            + (f": {escape(reason)}." if reason else ".")
+        )
     for agent_id in snapshot.failed_agents:
         print_warning(f"Agent '{escape(agent_id)}' failed.")
+    for org_scope, org_id, reason in snapshot.failed_organizations:
+        print_warning(
+            f"Organization '{escape(org_id)}' (scope {escape(org_scope or 'root')}) "
+            f"discovery failed: {escape(reason)}."
+        )
 
+    problems: list[str] = []
     if snapshot.failed_agents:
+        problems.append(f"{len(snapshot.failed_agents)} failed agent(s)")
+    if snapshot.failed_mappings:
+        problems.append(f"{len(snapshot.failed_mappings)} failed mapping(s)")
+    if snapshot.failed_organizations:
+        org_names = ", ".join(org_id for _, org_id, _ in snapshot.failed_organizations)
+        problems.append(f"{len(snapshot.failed_organizations)} failed organization(s): {org_names}")
+    if problems:
         raise CliError(
-            f"OCCM refresh finished with {len(snapshot.failed_agents)} failed agent(s); "
-            "their earlier cached rows were kept."
+            f"OCCM refresh finished with {'; '.join(problems)}; "
+            "earlier cached rows of the failed parts were kept."
         )
     print_success(f"Refreshed {len(snapshot.agents)} agent(s).")
 
