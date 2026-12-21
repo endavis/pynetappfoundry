@@ -406,6 +406,37 @@ class TestClusterDataGatherData:
         assert cluster.azmaints["event-123"]["event_id"] == "event-123"
         assert cluster.azmaints["event-123"]["type"] == "Freeze"
 
+    def test_scheduled_events_query_ors_names_with_pipe(
+        self,
+        mock_config: MagicMock,
+        mock_db: MagicMock,
+        sample_cluster_details: dict[str, Any],
+    ) -> None:
+        """The scheduled-events check ORs the names with "|", not a comma list."""
+        cluster = ClusterData(
+            "test-cluster",
+            sample_cluster_details,
+            mock_config,
+            mock_db,
+            datetime.now(),
+        )
+        sent: list[dict[str, Any]] = []
+
+        def fake_all(qs: QuerySet) -> list[Any]:
+            if qs._model_class is OntapNodeResponse:
+                return [make_node(ha_enabled=False)]
+            sent.append(dict(qs._filters))
+            return []
+
+        with (
+            patch(f"{MODULE}.ONTAPAPIClient"),
+            patch.object(QuerySet, "_all_via_data_source", autospec=True, side_effect=fake_all),
+        ):
+            cluster.gather_data()
+
+        assert sent[0]["message.name"] == "|".join(ClusterData.SCHEDULED_EVENTS)
+        assert "," not in sent[0]["message.name"]
+
     def test_handles_connection_error(
         self,
         mock_config: MagicMock,

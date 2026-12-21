@@ -153,7 +153,8 @@ def _get_cluster_events(
             **{"message.severity": severity if severity else "*"}
         )
         if event_names:
-            query = query.filter(**{"message.name": ",".join(event_names)})
+            # ONTAP ORs alternatives with "|"; "," is a query character.
+            query = query.filter(**{"message.name": "|".join(event_names)})
 
         ems_events: list[OntapEmsEventResponse] = (
             query.order_by("time desc" if sort == "-time" else "time asc").limit(limit).all()
