@@ -593,6 +593,10 @@ nf cluster [OPTIONS] COMMAND [ARGS]...
 
 **`cluster exec`**: takes a single quoted ONTAP CLI command as its argument,
 and takes the [cluster selector](#cluster-selection) to select clusters.
+A cluster counts as failed when the command exits non-zero, reports no exit status,
+prints a line starting with `Error:`, or stops to ask for confirmation (it is never
+answered). One cluster's failure does not stop the others; the summary names the
+clusters that succeeded and those that failed, and the command exits non-zero.
 It was `nf utils run-cmd`, which is removed with no alias; see
 [ADR-0044](../decisions/0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md).
 

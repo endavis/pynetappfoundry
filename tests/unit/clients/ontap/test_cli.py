@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -201,6 +201,8 @@ class TestONTAPCLITimeout:
             mock_transport.is_active.return_value = True
             # First recv_ready returns True with data, second returns True with EOF
             mock_channel.recv_ready.side_effect = [True, True]
+            mock_channel.recv_stderr_ready.return_value = False
+            mock_channel.recv_exit_status.return_value = 0
             mock_channel.recv.side_effect = [b"output\n", b""]
 
             cli = ONTAPCLI(
@@ -226,6 +228,8 @@ class TestONTAPCLITimeout:
             mock_transport.open_session.return_value = mock_channel
             mock_transport.is_active.return_value = True
             mock_channel.recv_ready.side_effect = [True, True]
+            mock_channel.recv_stderr_ready.return_value = False
+            mock_channel.recv_exit_status.return_value = 0
             mock_channel.recv.side_effect = [b"output\n", b""]
 
             cli = ONTAPCLI(
@@ -255,6 +259,8 @@ class TestONTAPCLITimeout:
             mock_transport.is_active.return_value = True
             # No data ready, command not finished
             mock_channel.recv_ready.return_value = False
+            mock_channel.recv_stderr_ready.return_value = False
+            mock_channel.recv_exit_status.return_value = 0
             mock_channel.exit_status_ready.return_value = False
             # Simulate time passing: start at 0, then jump past timeout
             mock_time.side_effect = [0.0, 6.0]
@@ -289,6 +295,8 @@ class TestONTAPCLITimeout:
             mock_transport.open_session.return_value = mock_channel
             mock_transport.is_active.return_value = True
             mock_channel.recv_ready.return_value = False
+            mock_channel.recv_stderr_ready.return_value = False
+            mock_channel.recv_exit_status.return_value = 0
             mock_channel.exit_status_ready.return_value = False
             # Simulate time passing past timeout
             mock_time.side_effect = [0.0, 11.0]
@@ -320,6 +328,8 @@ class TestONTAPCLITimeout:
             mock_transport.open_session.return_value = mock_channel
             mock_transport.is_active.return_value = True
             mock_channel.recv_ready.return_value = False
+            mock_channel.recv_stderr_ready.return_value = False
+            mock_channel.recv_exit_status.return_value = 0
             mock_channel.exit_status_ready.return_value = False
             # Simulate time passing past timeout (default is 10s)
             mock_time.side_effect = [0.0, 11.0]
@@ -353,6 +363,8 @@ class TestONTAPCLIRunCommand:
             mock_transport.is_active.return_value = True
             # recv_ready returns True for both reads
             mock_channel.recv_ready.side_effect = [True, True]
+            mock_channel.recv_stderr_ready.return_value = False
+            mock_channel.recv_exit_status.return_value = 0
             # Return output then empty to signal end
             mock_channel.recv.side_effect = [b"Node: node1\nStatus: up\n", b""]
 
@@ -379,6 +391,8 @@ class TestONTAPCLIRunCommand:
             mock_transport.open_session.return_value = mock_channel
             mock_transport.is_active.return_value = True
             mock_channel.recv_ready.side_effect = [True, True]
+            mock_channel.recv_stderr_ready.return_value = False
+            mock_channel.recv_exit_status.return_value = 0
             mock_channel.recv.side_effect = [b"Error: command not found\n", b""]
 
             cli = ONTAPCLI(
@@ -423,6 +437,8 @@ class TestONTAPCLIRunCommand:
             mock_transport.open_session.return_value = mock_channel
             mock_transport.is_active.return_value = True
             mock_channel.recv_ready.side_effect = [True, True]
+            mock_channel.recv_stderr_ready.return_value = False
+            mock_channel.recv_exit_status.return_value = 0
             mock_channel.recv.side_effect = [
                 b"Last login time: 2024-01-01\nNode: node1\nStatus: up\n",
                 b"",
@@ -572,6 +588,8 @@ class TestSeparatorParserMethod:
             mock_transport.open_session.return_value = mock_channel
             mock_transport.is_active.return_value = True
             mock_channel.recv_ready.side_effect = [True, True]
+            mock_channel.recv_stderr_ready.return_value = False
+            mock_channel.recv_exit_status.return_value = 0
             mock_channel.recv.side_effect = [
                 b"node,aggr,status\nNode Name,Aggregate,Status\nnode1,aggr0,online\n",
                 b"",
@@ -606,6 +624,8 @@ class TestSeparatorParserMethod:
             mock_transport.is_active.return_value = True
             # Command produces no output lines
             mock_channel.recv_ready.side_effect = [True, True]
+            mock_channel.recv_stderr_ready.return_value = False
+            mock_channel.recv_exit_status.return_value = 0
             mock_channel.recv.side_effect = [b"\n", b""]
 
             cli = ONTAPCLI(
@@ -631,6 +651,8 @@ class TestSeparatorParserMethod:
             mock_transport.open_session.return_value = mock_channel
             mock_transport.is_active.return_value = True
             mock_channel.recv_ready.side_effect = [True, True]
+            mock_channel.recv_stderr_ready.return_value = False
+            mock_channel.recv_exit_status.return_value = 0
             mock_channel.recv.side_effect = [
                 b"node,raidstatus,state\n"
                 b"Node Name,RAID Status,State\n"
@@ -866,7 +888,7 @@ class TestRunCommandAndParse:
         output = ["Vserver: svm1", "Volume Name: v1", "Size: 10"]
         with patch.object(cli, "run_command", return_value=output) as run:
             result = cli.run_command_and_parse("volume show")
-        run.assert_called_once_with("volume show", "", " {y|n}:", "y\n")
+        run.assert_called_once_with("volume show", "")
         assert result == {"v1": {"Vserver": "svm1", "Volume Name": "v1", "Size": "10"}}
 
     def test_vol_show_alias_uses_cmd_keys(self) -> None:
@@ -883,12 +905,119 @@ class TestRunCommandAndParse:
             result = cli.run_command_and_parse("system node show")
         assert result == {"n1": {"Model": "A1"}}
 
-    def test_forwards_arguments_and_prompt_settings(self) -> None:
+    def test_forwards_arguments(self) -> None:
         cli = _make_cli()
         with patch.object(cli, "run_command", return_value=[]) as run:
-            result = cli.run_command_and_parse("x", "-a", "pat", "n\n")
-        run.assert_called_once_with("x", "-a", "pat", "n\n")
+            result = cli.run_command_and_parse("x", "-a")
+        run.assert_called_once_with("x", "-a")
         assert result == {}
+
+
+class _FakeChannel:
+    """Minimal paramiko channel: stdout/stderr chunks, an exit status, optional hang."""
+
+    def __init__(
+        self,
+        out: list[bytes],
+        err: list[bytes] | None = None,
+        status: int | None = 0,
+        hangs: bool = False,
+    ) -> None:
+        self.out = list(out)
+        self.err = list(err or [])
+        self.status = status
+        self.hangs = hangs
+        self.sent: list[bytes] = []
+        self.closed = False
+
+    def settimeout(self, _t: float) -> None:
+        pass
+
+    def exec_command(self, _c: str) -> None:
+        pass
+
+    def recv_ready(self) -> bool:
+        return bool(self.out)
+
+    def recv(self, _n: int) -> bytes:
+        return self.out.pop(0) if self.out else b""
+
+    def recv_stderr_ready(self) -> bool:
+        return bool(self.err)
+
+    def recv_stderr(self, _n: int) -> bytes:
+        return self.err.pop(0)
+
+    def exit_status_ready(self) -> bool:
+        return not self.hangs
+
+    def recv_exit_status(self) -> int:
+        return -1 if self.status is None else self.status
+
+    def send(self, data: bytes) -> None:
+        self.sent.append(data)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _run_with(channel: _FakeChannel, **kw: Any) -> list[str]:
+    with patch("paramiko.SSHClient") as ssh_cls:
+        transport = ssh_cls.return_value.get_transport.return_value
+        transport.open_session.return_value = channel
+        transport.is_active.return_value = True
+        cli = ONTAPCLI("c", "h", "u", "p")
+        return cli.run_command("cmd", **kw)
+
+
+class TestRunCommandOutcome:
+    """Exit status, stderr, Error: lines and confirmation prompts decide the outcome."""
+
+    def test_zero_status_succeeds(self) -> None:
+        assert _run_with(_FakeChannel([b"a\nb\n"])) == ["a", "b"]
+
+    def test_nonzero_status_without_error_text_fails_with_stderr(self) -> None:
+        ch = _FakeChannel([b"partial\n"], err=[b"boom happened\n"], status=3)
+        with pytest.raises(CLICommandError, match=r"exit status 3.*boom happened"):
+            _run_with(ch)
+
+    def test_missing_exit_status_is_not_success(self) -> None:
+        with pytest.raises(CLICommandError, match="did not report an exit status"):
+            _run_with(_FakeChannel([b"ok\n"], status=None))
+
+    def test_error_line_at_start_fails_even_with_zero_status(self) -> None:
+        with pytest.raises(CLICommandError, match="Error: bad"):
+            _run_with(_FakeChannel([b"Error: bad\n"]))
+
+    def test_error_text_inside_data_is_not_a_failure(self) -> None:
+        out = _run_with(_FakeChannel([b"Comment: Error: seen earlier\n  Error: indented\n"]))
+        assert out == ["Comment: Error: seen earlier", "  Error: indented"]
+
+    def test_error_line_on_stderr_fails_with_zero_status(self) -> None:
+        with pytest.raises(CLICommandError, match="Error: on stderr"):
+            _run_with(_FakeChannel([b"x\n"], err=[b"Error: on stderr\n"]))
+
+    def test_other_stderr_with_zero_status_is_logged_not_fatal(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level("WARNING"):
+            assert _run_with(_FakeChannel([b"x\n"], err=[b"warning text\n"])) == ["x"]
+        assert any("stderr: warning text" in m for m in caplog.messages)
+
+    def test_waiting_for_confirmation_fails_and_is_never_answered(self) -> None:
+        ch = _FakeChannel(
+            [b"Warning: this deletes it.\nDo you want to continue? {y|n}: "], hangs=True
+        )
+        with pytest.raises(CLICommandError, match="waiting for confirmation"):
+            _run_with(ch)
+        assert ch.sent == []
+        assert ch.closed
+
+    def test_respondto_and_response_are_removed(self) -> None:
+        with pytest.raises(TypeError):
+            _make_cli().run_command("x", respondto="y")  # type: ignore[call-arg]
+        with pytest.raises(TypeError):
+            _make_cli().run_command_and_parse("x", "", "p", "y\n")  # type: ignore[call-arg]
 
 
 class TestParseGenericOutputBranchLogging:

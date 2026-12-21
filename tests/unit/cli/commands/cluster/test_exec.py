@@ -41,6 +41,102 @@ class TestClusterExecExitCode:
         assert result.exit_code == 0, result.output
 
 
+def _cfg_multi() -> MagicMock:
+    cfg = MagicMock()
+    clusters = {
+        "c1": {"ip": "1.1.1.1"},
+        "c2": {"ip": "2.2.2.2"},
+        "c3": {"ip": "3.3.3.3"},
+    }
+    cfg.get_clusters.return_value = clusters
+    cfg.get_user.return_value = ("admin", "pw")
+    cfg.get_trust_store.return_value = "TRUST"
+    return cfg
+
+
+class TestClusterExecArguments:
+    @patch("pynetappfoundry.cli.commands.cluster.exec.ONTAPCLI")
+    @patch("pynetappfoundry.cli.decorators.Config")
+    def test_cluster_selection_and_client_arguments(
+        self, mock_config_cls: MagicMock, cli_cls: MagicMock
+    ) -> None:
+        cfg = _cfg_multi()
+        mock_config_cls.return_value = cfg
+        cli_cls.return_value.run_command.return_value = ["line"]
+
+        result = CliRunner().invoke(exec_command, ["-C", "c2", "-C", "c3", "vol show"], obj={})
+
+        assert result.exit_code == 0, result.output
+        assert [c.kwargs for c in cli_cls.call_args_list] == [
+            {
+                "name": n,
+                "host_or_ip": ip,
+                "username": "admin",
+                "password": "pw",
+                "trust_store": "TRUST",
+            }
+            for n, ip in (("c2", "2.2.2.2"), ("c3", "3.3.3.3"))
+        ]
+        assert [c.args for c in cfg.get_user.call_args_list] == [
+            ("clusters", "c2"),
+            ("clusters", "c3"),
+        ]
+        cli_cls.return_value.run_command.assert_called_with("vol show")
+        assert cli_cls.return_value.run_command.call_count == 2
+        assert "Running command on c1" not in result.output
+
+
+class TestClusterExecIsolation:
+    @patch("pynetappfoundry.cli.commands.cluster.exec.ONTAPCLI")
+    @patch("pynetappfoundry.cli.decorators.Config")
+    def test_missing_credentials_fail_only_that_cluster(
+        self, mock_config_cls: MagicMock, cli_cls: MagicMock
+    ) -> None:
+        cfg = _cfg_multi()
+
+        def get_user(_kind: str, name: str) -> tuple[str, str]:
+            if name == "c2":
+                raise KeyError("no credentials for c2")
+            return ("admin", "pw")
+
+        cfg.get_user.side_effect = get_user
+        mock_config_cls.return_value = cfg
+        cli_cls.return_value.run_command.return_value = ["line"]
+
+        result = CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
+
+        assert result.exit_code != 0
+        assert cli_cls.return_value.run_command.call_count == 2
+        assert "Command failed on 1 cluster(s): c2" in result.output
+        assert "Succeeded on 2 cluster(s): c1, c3" in result.output
+
+    @patch("pynetappfoundry.cli.commands.cluster.exec.ONTAPCLI")
+    @patch("pynetappfoundry.cli.decorators.Config")
+    def test_disconnect_runs_when_command_raises(
+        self, mock_config_cls: MagicMock, cli_cls: MagicMock
+    ) -> None:
+        mock_config_cls.return_value = _cfg()
+        cli_cls.return_value.run_command.side_effect = RuntimeError("boom")
+
+        result = CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
+
+        assert result.exit_code != 0
+        cli_cls.return_value.disconnect.assert_called_once_with()
+        assert "Succeeded on 0 cluster(s): none" in result.output
+
+    @patch("pynetappfoundry.cli.commands.cluster.exec.ONTAPCLI")
+    @patch("pynetappfoundry.cli.decorators.Config")
+    def test_disconnect_runs_on_success(
+        self, mock_config_cls: MagicMock, cli_cls: MagicMock
+    ) -> None:
+        mock_config_cls.return_value = _cfg()
+        cli_cls.return_value.run_command.return_value = ["x"]
+
+        CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
+
+        cli_cls.return_value.disconnect.assert_called_once_with()
+
+
 class TestClusterExecMarkupEscaping:
     """Remote output and exception text with markup-like content must not crash."""
 

@@ -30,15 +30,19 @@ def exec_command(
 
     Example: nf cluster exec -C cluster1 "vol show"
     """
+    succeeded: list[str] = []
     failed: list[str] = []
     for name, details in clusters.items():
         print_info(f"Running command on {name}...")
-        if not _run_cluster_command(name, details, config, command):
+        if _run_cluster_command(name, details, config, command):
+            succeeded.append(name)
+        else:
             failed.append(name)
 
     if failed:
         raise click.ClickException(
-            f"Command failed on {len(failed)} cluster(s): {', '.join(failed)}"
+            f"Command failed on {len(failed)} cluster(s): {', '.join(failed)}. "
+            f"Succeeded on {len(succeeded)} cluster(s): {', '.join(succeeded) or 'none'}"
         )
 
 
@@ -50,12 +54,15 @@ def _run_cluster_command(
 ) -> bool:
     """Run command on a single cluster.
 
+    Credentials are resolved inside the ``try`` so a cluster without them fails
+    on its own, and the connection is always closed.
+
     Returns:
         True on success, False if the command failed.
     """
-    user, password = config.get_user("clusters", name)
-
+    cli: ONTAPCLI | None = None
     try:
+        user, password = config.get_user("clusters", name)
         cli = ONTAPCLI(
             name=name,
             host_or_ip=details["ip"],
@@ -65,7 +72,6 @@ def _run_cluster_command(
         )
 
         output = cli.run_command(command)
-        cli.disconnect()
 
         console.print(f"\n[bold]{escape(name)}:[/bold]")
         for line in output:
@@ -75,3 +81,9 @@ def _run_cluster_command(
     except Exception as e:
         print_exception(f"Could not run command on {name}: {e}", e)
         return False
+    finally:
+        if cli is not None:
+            try:
+                cli.disconnect()
+            except Exception as e:
+                print_exception(f"Could not disconnect from {name}: {e}", e)
