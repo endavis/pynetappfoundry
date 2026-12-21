@@ -18,6 +18,7 @@ from pynetappfoundry.clients.dii.api import (
     DIIAPIClient,
     extract_envelope_records,
 )
+from pynetappfoundry.clients.openapi import PaginationLimitError
 
 PATH = "/assets/storages"
 
@@ -116,18 +117,15 @@ class TestGetAllPages:
 
         assert len(result) == DII_PAGE_SIZE
 
-    def test_page_cap_logs_error_and_returns_gathered(
-        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_page_cap_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(dii_api, "DII_MAX_PAGES", 3)
         client = _make_client(responses=[_page(i * DII_PAGE_SIZE, DII_PAGE_SIZE) for i in range(5)])
 
-        with caplog.at_level(logging.ERROR, logger=dii_api.logger.name):
-            result = client.get_all_pages(PATH)
+        with pytest.raises(PaginationLimitError, match="DII_MAX_PAGES") as exc_info:
+            client.get_all_pages(PATH)
 
-        assert len(result) == 3 * DII_PAGE_SIZE
+        assert exc_info.value.records_fetched == 3 * DII_PAGE_SIZE
         assert len(_sent(client)) == 3
-        assert any(r.levelno == logging.ERROR for r in caplog.records)
 
     def test_first_page_short_does_not_warn(self, caplog: pytest.LogCaptureFixture) -> None:
         client = _make_client(responses=[_page(0, 10)])
@@ -235,18 +233,15 @@ class TestGetAllPagesEnvelope:
 
         assert len(result) == 10
 
-    def test_page_cap_logs_error(
-        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_page_cap_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(dii_api, "DII_MAX_PAGES", 3)
         client = _make_client(responses=[_envelope("rows", i * 10, 10, 10**9) for i in range(5)])
 
-        with caplog.at_level(logging.ERROR, logger=dii_api.logger.name):
-            result = client.get_all_pages(PATH)
+        with pytest.raises(PaginationLimitError, match="DII_MAX_PAGES") as exc_info:
+            client.get_all_pages(PATH)
 
-        assert len(result) == 30
+        assert exc_info.value.records_fetched == 30
         assert len(_sent(client)) == 3
-        assert any(r.levelno == logging.ERROR for r in caplog.records)
 
     @pytest.mark.parametrize("params", [{"offset": 5}, {"limit": 7}])
     def test_caller_offset_limit_returns_raw_envelope(self, params: dict[str, Any]) -> None:

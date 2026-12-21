@@ -21,6 +21,7 @@ import requests
 
 from pynetappfoundry.cache._collector_runner import CollectionError
 from pynetappfoundry.cache._registry import model_registry
+from pynetappfoundry.clients.openapi import PaginationLimitError
 from pynetappfoundry.utils.dict_path import PathNotFoundError, get_nested_value
 
 if TYPE_CHECKING:
@@ -33,6 +34,10 @@ logger = logging.getLogger(__name__)
 
 #: The AIQUM collections the cache holds.  Everything else stays live-only.
 AIQUM_CACHED_MAPPINGS: tuple[str, ...] = ("AiqumCluster", "AiqumSvm", "AiqumVolume")
+
+#: Page size requested from AIQUM (``max_records`` query parameter).  The server
+#: may clamp it; its real default page size is unmeasured (#1303).
+AIQUM_PAGE_SIZE = 1000
 
 
 @dataclass(frozen=True)
@@ -89,9 +94,13 @@ class AiqumCollector:
 
     def _collect_mapping(self, mapping: TypeMapping) -> list[dict[str, Any]]:
         try:
-            response = self._client.get_all_records(mapping.api_endpoint, "GET", query_params={})
+            response = self._client.get_all_records(
+                mapping.api_endpoint, "GET", query_params={"max_records": AIQUM_PAGE_SIZE}
+            )
         except requests.RequestException as exc:
             raise CollectionError(f"{mapping.name}: request failed: {exc}") from exc
+        except PaginationLimitError as exc:
+            raise CollectionError(f"{mapping.name}: {exc}") from exc
         try:
             value = get_nested_value(response, mapping.records_path)
         except PathNotFoundError as exc:
@@ -102,6 +111,12 @@ class AiqumCollector:
             raise CollectionError(
                 f"{mapping.name}: records_path {mapping.records_path!r} resolved to "
                 f"{type(value).__name__}, expected list"
+            )
+        total = response.get("total_records") if isinstance(response, dict) else None
+        if isinstance(total, int) and not isinstance(total, bool) and total > len(value):
+            raise CollectionError(
+                f"{mapping.name}: fetch is short: {len(value)} records returned but the "
+                f"service reports total_records={total}; nothing cached"
             )
         realtime_paths = [
             f.api_path

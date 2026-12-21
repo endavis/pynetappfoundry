@@ -12,11 +12,13 @@ import requests
 from pynetappfoundry.cache._collector_runner import CollectionError
 from pynetappfoundry.cache.aiqum_collector import (
     AIQUM_CACHED_MAPPINGS,
+    AIQUM_PAGE_SIZE,
     AiqumCollector,
     _strip_path,
     refresh_aiqum_cache,
 )
 from pynetappfoundry.cache.aiqum_db import AiqumCacheDB
+from pynetappfoundry.clients.openapi import PaginationLimitError
 
 _ENDPOINTS = {
     "AiqumCluster": "/datacenter/cluster/clusters",
@@ -43,7 +45,10 @@ def test_collects_three_endpoints() -> None:
     assert snapshot.instance == "aiq1"
     assert set(snapshot.records) == set(_ENDPOINTS)
     calls = [(c.args, c.kwargs) for c in client.get_all_records.call_args_list]
-    assert calls == [((ep, "GET"), {"query_params": {}}) for ep in _ENDPOINTS.values()]
+    assert calls == [
+        ((ep, "GET"), {"query_params": {"max_records": AIQUM_PAGE_SIZE}})
+        for ep in _ENDPOINTS.values()
+    ]
     assert snapshot.records["AiqumVolume"][0]["key"] == "/datacenter/storage/volumes-1"
 
 
@@ -68,6 +73,40 @@ def test_http_error_raises_collection_error() -> None:
     client = _client()
     client.get_all_records.side_effect = requests.HTTPError("boom")
     with pytest.raises(CollectionError, match="request failed"):
+        AiqumCollector(client).collect("aiq1")
+
+
+def test_page_size_param_is_sent() -> None:
+    client = _client()
+    AiqumCollector(client).collect("aiq1")
+    for call in client.get_all_records.call_args_list:
+        assert call.kwargs["query_params"] == {"max_records": AIQUM_PAGE_SIZE}
+
+
+def test_total_records_larger_than_returned_raises() -> None:
+    client = MagicMock()
+    client.get_all_records.return_value = {
+        "records": [{"key": "k1", "name": "n"}],
+        "total_records": 3000,
+    }
+    with pytest.raises(CollectionError, match=r"AiqumCluster: fetch is short.*3000"):
+        AiqumCollector(client).collect("aiq1")
+
+
+def test_matching_total_records_passes() -> None:
+    client = MagicMock()
+    client.get_all_records.return_value = {
+        "records": [{"key": "k1", "name": "n"}],
+        "total_records": 1,
+    }
+    snapshot = AiqumCollector(client).collect("aiq1")
+    assert len(snapshot.records["AiqumVolume"]) == 1
+
+
+def test_pagination_limit_error_becomes_collection_error() -> None:
+    client = MagicMock()
+    client.get_all_records.side_effect = PaginationLimitError("/x", 100, 2000)
+    with pytest.raises(CollectionError, match=r"AiqumCluster: .*max_pages"):
         AiqumCollector(client).collect("aiq1")
 
 

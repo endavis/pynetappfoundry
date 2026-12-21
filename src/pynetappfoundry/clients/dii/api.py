@@ -7,7 +7,7 @@ import logging
 import re
 from typing import TYPE_CHECKING, Any
 
-from pynetappfoundry.clients.openapi import APIWrapper
+from pynetappfoundry.clients.openapi import APIWrapper, PaginationLimitError
 
 if TYPE_CHECKING:
     from pynetappfoundry.core.config import Config
@@ -227,7 +227,11 @@ class DIIAPIClient(APIWrapper):
         first_page: dict[str, Any],
         path_params: dict[str, Any] | None = None,
     ) -> list[Any]:
-        """Follow ``offset``/``limit`` paging of an envelope endpoint to the end."""
+        """Follow ``offset``/``limit`` paging of an envelope endpoint to the end.
+
+        Raises:
+            PaginationLimitError: If ``DII_MAX_PAGES`` is reached without the end.
+        """
         extra: dict[str, Any] = {} if path_params is None else {"path_params": path_params}
         records: list[Any] = list(first_records)
         page_records = first_records
@@ -253,12 +257,11 @@ class DIIAPIClient(APIWrapper):
             elif len(page_records) < DII_PAGE_SIZE:
                 break
         else:
-            logger.error(
-                "DII %s: stopped after %d pages (%d records); results may be incomplete",
-                path,
-                DII_MAX_PAGES,
-                len(records),
+            msg = (
+                f"DII {path}: stopped after {DII_MAX_PAGES} pages (DII_MAX_PAGES) with "
+                f"{len(records)} records fetched and more data possibly available"
             )
+            raise PaginationLimitError(path, DII_MAX_PAGES, len(records), message=msg)
         return records
 
     def get_all_pages(
@@ -285,7 +288,9 @@ class DIIAPIClient(APIWrapper):
           the raw ``call_endpoint`` result, envelope included.
         - A non-list first page that is not an envelope is returned as is.
 
-        HTTP errors raised by ``call_endpoint`` propagate.
+        HTTP errors raised by ``call_endpoint`` propagate. Reaching
+        ``DII_MAX_PAGES`` without the end of the data raises
+        ``PaginationLimitError`` instead of returning a truncated list.
 
         Args:
             path: The API path template (e.g. ``/assets/storages``).
@@ -323,10 +328,9 @@ class DIIAPIClient(APIWrapper):
             if len(page) < DII_PAGE_SIZE:
                 break
         else:
-            logger.error(
-                "DII %s: stopped after %d pages (%d records); results may be incomplete",
-                path,
-                DII_MAX_PAGES,
-                len(records),
+            msg = (
+                f"DII {path}: stopped after {DII_MAX_PAGES} pages (DII_MAX_PAGES) with "
+                f"{len(records)} records fetched and more data possibly available"
             )
+            raise PaginationLimitError(path, DII_MAX_PAGES, len(records), message=msg)
         return records

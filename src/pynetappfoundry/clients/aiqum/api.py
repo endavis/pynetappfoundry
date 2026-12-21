@@ -25,7 +25,8 @@ class AIQUMAPIClient(APIWrapper):
     ``aiqumapi.toml [general]`` (entry wins).
 
     Paging needs no AIQUM-specific code: the inherited ``get_all_records``
-    follows the HAL ``_links.next.href`` links and merges ``records``.
+    follows the HAL ``_links.next.href`` links and merges ``records``. It raises
+    ``PaginationLimitError`` if ``max_pages`` is reached with more data left.
 
     POST is retried by default, so pass ``retry_config=RetryConfig(enabled=False)``
     for non-idempotent calls.

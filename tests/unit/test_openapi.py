@@ -17,6 +17,7 @@ from tenacity import RetryError
 
 from pynetappfoundry.clients.openapi import (
     APIWrapper,
+    PaginationLimitError,
     ResponseValidationError,
     ontap_next_page_extractor,
 )
@@ -1335,7 +1336,31 @@ class TestGetAllRecords:
             assert mock_request.call_count == 1
 
     def test_max_pages_limit(self, api_wrapper: APIWrapper) -> None:
-        """Test that pagination stops at max_pages and returns collected records."""
+        """Reaching max_pages with a next link still present raises (#1303)."""
+
+        def make_page(n: int) -> dict[str, Any]:
+            return {
+                "records": [{"name": f"vol{n}"}],
+                "_links": {"next": {"href": f"/api/v1/users?start={n + 1}"}},
+            }
+
+        with patch.object(api_wrapper.session, "request") as mock_request:
+            mock_request.side_effect = [self._make_response(make_page(i)) for i in range(1, 5)]
+
+            with pytest.raises(PaginationLimitError, match="max_pages") as exc_info:
+                api_wrapper.get_all_records(
+                    "/users",
+                    "GET",
+                    pagination_config=PaginationConfig(max_pages=3),
+                )
+
+            assert mock_request.call_count == 3
+        assert exc_info.value.path == "/users"
+        assert exc_info.value.max_pages == 3
+        assert exc_info.value.records_fetched == 3
+
+    def test_max_records_reached_at_cap_does_not_raise(self, api_wrapper: APIWrapper) -> None:
+        """A deliberate max_records limit reached on the last allowed page is fine."""
 
         def make_page(n: int) -> dict[str, Any]:
             return {
@@ -1349,11 +1374,70 @@ class TestGetAllRecords:
             result = api_wrapper.get_all_records(
                 "/users",
                 "GET",
-                pagination_config=PaginationConfig(max_pages=3),
+                pagination_config=PaginationConfig(max_pages=3, max_records=3),
             )
 
-            assert len(result["records"]) == 3
-            assert mock_request.call_count == 3
+        assert len(result["records"]) == 3
+
+    def test_last_page_at_cap_without_next_does_not_raise(self, api_wrapper: APIWrapper) -> None:
+        """The final page landing exactly on the cap, with no next link, is complete."""
+        page1 = {"records": [{"name": "a"}], "_links": {"next": {"href": "/api/v1/users?s=2"}}}
+        page2 = {"records": [{"name": "b"}]}
+
+        with patch.object(api_wrapper.session, "request") as mock_request:
+            mock_request.side_effect = [self._make_response(page1), self._make_response(page2)]
+
+            result = api_wrapper.get_all_records(
+                "/users", "GET", pagination_config=PaginationConfig(max_pages=2)
+            )
+
+        assert len(result["records"]) == 2
+
+    def test_larger_max_pages_avoids_error(self, api_wrapper: APIWrapper) -> None:
+        """Passing a larger max_pages fetches everything instead of raising."""
+
+        def make_page(n: int) -> dict[str, Any]:
+            page: dict[str, Any] = {"records": [{"name": f"vol{n}"}]}
+            if n < 4:
+                page["_links"] = {"next": {"href": f"/api/v1/users?start={n + 1}"}}
+            return page
+
+        with patch.object(api_wrapper.session, "request") as mock_request:
+            mock_request.side_effect = [self._make_response(make_page(i)) for i in range(1, 5)]
+
+            with pytest.raises(PaginationLimitError):
+                api_wrapper.get_all_records(
+                    "/users", "GET", pagination_config=PaginationConfig(max_pages=3)
+                )
+
+        with patch.object(api_wrapper.session, "request") as mock_request:
+            mock_request.side_effect = [self._make_response(make_page(i)) for i in range(1, 5)]
+
+            result = api_wrapper.get_all_records(
+                "/users", "GET", pagination_config=PaginationConfig(max_pages=4)
+            )
+
+        assert len(result["records"]) == 4
+
+    def test_default_cap_with_total_records_raises(self, api_wrapper: APIWrapper) -> None:
+        """Issue #1303: 20 per page, always a next link, total 3000, default config raises."""
+
+        def make_page(n: int) -> dict[str, Any]:
+            return {
+                "records": [{"name": f"vol{n}-{i}"} for i in range(20)],
+                "num_records": 20,
+                "total_records": 3000,
+                "_links": {"next": {"href": f"/api/v1/users?start={n + 1}"}},
+            }
+
+        with patch.object(api_wrapper.session, "request") as mock_request:
+            mock_request.side_effect = [self._make_response(make_page(i)) for i in range(1, 200)]
+
+            with pytest.raises(PaginationLimitError) as exc_info:
+                api_wrapper.get_all_records("/users", "GET")
+
+            assert mock_request.call_count == 100
+        assert exc_info.value.records_fetched == 2000
 
     def test_max_records_stops_paging_and_truncates(self, api_wrapper: APIWrapper) -> None:
         """Test pagination stops once max_records are collected (#872)."""
@@ -2735,7 +2819,7 @@ class TestTriageGetAllRecords:
                 api_wrapper.get_all_records("/users")
         assert "[api] Page 2: failed to parse JSON response" in _messages(caplog, logging.ERROR)
 
-    def test_max_pages_warning_only_when_more_pages(
+    def test_max_pages_raises_only_when_more_pages(
         self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
     ) -> None:
         caplog.set_level(logging.DEBUG)
@@ -2744,11 +2828,8 @@ class TestTriageGetAllRecords:
         page1 = {"records": [{"a": 1}], "_links": self._next(2)}
         with patch.object(api_wrapper.session, "request") as mock_request:
             mock_request.side_effect = [_ok_response(page1), _ok_response(more)]
-            api_wrapper.get_all_records("/users", pagination_config=pagination)
-        assert _messages(caplog, logging.WARNING) == [
-            "[api] Pagination stopped at max_pages limit (2). "
-            "Some records may not have been fetched."
-        ]
+            with pytest.raises(PaginationLimitError, match="max_pages limit \\(2\\)"):
+                api_wrapper.get_all_records("/users", pagination_config=pagination)
         caplog.clear()
         with patch.object(api_wrapper.session, "request") as mock_request:
             mock_request.side_effect = [_ok_response(page1), _ok_response({"records": []})]
