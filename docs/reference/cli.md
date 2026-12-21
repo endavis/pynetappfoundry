@@ -36,7 +36,9 @@ Give exactly one of them:
 | `-a, --all` | Every cluster |
 
 With none of them, or with two or more, the command exits 2 with a usage error
-before it does any work. An invalid filter JSON also exits 2. A `--cluster` name
+before it does any work. An invalid filter JSON also exits 2, as does an empty filter object `{}` or a
+non-string filter value. A filter that matches no configured cluster exits 2
+and names the filter; no client is built and no email is sent. A `--cluster` name
 that is not in the configuration exits 2 and lists the available clusters.
 
 The commands are `data query|find|compliance`, `cache cluster refresh|clear`,

@@ -83,6 +83,17 @@ class TestFromParams:
             ClusterSelection.from_params((), text, False)
         assert exc.value.exit_code == 2
 
+    def test_empty_filter_object_exits_2(self) -> None:
+        with pytest.raises(CliError, match="filter object is empty") as exc:
+            ClusterSelection.from_params((), "{}", False)
+        assert exc.value.exit_code == 2
+
+    @pytest.mark.parametrize("text", ['{"env": 1}', '{"env": null}', '{"env": ["Prod"]}'])
+    def test_non_string_filter_value_exits_2(self, text: str) -> None:
+        with pytest.raises(CliError, match="must be a string") as exc:
+            ClusterSelection.from_params((), text, False)
+        assert exc.value.exit_code == 2
+
     def test_conflict_checked_before_json(self) -> None:
         with pytest.raises(CliError, match=CONFLICT):
             ClusterSelection.from_params(("a",), "not json", False)
@@ -132,9 +143,12 @@ class TestResolveConfigured:
         sel = ClusterSelection.from_params((), None, True)
         assert sorted(resolve_clusters(config, sel)) == ["alpha", "beta", "in-scope"]
 
-    def test_filter_matching_nothing_returns_empty(self, config: Config) -> None:
+    def test_filter_matching_nothing_exits_2(self, config: Config) -> None:
         sel = ClusterSelection.from_params((), '{"env": "Nowhere"}', False)
-        assert resolve_clusters(config, sel) == {}
+        with pytest.raises(CliError, match="matches no configured cluster") as exc:
+            resolve_clusters(config, sel)
+        assert exc.value.exit_code == 2
+        assert 'Filter {"env": "Nowhere"}' in str(exc.value)
 
 
 class TestResolveCached:

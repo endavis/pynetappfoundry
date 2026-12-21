@@ -120,7 +120,8 @@ in [ADR-9014: Use click for application CLI](../decisions/9014-use-click-for-app
   `nf.add_command(<group>)`. Nothing is discovered automatically.
 - **`@cluster_selector()`** declares the cluster selector, `-C, --cluster`,
   `-f, --filter` and `-a, --all`. Exactly one is required; with none, or with
-  more than one, the command exits 2
+  more than one, the command exits 2. A filter that is empty, has a non-string
+  value or matches no configured cluster also exits 2
   ([ADR-0042](../decisions/0042-one-cluster-selector-for-every-multi-cluster-command.md)).
 - **`@output_options(*formats, default="table")`** declares `--format` and
   `--output FILE` and passes the command an `output: OutputSpec`. Write data

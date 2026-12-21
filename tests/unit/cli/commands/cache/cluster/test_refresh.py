@@ -762,7 +762,7 @@ enc = "cGFzc3dvcmQ="
         assert mock_collector.collect_all.call_count == 1
 
     def test_filter_no_matches(self, runner: CliRunner, mock_config_dir_with_envs: Path) -> None:
-        """Test that filter with no matches shows warning."""
+        """Test that a filter with no matches is a usage error."""
         result = runner.invoke(
             nf,
             [
@@ -775,8 +775,8 @@ enc = "cGFzc3dvcmQ="
                 '{"env": "Staging"}',
             ],
         )
-        assert result.exit_code == 0
-        assert "No clusters match filter" in result.output
+        assert result.exit_code == 2
+        assert "matches no configured cluster" in result.output
 
 
 class TestParallelClusterRefresh:

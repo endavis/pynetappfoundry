@@ -57,7 +57,7 @@ class ClusterSelection:
 
         Raises:
             CliError: (exit 2) when none or more than one selector is given, or
-                the filter is not a JSON object.
+                the filter is not a JSON object, is empty, or has a non-string value.
         """
         names = tuple(dict.fromkeys(cluster_names or ()))
         given = sum([bool(names), filter_str is not None, select_all])
@@ -80,6 +80,19 @@ class ClusterSelection:
             if not isinstance(loaded, dict):
                 raise CliError(
                     f"Invalid filter JSON: expected a JSON object, got {type(loaded).__name__}",
+                    exit_code=USAGE_EXIT_CODE,
+                )
+            if not loaded:
+                raise CliError(
+                    "Invalid filter JSON: the filter object is empty and would select "
+                    "every cluster; use --all/-a for that.",
+                    exit_code=USAGE_EXIT_CODE,
+                )
+            bad = [k for k, v in loaded.items() if not isinstance(k, str) or not isinstance(v, str)]
+            if bad:
+                raise CliError(
+                    "Invalid filter JSON: every value must be a string, "
+                    f"got a non-string value for {escape(', '.join(map(repr, bad)))}.",
                     exit_code=USAGE_EXIT_CODE,
                 )
             parsed = loaded
@@ -134,13 +147,23 @@ def resolve_clusters(
 
     Returns:
         Mapping of cluster name to cluster entry (``None`` for a cached cluster
-        that is not configured). It may be empty; callers keep their own message.
+        that is not configured). Never empty for ``--filter``; it may be empty for
+        ``--all`` (no configured or cached clusters) or ``--cluster``, where callers
+        keep their own message.
 
     Raises:
-        CliError: (exit 2) when a ``--cluster`` name is not configured.
+        CliError: (exit 2) when a ``--cluster`` name is not configured or a
+            ``--filter`` matches no configured cluster.
     """
     if selection.filter is not None:
-        return config.get_clusters(selection.filter)
+        matched = config.get_clusters(selection.filter)
+        if not matched:
+            text = selection.filter_text if selection.filter_text is not None else ""
+            raise CliError(
+                f"Filter {escape(text)} matches no configured cluster.",
+                exit_code=USAGE_EXIT_CODE,
+            )
+        return matched
     if cached_names is not None:
         if selection.select_all:
             return dict.fromkeys(cached_names)

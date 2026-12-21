@@ -80,7 +80,7 @@ nf cache cluster refresh --all --parallel-clusters 8
 - `--all` (`-a`) takes no cluster name.
 - `-f` selects the matching clusters on its own. Combined with `--all` or `-C`, it stops with `Use only one of --cluster/-C, --filter/-f and --all/-a.` and exits 2.
 - `--parallel-clusters` sets how many clusters are processed at once. The default is 4; `1` makes the run strictly sequential.
-- A filter that matches nothing prints `No clusters match filter: ...` and exits 0.
+- A filter that matches no configured cluster exits 2 with `Filter ... matches no configured cluster.` An empty filter `{}` and non-string filter values also exit 2.
 
 ### 3. Check how fresh it is
 

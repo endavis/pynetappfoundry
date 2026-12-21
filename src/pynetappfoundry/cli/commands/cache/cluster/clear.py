@@ -73,8 +73,6 @@ def clear(
             else:
                 print_warning(f"No cached data found for cluster '{escape(name)}'.")
         if not targets_cached:
-            if not targets:
-                print_warning("No clusters match the filter criteria.")
             db.close()
             ctx.exit(0)
 
