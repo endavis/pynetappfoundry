@@ -13,6 +13,7 @@ from click.testing import CliRunner, Result
 from pynetappfoundry.cli.main import nf
 from pynetappfoundry.clients.ontap.spi import SpiDownload, SpiEntry, SpiHTTPError, SpiPathError
 from pynetappfoundry.clients.trust import HostIdentityChangedError
+from tests.unit.cli._assertions import assert_cli_exit
 
 
 def _cfg() -> MagicMock:
@@ -83,7 +84,7 @@ class TestSelection:
 
     def test_missing_node_exits_2(self, client: MagicMock) -> None:
         result = _run("get", "-C", "c1", "a")
-        assert result.exit_code == 2
+        assert_cli_exit(result, 2, "Missing option '--node'")
 
 
 class TestErrors:
@@ -101,7 +102,7 @@ class TestErrors:
     def test_path_error_exits_2(self, client: MagicMock) -> None:
         client.download.side_effect = SpiPathError("bad path")
         result = _run("get", "-C", "c1", "-n", "n1", "a")
-        assert result.exit_code == 2
+        assert_cli_exit(result, 2, "bad path")
 
     def test_identity_changed_hint(self, client: MagicMock) -> None:
         client.list.side_effect = HostIdentityChangedError("h", Path("tls.json"), "RESET-STEP")

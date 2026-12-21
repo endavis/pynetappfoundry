@@ -58,7 +58,7 @@ def mock_config(tmp_path: Path) -> MagicMock:
         base_api_path="/api",
         timeout=30.0,
     )
-    config.get_schema_location.return_value = Path("/tmp/schema")
+    config.get_schema_location.return_value = tmp_path / "schema"
     return config
 
 

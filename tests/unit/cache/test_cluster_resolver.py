@@ -429,9 +429,7 @@ def test_resolve_and_read_make_no_live_call(full: ClusterResolver) -> None:
             "pynetappfoundry.clients.console.agent.ConsoleAgentClient", side_effect=boom
         ) as console,
         patch("pynetappfoundry.clients.aiqum.api.AIQUMAPIClient", side_effect=boom) as aiqum,
-        patch(
-            "pynetappfoundry.clients.ontap.api.OntapAPIClient", side_effect=boom, create=True
-        ) as ontap,
+        patch("pynetappfoundry.clients.ontap.api.ONTAPAPIClient", side_effect=boom) as ontap,
         patch("socket.socket.connect", side_effect=boom) as connect,
     ):
         full.resolve("lab1")

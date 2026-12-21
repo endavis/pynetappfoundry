@@ -74,7 +74,7 @@ def assert_matches_golden(name: str, html: str, golden_dir: Path = GOLDEN_DIR) -
 
 
 @pytest.fixture
-def mock_config() -> MagicMock:
+def mock_config(tmp_path: Path) -> MagicMock:
     """Create a mock Config object."""
     config = MagicMock()
     config.data = {
@@ -85,7 +85,7 @@ def mock_config() -> MagicMock:
         "connectors": {},
         "cloudinsights": {},
     }
-    config.output_dir = Path("/tmp/test-output")
+    config.output_dir = tmp_path
     config.count.return_value = 0
     config.find_closest.return_value = None
     config.get_user.return_value = ("admin", "password123")

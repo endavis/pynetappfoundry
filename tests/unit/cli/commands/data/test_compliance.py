@@ -15,6 +15,7 @@ from pynetappfoundry.compliance.models import (
     ComplianceRule,
     ComplianceRuleError,
 )
+from tests.unit.cli._assertions import assert_cli_exit
 
 
 class TestCacheComplianceCommand:
@@ -389,7 +390,7 @@ severity = "error"
             ["-c", str(mock_config_dir), "data", "compliance", "-C", "cluster1"],
         )
 
-        assert result.exit_code == 1
+        assert_cli_exit(result, 1, "Compliance Check Results", "vol_autosize")
 
     def test_exit_code_2_config_not_found(
         self,

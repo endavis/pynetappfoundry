@@ -49,13 +49,13 @@ def _make_package(
 
 
 @pytest.fixture
-def mock_config() -> MagicMock:
+def mock_config(tmp_path: Path) -> MagicMock:
     """Create a mock Config."""
     config = MagicMock()
     config.get_user.return_value = ("admin", "password")
-    config.output_dir = Path("/tmp/test")
+    config.output_dir = tmp_path
     config.get_ontap_api_settings.return_value = MagicMock(base_api_path="/api", timeout=30.0)
-    config.get_schema_location.return_value = Path("/tmp/schema")
+    config.get_schema_location.return_value = tmp_path / "schema"
     return config
 
 

@@ -19,6 +19,7 @@ from pynetappfoundry.models.ontap.cluster.licensing.licenses.model import (
     OntapLicensePackageResponse,
     OntapLicensePackageResponseLicense,
 )
+from tests.unit.cli._assertions import assert_cli_exit
 
 
 def _make_license(
@@ -69,16 +70,16 @@ def _setup_config_with_packages(
 
 
 @pytest.fixture
-def mock_config() -> MagicMock:
+def mock_config(tmp_path: Path) -> MagicMock:
     """Create a mock Config object."""
     config = MagicMock()
     config.get_user.return_value = ("admin", "password123")
-    config.output_dir = Path("/tmp/test_output")
+    config.output_dir = tmp_path
     config.get_ontap_api_settings.return_value = MagicMock(
         base_api_path="/api",
         timeout=30.0,
     )
-    config.get_schema_location.return_value = Path("/tmp/schema")
+    config.get_schema_location.return_value = tmp_path / "schema"
     return config
 
 
@@ -222,7 +223,9 @@ class TestLiveFlag:
     """Tests for the --live CLI flag wiring."""
 
     @patch("pynetappfoundry.cli.decorators.Config")
-    def test_live_flag_accepted_by_command(self, mock_config_cls: MagicMock) -> None:
+    def test_live_flag_accepted_by_command(
+        self, mock_config_cls: MagicMock, tmp_path: Path
+    ) -> None:
         """`nf licenses get --live` runs and passes no_cache=True to Config."""
         captured: dict[str, object] = {}
 
@@ -231,7 +234,7 @@ class TestLiveFlag:
             mock = MagicMock()
             mock.no_cache = kwargs.get("no_cache", False)
             mock.get_clusters = MagicMock(return_value={})
-            mock.output_dir = Path("/tmp")
+            mock.output_dir = tmp_path
             return mock
 
         mock_config_cls.side_effect = capture_config
@@ -243,7 +246,9 @@ class TestLiveFlag:
         assert captured.get("no_cache") is True
 
     @patch("pynetappfoundry.cli.decorators.Config")
-    def test_no_live_flag_defaults_no_cache_false(self, mock_config_cls: MagicMock) -> None:
+    def test_no_live_flag_defaults_no_cache_false(
+        self, mock_config_cls: MagicMock, tmp_path: Path
+    ) -> None:
         """Without --live, Config is built with no_cache=False."""
         captured: dict[str, object] = {}
 
@@ -252,7 +257,7 @@ class TestLiveFlag:
             mock = MagicMock()
             mock.no_cache = kwargs.get("no_cache", False)
             mock.get_clusters = MagicMock(return_value={})
-            mock.output_dir = Path("/tmp")
+            mock.output_dir = tmp_path
             return mock
 
         mock_config_cls.side_effect = capture_config
@@ -345,7 +350,7 @@ class TestFormats:
     def test_output_with_unknown_extension_exits_2(self, tmp_path: Path) -> None:
         """`--output x.txt` cannot infer a format."""
         result: Any = _invoke_with_rows(["--all", "--output", str(tmp_path / "l.txt")])
-        assert result.exit_code == 2
+        assert_cli_exit(result, 2, "Cannot infer the format")
 
     def test_csv_and_json_flags_removed(self) -> None:
         """`--csv` and `--json` are gone."""

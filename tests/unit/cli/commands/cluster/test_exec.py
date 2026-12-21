@@ -10,6 +10,7 @@ from rich.errors import MarkupError
 from pynetappfoundry.cli.commands.cluster.exec import exec_command
 from pynetappfoundry.cli.main import nf
 from pynetappfoundry.clients.ontap.cli import CommandResult
+from tests.unit.cli._assertions import assert_cli_exit
 
 
 def _cfg() -> MagicMock:
@@ -28,8 +29,7 @@ class TestClusterExecExitCode:
 
         result = CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
 
-        assert result.exit_code != 0
-        assert "unreachable" in result.output
+        assert_cli_exit(result, 1, "unreachable")
 
     @patch("pynetappfoundry.cli.commands.cluster.exec.ONTAPCLI")
     @patch("pynetappfoundry.cli.decorators.Config")
@@ -106,7 +106,7 @@ class TestClusterExecIsolation:
 
         result = CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
 
-        assert result.exit_code != 0
+        assert_cli_exit(result, 1)
         assert cli_cls.return_value.run_command_with_stderr.call_count == 2
         assert "Command failed on 1 cluster(s): c2" in result.output
         assert "Succeeded on 2 cluster(s): c1, c3" in result.output
@@ -121,7 +121,7 @@ class TestClusterExecIsolation:
 
         result = CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
 
-        assert result.exit_code != 0
+        assert_cli_exit(result, 1)
         cli_cls.return_value.disconnect.assert_called_once_with()
         assert "Succeeded on 0 cluster(s): none" in result.output
 
@@ -183,8 +183,7 @@ class TestClusterExecMarkupEscaping:
 
         result = CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
 
-        assert result.exit_code != 0
-        assert "bad [/x]" in result.output
+        assert_cli_exit(result, 1, "bad [/x]")
         assert not isinstance(result.exception, MarkupError)
 
 

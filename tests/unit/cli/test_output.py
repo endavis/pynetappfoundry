@@ -30,6 +30,7 @@ from pynetappfoundry.cli.utils import (
     message_console,
     print_warning,
 )
+from tests.unit.cli._assertions import assert_cli_exit
 
 ALL = ("table", "json", "csv")
 
@@ -232,7 +233,7 @@ class TestCommandStreams:
 
     def test_schema_bad_extension_exits_2(self, tmp_path: Path) -> None:
         result = CliRunner().invoke(nf, ["cache", "schema", "--output", str(tmp_path / "s.txt")])
-        assert result.exit_code == 2
+        assert_cli_exit(result, 2, "Cannot infer the format")
 
     @pytest.mark.parametrize(
         "args",

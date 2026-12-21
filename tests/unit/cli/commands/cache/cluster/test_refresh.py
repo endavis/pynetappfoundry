@@ -185,10 +185,11 @@ enc = "cGFzc3dvcmQ="
         mock_api_class: MagicMock,
         runner: CliRunner,
         mock_config_dir: Path,
+        tmp_path: Path,
     ) -> None:
         """Test refreshing with verbose flag."""
         # Setup mocks
-        mock_setup_logger.return_value = (MagicMock(), Path("/tmp/test.log"))
+        mock_setup_logger.return_value = (MagicMock(), tmp_path / "test.log")
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
 
@@ -231,9 +232,10 @@ enc = "cGFzc3dvcmQ="
         mock_api_class: MagicMock,
         runner: CliRunner,
         mock_config_dir: Path,
+        tmp_path: Path,
     ) -> None:
         """Test that file logging is always configured (with or without -v)."""
-        mock_setup_logger.return_value = (MagicMock(), Path("/tmp/test.log"))
+        mock_setup_logger.return_value = (MagicMock(), tmp_path / "test.log")
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
 
@@ -275,11 +277,12 @@ enc = "cGFzc3dvcmQ="
         mock_api_class: MagicMock,
         runner: CliRunner,
         mock_config_dir: Path,
+        tmp_path: Path,
     ) -> None:
         """Test that log file path is displayed to user."""
         mock_setup_logger.return_value = (
             MagicMock(),
-            Path("/tmp/data/cache-refresh/logs/cache-refresh_2024-01-15_10-23-45.log"),
+            tmp_path / "data/cache-refresh/logs/cache-refresh_2024-01-15_10-23-45.log",
         )
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
@@ -293,8 +296,10 @@ enc = "cGFzc3dvcmQ="
             ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "--all"],
         )
 
-        # Log file path should be shown in output
-        assert "Log file:" in result.output or "cache-refresh" in result.output
+        # rich wraps the long path, so compare with the whitespace removed
+        flat = "".join(result.output.split())
+        assert "Logfile:" in flat
+        assert "cache-refresh_2024-01-15_10-23-45.log" in flat
 
 
 class TestVerboseProgressDisplay:

@@ -18,6 +18,7 @@ from click.testing import CliRunner, Result
 
 from pynetappfoundry.cli.main import nf
 from pynetappfoundry.core.config_checks import CheckResult, CheckSection, CheckStatus
+from tests.unit.cli._assertions import assert_cli_exit
 from tests.unit.clients.digitaladvisor.helpers import gql, make_jwt, response
 
 CIPHERTEXT = "SOPS[placeholder-ciphertext]"
@@ -433,7 +434,7 @@ def test_exit_code_reflects_only_shown_checks(tmp_path: Path) -> None:
     (tmp_path / "age-keys.txt").write_text("placeholder", encoding="utf-8")
     with patch(INSTALLED, return_value=True), patch(DECRYPT, return_value=SENTINEL):
         assert _run("--offline", "--api", "digitaladvisor").exit_code == 0
-        assert _run("--offline", "--api", "ontap").exit_code == 1
+        assert_cli_exit(_run("--offline", "--api", "ontap"), 1)
 
 
 def test_undecryptable_value_of_selected_api_exits_one(tmp_path: Path) -> None:
@@ -444,7 +445,7 @@ def test_undecryptable_value_of_selected_api_exits_one(tmp_path: Path) -> None:
     with patch(INSTALLED, return_value=True), patch(DECRYPT, side_effect=SOPSError("x")):
         result = _run("--offline", "--api", "digitaladvisor")
 
-    assert result.exit_code == 1
+    assert_cli_exit(result, 1, "does not dec")
 
 
 def test_api_help_mentions_every_check() -> None:

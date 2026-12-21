@@ -15,6 +15,7 @@ from pynetappfoundry.cli.commands.events.get import (
 )
 from pynetappfoundry.models.ontap.support.ems.events import OntapEmsEventResponse
 from pynetappfoundry.query import QuerySet
+from tests.unit.cli._assertions import assert_cli_exit
 
 MODULE = "pynetappfoundry.cli.commands.events.get"
 
@@ -425,4 +426,4 @@ class TestFormats:
     def test_table_is_not_offered(self) -> None:
         """`events get` has no table format."""
         result = self._invoke(["--format", "table"])
-        assert result.exit_code == 2
+        assert_cli_exit(result, 2, "'table' is not one of")

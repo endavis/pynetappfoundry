@@ -17,6 +17,7 @@ from pynetappfoundry.cache import CachedClusterMetadata, ClusterMetadataDB
 from pynetappfoundry.cli.main import nf
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.models.ontap.cluster.nodes.model import OntapNodeResponse
+from tests.unit.cli._assertions import assert_cli_exit
 
 CLUSTER_TOML = '[settings]\ntype = "data"\n\n[clusters.{name}]\nip = "10.0.0.1"\nenv = "Dev"\n'
 RULE = '[down]\nmodel = "nodes"\nwhere = "state != \'up\'"\n'
@@ -173,7 +174,7 @@ class TestLive:
         result = CliRunner().invoke(
             nf, ["-c", "cfg", "data", "query", "-C", "typo", "--live", "nodes[0].name"]
         )
-        assert result.exit_code == 2
+        assert_cli_exit(result, 2, "No cached data found for cluster 'typo'")
 
     def test_uncached_configured_cluster_has_no_warning(
         self, cfg: Config, monkeypatch: pytest.MonkeyPatch
@@ -194,7 +195,7 @@ class TestLive:
         result = CliRunner().invoke(
             nf, ["-c", "cfg", "data", "find", "-C", "typo", "--live", "nodes"]
         )
-        assert result.exit_code == 2
+        assert_cli_exit(result, 2, "No cached data found for cluster 'typo'")
 
 
 class TestComplianceRules:
@@ -211,12 +212,12 @@ class TestComplianceRules:
         db.clear()
         db.close()
         result = CliRunner().invoke(nf, ["-c", "cfg", "data", "compliance", "--all", "-k", "nope"])
-        assert result.exit_code == 2
+        assert_cli_exit(result, 2, "Compliance rule 'nope' is not defined")
 
     def test_unknown_rule_without_global_rules(self, cfg: Config, tmp_path: Path) -> None:
         (tmp_path / "cfg" / "compliance.toml").write_text("")
         result = CliRunner().invoke(nf, ["-c", "cfg", "data", "compliance", "--all", "-k", "nope"])
-        assert result.exit_code == 2
+        assert_cli_exit(result, 2, "Compliance rule 'nope' is not defined")
 
     def test_rule_defined_only_in_cluster_overrides_runs(self, cfg: Config, tmp_path: Path) -> None:
         (tmp_path / "cfg" / "compliance.toml").write_text("")
@@ -236,7 +237,7 @@ class TestComplianceRules:
         result = CliRunner().invoke(
             nf, ["-c", "cfg", "data", "compliance", "-C", "alpha", "-k", "down"]
         )
-        assert result.exit_code == 1
+        assert_cli_exit(result, 1, "Compliance Check Results")
 
 
 class TestEmptyMachineOutput:
@@ -432,7 +433,7 @@ class TestFindFields:
         result = CliRunner().invoke(
             nf, ["-c", "cfg", "data", "find", "-C", "alpha", "nodes", "-F", fields]
         )
-        assert result.exit_code == 1, result.output
+        assert_cli_exit(result, 1, "Cache Check Results")
 
     def test_valid_nested_fields_on_volumes_pass(self, cfg: Config) -> None:
         result = CliRunner().invoke(

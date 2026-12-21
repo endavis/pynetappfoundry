@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 from click.testing import CliRunner
 
 from pynetappfoundry.cli.main import nf
+from tests.unit.cli._assertions import assert_cli_exit
 
 
 def _config_dir(tmp_path: Path) -> Path:
@@ -105,7 +106,7 @@ class TestShowDiffMachineOutput:
     @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
     def test_csv_is_a_usage_error(self, mock_db_class: MagicMock, tmp_path: Path) -> None:
         result = self._invoke(tmp_path, mock_db_class, "--format", "csv")
-        assert result.exit_code == 2
+        assert_cli_exit(result, 2, "'csv' is not one of")
 
 
 class TestListUnknownCluster:

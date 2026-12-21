@@ -73,21 +73,12 @@ class TestGetAgeKeyPath:
             result = get_age_key_path()
             assert result == Path("/custom/path/key.txt")
 
-    def test_uses_default_when_no_env_var(self) -> None:
+    def test_uses_default_when_no_env_var(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Test uses default path when env var not set."""
-        # Only remove SOPS_AGE_KEY_FILE, keep other env vars (HOME, USERPROFILE, etc.)
-        with patch.dict("os.environ", {"SOPS_AGE_KEY_FILE": ""}, clear=False):
-            # Temporarily remove the key if it exists
-            import os
-
-            orig = os.environ.pop("SOPS_AGE_KEY_FILE", None)
-            try:
-                result = get_age_key_path()
-                assert result.name == "keys.txt"
-                assert "age" in str(result)
-            finally:
-                if orig is not None:
-                    os.environ["SOPS_AGE_KEY_FILE"] = orig
+        monkeypatch.delenv("SOPS_AGE_KEY_FILE", raising=False)
+        result = get_age_key_path()
+        assert result.name == "keys.txt"
+        assert "age" in str(result)
 
 
 class TestIsEncrypted:
@@ -530,95 +521,46 @@ class TestSOPSIntegration:
         public_key, _ = generate_age_keypair(key_path)
         return public_key, key_path
 
-    def test_encrypt_decrypt_roundtrip(self, age_keypair: tuple[str, Path]) -> None:
+    @pytest.fixture
+    def age_env(
+        self, age_keypair: tuple[str, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> tuple[str, Path]:
+        """Point sops at the generated key; monkeypatch restores any real value afterwards."""
+        from pynetappfoundry.utils.sops import is_sops_installed
+
+        if not is_sops_installed():
+            pytest.skip("sops is not installed")
+        public_key, key_path = age_keypair
+        monkeypatch.setenv("SOPS_AGE_KEY_FILE", str(key_path))
+        return public_key, key_path
+
+    def test_encrypt_decrypt_roundtrip(self, age_env: tuple[str, Path]) -> None:
         """Test that encrypt and decrypt work together."""
-        import os
+        from pynetappfoundry.utils.sops import decrypt_value, encrypt_value
 
-        from pynetappfoundry.utils.sops import (
-            decrypt_value,
-            encrypt_value,
-            is_sops_installed,
-        )
+        public_key, _ = age_env
+        secret = "my-secret-password-123"
+        encrypted = encrypt_value(secret, public_key)
 
-        if not is_sops_installed():
-            pytest.skip("sops is not installed")
+        assert encrypted.startswith("SOPS[")
+        assert encrypted.endswith("]")
+        assert decrypt_value(encrypted) == secret
 
-        public_key, key_path = age_keypair
-
-        # Set the key file path for decryption
-        original_env = os.environ.get("SOPS_AGE_KEY_FILE")
-        os.environ["SOPS_AGE_KEY_FILE"] = str(key_path)
-
-        try:
-            # Test with a simple secret
-            secret = "my-secret-password-123"
-            encrypted = encrypt_value(secret, public_key)
-
-            # Verify it's in the expected format
-            assert encrypted.startswith("SOPS[")
-            assert encrypted.endswith("]")
-
-            # Decrypt and verify
-            decrypted = decrypt_value(encrypted)
-            assert decrypted == secret
-        finally:
-            # Restore original env
-            if original_env is not None:
-                os.environ["SOPS_AGE_KEY_FILE"] = original_env
-            elif "SOPS_AGE_KEY_FILE" in os.environ:
-                del os.environ["SOPS_AGE_KEY_FILE"]
-
-    def test_encrypt_decrypt_special_characters(self, age_keypair: tuple[str, Path]) -> None:
+    def test_encrypt_decrypt_special_characters(self, age_env: tuple[str, Path]) -> None:
         """Test encryption/decryption with special characters."""
-        import os
+        from pynetappfoundry.utils.sops import decrypt_value, encrypt_value
 
-        from pynetappfoundry.utils.sops import (
-            decrypt_value,
-            encrypt_value,
-            is_sops_installed,
-        )
+        public_key, _ = age_env
+        secret = "p@ssw0rd!#$%^&*()_+-=[]{}|;':\",./<>?"
+        assert decrypt_value(encrypt_value(secret, public_key)) == secret
 
-        if not is_sops_installed():
-            pytest.skip("sops is not installed")
-
-        public_key, key_path = age_keypair
-        os.environ["SOPS_AGE_KEY_FILE"] = str(key_path)
-
-        try:
-            # Test with special characters
-            secret = "p@ssw0rd!#$%^&*()_+-=[]{}|;':\",./<>?"
-            encrypted = encrypt_value(secret, public_key)
-            decrypted = decrypt_value(encrypted)
-            assert decrypted == secret
-        finally:
-            if "SOPS_AGE_KEY_FILE" in os.environ:
-                del os.environ["SOPS_AGE_KEY_FILE"]
-
-    def test_encrypt_decrypt_unicode(self, age_keypair: tuple[str, Path]) -> None:
+    def test_encrypt_decrypt_unicode(self, age_env: tuple[str, Path]) -> None:
         """Test encryption/decryption with unicode characters."""
-        import os
+        from pynetappfoundry.utils.sops import decrypt_value, encrypt_value
 
-        from pynetappfoundry.utils.sops import (
-            decrypt_value,
-            encrypt_value,
-            is_sops_installed,
-        )
-
-        if not is_sops_installed():
-            pytest.skip("sops is not installed")
-
-        public_key, key_path = age_keypair
-        os.environ["SOPS_AGE_KEY_FILE"] = str(key_path)
-
-        try:
-            # Test with unicode
-            secret = "密码🔐пароль"
-            encrypted = encrypt_value(secret, public_key)
-            decrypted = decrypt_value(encrypted)
-            assert decrypted == secret
-        finally:
-            if "SOPS_AGE_KEY_FILE" in os.environ:
-                del os.environ["SOPS_AGE_KEY_FILE"]
+        public_key, _ = age_env
+        secret = "密码🔐пароль"
+        assert decrypt_value(encrypt_value(secret, public_key)) == secret
 
     def test_is_encrypted_with_real_encrypted_value(self, age_keypair: tuple[str, Path]) -> None:
         """Test is_encrypted with a real encrypted value."""
