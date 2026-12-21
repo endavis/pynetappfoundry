@@ -10,6 +10,8 @@ from typing import Any
 
 from doit.tools import title_with_actions
 
+from tools.doit.drift_guard import DirtyTreeError, path_status, regeneration_guard
+
 # Spec directory relative to project root
 _SPEC_DIR = Path("docs/example-config/apis")
 
@@ -492,31 +494,23 @@ def _check_generated_models(
     from tools.codegen.generators import GENERATED_HEADER
 
     path_args = [str(p) for p in paths]
-    before = _git_output("status", "--porcelain", "--untracked-files=all", "--", *path_args)
-    if before:
-        print(
-            "ERROR: generated paths have uncommitted changes; commit or discard them "
-            f"before running models_generate_check:\n{before}",
-            file=sys.stderr,
-        )
-        return False
-
     drift = ""
     stale: list[str] = []
     try:
-        written = {p.resolve() for p in generate(list(apis))}
-        drift = _git_output("status", "--porcelain", "--untracked-files=all", "--", *path_args)
-        for line in _git_output("ls-files", "--", *path_args).splitlines():
-            tracked = Path(line)
-            if tracked.name != "model.py" or tracked.resolve() in written:
-                continue
-            # Hand-written and excluded-endpoint modules carry no header.
-            with tracked.open(encoding="utf-8") as fh:
-                if fh.readline().rstrip("\n") == GENERATED_HEADER:
-                    stale.append(line)
-    finally:
-        subprocess.run(["git", "checkout", "--", *path_args], check=False, capture_output=True)
-        subprocess.run(["git", "clean", "-fdq", "--", *path_args], check=False, capture_output=True)
+        with regeneration_guard(paths, "models_generate_check"):
+            written = {p.resolve() for p in generate(list(apis))}
+            drift = path_status(paths)
+            for line in _git_output("ls-files", "--", *path_args).splitlines():
+                tracked = Path(line)
+                if tracked.name != "model.py" or tracked.resolve() in written:
+                    continue
+                # Hand-written and excluded-endpoint modules carry no header.
+                with tracked.open(encoding="utf-8") as fh:
+                    if fh.readline().rstrip("\n") == GENERATED_HEADER:
+                        stale.append(line)
+    except DirtyTreeError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return False
 
     if drift or stale:
         print("Generated models differ from the generator output:", file=sys.stderr)
