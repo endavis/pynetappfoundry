@@ -41,6 +41,7 @@ class AiqumCacheDB(SQLiteDB):
     """
 
     SCHEMA_VERSION: ClassVar[int] = 1
+    REBUILDABLE: ClassVar[bool] = True
 
     @staticmethod
     def default_path(config: Config) -> Path:

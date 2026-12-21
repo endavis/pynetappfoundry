@@ -35,7 +35,7 @@ The AIQUM cache ([ADR-0026](0026-aiqum-backend-is-live-only-and-reads-the-hal-re
    - **Rename or remove a column:** drop and recreate the affected table(s). Cached data for that table is lost on upgrade. The v3 → v4 migration ([ADR-0011](0011-nested-models-to-replace-flat-model-pattern.md), issue #444) is the precedent. Clear the affected envelope row(s) so collectors detect missing data and trigger a refresh.
    - Deprecate-in-place is **not** the default. Cache rebuild is preferred over carrying dead columns forward.
 
-3. **Migration atomicity.** Each version upgrade runs in a transaction (already established by [ADR-0003](0003-use-base-sqlitedb-class-with-version-based-migrations.md)). Interrupted migrations roll back and the database stays at the prior version. Migrations must be safe to re-run from any prior version; the migration chain is replayed in sequence on every open.
+3. **Migration atomicity.** Each version upgrade, and new-database creation with its version write, runs in one explicit `BEGIN IMMEDIATE` transaction ([ADR-0003](0003-use-base-sqlitedb-class-with-version-based-migrations.md), amended by issue #1301; before that fix DDL was committed immediately and this promise did not hold). Interrupted migrations roll back and the database stays at the prior version. Migrations must be safe to re-run from any prior version; the migration chain is replayed in sequence on every open. A file with no version row whose upgrade fails is reported by name with a hint and is never deleted automatically; only the derived caches (cluster, AIQUM, OCCM) are described as safe to delete, never the history, events, EMS or metrics databases.
 
 4. **Downgrade: not supported.** Opening a database whose recorded version exceeds the code's `SCHEMA_VERSION` raises `SchemaUpgradeError` (`src/pynetappfoundry/db/base.py`). Users who downgrade `pynetappfoundry` must manually delete the cache database. This matches the no-downgrade stance already taken by [ADR-0003](0003-use-base-sqlitedb-class-with-version-based-migrations.md).
 
@@ -69,6 +69,7 @@ The AIQUM cache ([ADR-0026](0026-aiqum-backend-is-live-only-and-reads-the-hal-re
 - Issue #444: refactor: nested-model layout for cached ONTAP models (v3 → v4 destructive precedent)
 - Issue #111: feat: add base SQLiteDB class with version-based migrations (the migration mechanism)
 - Issue #32: feat: add cluster metadata cache for ONTAP clusters (the original cache decision)
+- Issue #1301: fix: make SQLiteDB schema creation and upgrades atomic (explicit transactions, damaged-file error)
 - Issue #956: bug: OntapExportPolicy reshaped to a policy record (v8 → v9 drop-and-recreate precedent)
 
 ## Related Documentation

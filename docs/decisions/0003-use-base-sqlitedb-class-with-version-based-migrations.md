@@ -47,7 +47,7 @@ class SQLiteDB(ABC):
 
 3. **Backwards compatibility**: Existing databases without version tables are detected and treated as v1, allowing smooth migration path.
 
-4. **Atomic upgrades**: Each version upgrade runs within a transaction, ensuring rollback on failure.
+4. **Atomic upgrades**: Schema creation plus the version write, and each version upgrade, run in one explicit `BEGIN IMMEDIATE` ... `COMMIT` transaction (`SQLiteDB._transaction()`), with `ROLLBACK` on error. Python's default `sqlite3` handling opens a transaction only before `INSERT`, `UPDATE`, `DELETE` and `REPLACE`, so `with conn:` alone left `CREATE`, `ALTER` and `DROP` committed on failure (issue #1301). The connection's `isolation_level` is restored afterwards, so subclass data methods keep using `with self.conn:`. Upgrade and `_create_schema` code must not call `commit()` or `executescript()`, which would end the transaction early.
 
 5. **No downgrade support**: Standard practice for production databases; simplifies implementation.
 
@@ -62,11 +62,13 @@ class SQLiteDB(ABC):
 - All DB classes will inherit from SQLiteDB
 - Existing databases migrate smoothly with no data loss
 - New columns/tables can be added through versioned upgrade methods
-- Each upgrade runs in a transaction for atomicity
+- Each upgrade runs in an explicit transaction for atomicity (amended by #1301)
+- A file whose version row is missing and whose upgrade fails raises `SchemaUpgradeError` naming the file, with a hint. The class attribute `REBUILDABLE` selects the hint: derived caches say the file can be deleted and refetched; history, events, EMS and metrics databases hold data that cannot be refetched, so the error says so and the file is never deleted automatically. `nf` shows the error and hint with exit code 1
 
 ## Related Issues
 
 - Issue #111: feat: add base SQLiteDB class with version-based migrations
+- Issue #1301: fix: make SQLiteDB schema creation and upgrades atomic
 
 ## Related Documentation
 

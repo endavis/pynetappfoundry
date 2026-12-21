@@ -11,6 +11,7 @@ import pytest
 from click.testing import CliRunner
 
 from pynetappfoundry.cli.main import nf
+from pynetappfoundry.db.base import SchemaUpgradeError
 
 
 class TestHelpShortAlias:
@@ -160,6 +161,20 @@ class TestTopLevelHandler:
         assert result.exit_code == 1
         assert "Traceback" in result.output
         assert "Re-run with --debug" not in result.output
+
+    def test_schema_upgrade_error_exits_one_with_hint(
+        self, runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def broken() -> None:
+            raise SchemaUpgradeError("Failed to upgrade [x]", hint="Delete /some/file.db [now]")
+
+        self._register(monkeypatch, "broken", broken)
+        result = runner.invoke(nf, ["broken"])
+
+        assert result.exit_code == 1
+        assert "Failed to upgrade [x]" in result.output
+        assert "Delete /some/file.db [now]" in result.output
+        assert "Unexpected error" not in result.output
 
     def test_click_exception_unchanged(
         self, runner: CliRunner, monkeypatch: pytest.MonkeyPatch
