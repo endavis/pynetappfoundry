@@ -5,8 +5,10 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator, Sequence
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
+import requests
 
 from pynetappfoundry.cache._registry import model_registry
 from pynetappfoundry.cache.field_mapping import FieldMapping, TypeMapping
@@ -26,6 +28,13 @@ class PerParentChild(OntapModel):
     """Synthetic child model."""
 
     key: str = ""
+
+
+def _http_error(status: int, message: str = "boom") -> requests.HTTPError:
+    """Build an HTTPError carrying a response with *status*."""
+    response = MagicMock()
+    response.status_code = status
+    return requests.HTTPError(message, response=response)
 
 
 def _mapping(**overrides: Any) -> TypeMapping:
@@ -70,6 +79,7 @@ def _run(
     encode: bool = False,
     max_parents: int | None = None,
     fail_on: str | None = None,
+    error: Exception | None = None,
 ) -> list[Any]:
     def query_parents(_pm: TypeMapping, _decision: RoutingDecision) -> Sequence[PerParentParent]:
         return parents
@@ -77,7 +87,7 @@ def _run(
     def fetch_child(path_params: dict[str, str]) -> list[Any]:
         calls.append(path_params)
         if path_params["key"] == fail_on:
-            raise RuntimeError("boom")
+            raise error or RuntimeError("boom")
         return [{"key": path_params["key"]}, {"key": path_params["key"] + "-2"}]
 
     return fetch_per_parent(
@@ -109,13 +119,11 @@ class TestFetchPerParent:
         _run([PerParentParent(key="a,b/c")], calls, encode=True)
         assert calls == [{"key": "a%2Cb%2Fc"}]
 
-    def test_encode_failure_skips_parent(self, caplog: pytest.LogCaptureFixture) -> None:
+    def test_encode_failure_raises(self) -> None:
         calls: list[dict[str, str]] = []
-        with caplog.at_level(logging.WARNING):
-            out = _run([PerParentParent(key=".."), PerParentParent(key="ok")], calls, encode=True)
-        assert calls == [{"key": "ok"}]
-        assert len(out) == 2
-        assert "CHILD_FETCH_FAILED" in caplog.text
+        with pytest.raises(ValueError, match=r"\.\."):
+            _run([PerParentParent(key=".."), PerParentParent(key="ok")], calls, encode=True)
+        assert calls == []
 
     def test_no_cap_by_default(self) -> None:
         calls: list[dict[str, str]] = []
@@ -138,18 +146,39 @@ class TestFetchPerParent:
         _run([PerParentParent(key="a"), PerParentParent(key="b")], calls, max_parents=0)
         assert len(calls) == 2
 
-    def test_child_failure_logged_and_skipped(self, caplog: pytest.LogCaptureFixture) -> None:
+    def test_child_404_logged_and_skipped(self, caplog: pytest.LogCaptureFixture) -> None:
         calls: list[dict[str, str]] = []
         with caplog.at_level(logging.WARNING):
             out = _run(
                 [PerParentParent(key="bad", name="p-bad"), PerParentParent(key="ok")],
                 calls,
                 fail_on="bad",
+                error=_http_error(404, "gone"),
             )
         assert [r["key"] for r in out] == ["ok", "ok-2"]
-        assert "Test CHILD_FETCH_FAILED: PerParentChild for parent p-bad - RuntimeError: boom" in (
-            caplog.text
-        )
+        assert "Test CHILD_PARENT_GONE: PerParentChild for parent p-bad - gone" in caplog.text
+
+    @pytest.mark.parametrize("status", [401, 500])
+    def test_second_parent_http_failure_raises(self, status: int) -> None:
+        calls: list[dict[str, str]] = []
+        with pytest.raises(requests.HTTPError):
+            _run(
+                [PerParentParent(key="ok"), PerParentParent(key="bad")],
+                calls,
+                fail_on="bad",
+                error=_http_error(status),
+            )
+        assert calls == [{"key": "ok"}, {"key": "bad"}]
+
+    def test_non_http_child_failure_raises(self) -> None:
+        calls: list[dict[str, str]] = []
+        with pytest.raises(RuntimeError, match="boom"):
+            _run(
+                [PerParentParent(key="bad"), PerParentParent(key="ok")],
+                calls,
+                fail_on="bad",
+            )
+        assert calls == [{"key": "bad"}]
 
     def test_id_count_mismatch_raises_before_any_call(self) -> None:
         calls: list[dict[str, str]] = []

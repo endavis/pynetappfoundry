@@ -285,8 +285,9 @@ class AiqumBackend(Backend):
         *filters* go to the child requests only.  The parent cap applies to the
         filtered parents.
         Each parent's identifier is percent-encoded into ``path_params``.  A
-        parent without an identifier is skipped (``SKIP_PARENT``) and a failing
-        child request is logged as ``CHILD_FETCH_FAILED`` and skipped.  More
+        parent without an identifier is skipped (``SKIP_PARENT``) and a child
+        request that answers 404 (the parent vanished) is logged as
+        ``CHILD_PARENT_GONE`` and skipped; any other failure raises.  More
         parents than ``max_parent_requests`` (``aiqumapi.toml``; 0 = unlimited)
         raises :class:`ValueError` before any child request.
         """

@@ -12,6 +12,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 from pynetappfoundry.cache._registry import model_registry
 from pynetappfoundry.cache.field_mapping import FieldMapping, TypeMapping
@@ -674,6 +675,13 @@ _ALL_985 = (_THING, _KID, _SUB, _LONELY, _ORPHAN)
 _LIVE = RoutingDecision(cache_fields=(), live_fields=("id", "name"))
 
 
+def _http_error(status: int, message: str = "boom") -> requests.HTTPError:
+    """Build an HTTPError carrying a response with *status*."""
+    response = MagicMock()
+    response.status_code = status
+    return requests.HTTPError(message, response=response)
+
+
 def _fake_client(responses: dict[tuple[str, tuple[tuple[str, Any], ...]], Any]) -> MagicMock:
     """Client whose ``get_all_pages`` answers by ``(template, sorted path_params)``."""
     client = MagicMock()
@@ -749,7 +757,7 @@ class TestDiiBackendParentKeyed:
         assert calls[0].kwargs["query_params"] == {}
         assert calls[1].kwargs["query_params"] == {"name": "a"}
 
-    def test_failing_parent_logged_others_returned(
+    def test_404_parent_logged_others_returned(
         self, mock_config: Any, caplog: pytest.LogCaptureFixture
     ) -> None:
         import logging
@@ -758,7 +766,7 @@ class TestDiiBackendParentKeyed:
         client = _fake_client(
             {
                 ("/things", ()): [{"id": 1, "name": "t1"}, {"id": 2, "name": "t2"}],
-                ("/things/{id}/kids", (("id", "1"),)): RuntimeError("boom"),
+                ("/things/{id}/kids", (("id", "1"),)): _http_error(404),
                 ("/things/{id}/kids", (("id", "2"),)): [{"id": 20, "name": "b"}],
             }
         )
@@ -768,7 +776,38 @@ class TestDiiBackendParentKeyed:
         ):
             results = backend.query(FakeKid, _KID, _LIVE, "t", {})
         assert [r.name for r in results] == ["b"]
-        assert any("CHILD_FETCH_FAILED" in r.message for r in caplog.records)
+        assert any("CHILD_PARENT_GONE" in r.message for r in caplog.records)
+
+    @pytest.mark.parametrize("status", [401, 500])
+    def test_second_parent_http_failure_raises(self, mock_config: Any, status: int) -> None:
+        backend = _make_backend(mock_config)
+        client = _fake_client(
+            {
+                ("/things", ()): [{"id": 1, "name": "t1"}, {"id": 2, "name": "t2"}],
+                ("/things/{id}/kids", (("id", "1"),)): [{"id": 10, "name": "a"}],
+                ("/things/{id}/kids", (("id", "2"),)): _http_error(status),
+            }
+        )
+        with (
+            patch.object(backend, "_get_api_client", return_value=client),
+            pytest.raises(requests.HTTPError),
+        ):
+            backend.query(FakeKid, _KID, _LIVE, "t", {})
+
+    def test_child_401_for_every_parent_raises(self, mock_config: Any) -> None:
+        backend = _make_backend(mock_config)
+        client = _fake_client(
+            {
+                ("/things", ()): [{"id": 1, "name": "t1"}, {"id": 2, "name": "t2"}],
+                ("/things/{id}/kids", (("id", "1"),)): _http_error(401),
+                ("/things/{id}/kids", (("id", "2"),)): _http_error(401),
+            }
+        )
+        with (
+            patch.object(backend, "_get_api_client", return_value=client),
+            pytest.raises(requests.HTTPError),
+        ):
+            backend.query(FakeKid, _KID, _LIVE, "t", {})
 
     def test_two_level_chain(self, mock_config: Any) -> None:
         backend = _make_backend(mock_config)

@@ -15,6 +15,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 from pynetappfoundry.cache._registry import model_registry
 from pynetappfoundry.cache.field_mapping import FieldMapping, TypeMapping
@@ -397,6 +398,13 @@ def _per_parent_backend(max_parent_requests: int = 500) -> AiqumBackend:
     return AiqumBackend(config)
 
 
+def _http_error(status: int, message: str = "boom") -> requests.HTTPError:
+    """Build an HTTPError carrying a response with *status*."""
+    response = MagicMock()
+    response.status_code = status
+    return requests.HTTPError(message, response=response)
+
+
 def _per_parent_client(parents: list[dict[str, Any]]) -> MagicMock:
     client = MagicMock()
     client.get_all_records.return_value = {"records": parents}
@@ -464,14 +472,14 @@ class TestPerParent:
         assert "SKIP_PARENT" in caplog.text
         assert client.call_endpoint.call_count == 1
 
-    def test_failing_child_skipped_and_logged(
+    def test_404_child_skipped_and_logged(
         self, parent_mapping: TypeMapping, caplog: pytest.LogCaptureFixture
     ) -> None:
         client = _per_parent_client([{"key": "bad"}, {"key": "ok"}])
 
         def call(_ep: str, **kw: Any) -> dict[str, Any]:
             if kw["path_params"]["key"] == "bad":
-                raise RuntimeError("404")
+                raise _http_error(404)
             return {"key": "ok", "name": "m"}
 
         client.call_endpoint.side_effect = call
@@ -482,21 +490,36 @@ class TestPerParent:
         ):
             results = backend.query(FakeAiqumVolume, _child_mapping(), _LIVE, "aiqum1", {})
         assert [r.key for r in results] == ["ok"]
-        assert "CHILD_FETCH_FAILED" in caplog.text
+        assert "CHILD_PARENT_GONE" in caplog.text
 
-    def test_dotdot_key_skipped(
-        self, parent_mapping: TypeMapping, caplog: pytest.LogCaptureFixture
+    @pytest.mark.parametrize("status", [401, 500])
+    def test_second_parent_http_failure_raises(
+        self, parent_mapping: TypeMapping, status: int
     ) -> None:
+        client = _per_parent_client([{"key": "ok"}, {"key": "bad"}])
+
+        def call(_ep: str, **kw: Any) -> dict[str, Any]:
+            if kw["path_params"]["key"] == "bad":
+                raise _http_error(status)
+            return {"key": "ok", "name": "m"}
+
+        client.call_endpoint.side_effect = call
+        backend = _per_parent_backend()
+        with (
+            patch.object(backend, "_get_api_client", return_value=client),
+            pytest.raises(requests.HTTPError),
+        ):
+            backend.query(FakeAiqumVolume, _child_mapping(), _LIVE, "aiqum1", {})
+
+    def test_dotdot_key_raises(self, parent_mapping: TypeMapping) -> None:
         client = _per_parent_client([{"key": ".."}, {"key": "k2"}])
         backend = _per_parent_backend()
         with (
-            caplog.at_level(logging.WARNING),
             patch.object(backend, "_get_api_client", return_value=client),
+            pytest.raises(ValueError, match=r"\.\."),
         ):
-            results = backend.query(FakeAiqumVolume, _child_mapping(), _LIVE, "aiqum1", {})
-        assert [r.key for r in results] == ["k2"]
-        assert "CHILD_FETCH_FAILED" in caplog.text
-        assert client.call_endpoint.call_count == 1
+            backend.query(FakeAiqumVolume, _child_mapping(), _LIVE, "aiqum1", {})
+        client.call_endpoint.assert_not_called()
 
     def test_parent_query_error_propagates(self, parent_mapping: TypeMapping) -> None:
         client = MagicMock()

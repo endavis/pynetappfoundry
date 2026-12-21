@@ -2006,26 +2006,48 @@ class TestLiveChildQuery:
         ]
         assert len(child_urls) == 1
 
-    def test_parent_error_is_logged_and_skipped(
-        self,
-        fake_child_mapping: TypeMapping,
-        mock_config: Any,
-        caplog: pytest.LogCaptureFixture,
+    @staticmethod
+    def _status_error(status: int) -> Exception:
+        import requests
+
+        response = requests.Response()
+        response.status_code = status
+        return requests.HTTPError(f"{status} error", response=response)
+
+    def test_parent_404_is_skipped_and_others_returned(
+        self, fake_child_mapping: TypeMapping, mock_config: Any
     ) -> None:
-        import logging
+        client = self._client(
+            {
+                "/storage/fakes/p-1/children": self._status_error(404),
+                "/storage/fakes/p-2/children": {"records": [{"uuid": "c2", "metric": 1.0}]},
+                "/storage/fakes/p-3/children": {"records": [{"uuid": "c3", "metric": 1.0}]},
+            }
+        )
+        results = self._query(_make_backend(mock_config), fake_child_mapping, client, {"uuid": "x"})
+        assert [r.uuid for r in results] == ["c2", "c3"]
+
+    @pytest.mark.parametrize("status", [401, 500])
+    def test_second_parent_http_error_raises(
+        self, fake_child_mapping: TypeMapping, mock_config: Any, status: int
+    ) -> None:
+        import requests
 
         client = self._client(
             {
-                "/storage/fakes/p-1/children": RuntimeError("boom"),
-                "/storage/fakes/p-2/children": {"records": [{"uuid": "c2", "metric": 1.0}]},
+                "/storage/fakes/p-1/children": {"records": [{"uuid": "c1", "metric": 1.0}]},
+                "/storage/fakes/p-2/children": self._status_error(status),
             }
         )
-        with caplog.at_level(logging.WARNING):
-            results = self._query(
-                _make_backend(mock_config), fake_child_mapping, client, {"uuid": "x"}
-            )
-        assert [r.uuid for r in results] == ["c2"]
-        assert any("CHILD_FETCH_FAILED" in r.message for r in caplog.records)
+        with pytest.raises(requests.HTTPError):
+            self._query(_make_backend(mock_config), fake_child_mapping, client, {"uuid": "x"})
+
+    def test_non_http_parent_error_raises(
+        self, fake_child_mapping: TypeMapping, mock_config: Any
+    ) -> None:
+        client = self._client({"/storage/fakes/p-1/children": RuntimeError("boom")})
+        with pytest.raises(RuntimeError, match="boom"):
+            self._query(_make_backend(mock_config), fake_child_mapping, client, {"uuid": "x"})
 
     def test_build_live_url_requires_base_for_parent_keyed(
         self, fake_child_mapping: TypeMapping
@@ -2203,23 +2225,18 @@ class TestLiveChildNarrowing:
                 _make_backend(mock_config), fake_child_mapping, client, {"volume.uuid": "nope"}
             )
         assert results == []
-        assert not any("CHILD_FETCH_FAILED" in r.message for r in caplog.records)
+        assert not any(r.levelno >= logging.WARNING for r in caplog.records)
 
-    def test_other_http_error_is_still_logged(
-        self,
-        fake_child_mapping: TypeMapping,
-        mock_config: Any,
-        caplog: pytest.LogCaptureFixture,
+    def test_other_http_error_raises(
+        self, fake_child_mapping: TypeMapping, mock_config: Any
     ) -> None:
-        import logging
+        import requests
 
         client = self._client({"/storage/fakes/p-1/children": self._http_error(500)})
-        with caplog.at_level(logging.WARNING):
-            results = self._query(
+        with pytest.raises(requests.HTTPError):
+            self._query(
                 _make_backend(mock_config), fake_child_mapping, client, {"volume.uuid": "p-1"}
             )
-        assert results == []
-        assert any("CHILD_FETCH_FAILED" in r.message for r in caplog.records)
 
     def test_max_records_caps_across_pinned_targets(
         self, fake_child_mapping: TypeMapping, mock_config: Any
