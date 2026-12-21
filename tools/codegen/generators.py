@@ -387,6 +387,36 @@ def _safe_attr_name(name: str) -> str:
     return f"{name}_" if name in _PYTHON_KEYWORDS else name
 
 
+def _field_line(attr: str, annotation: str, default_repr: str, api_name: str) -> str:
+    """Build one generated field declaration, aliased when the attribute is renamed.
+
+    A field whose Python attribute differs from its API key (a reserved word
+    such as ``type`` becoming ``type_``, a hyphen, a leading digit) carries
+    ``validation_alias=AliasChoices("<api name>", "<attribute>")``.  The API
+    key is tried first, so raw API data fills the field; the attribute name
+    still works for a cache row or a test.  Only the validation side is
+    aliased: ``model_dump`` and the field's ``__init__`` name keep the attribute
+    (``type_``), which also keeps mypy's view of the constructor unchanged.
+
+    Args:
+        attr: Python attribute name.
+        annotation: Type annotation source.
+        default_repr: Default as source, a plain value or a ``Field(...)`` call.
+        api_name: The key the API uses.
+
+    Returns:
+        The indented field declaration.
+    """
+    if attr == api_name:
+        return f"    {attr}: {annotation} = {default_repr}"
+    alias = f'validation_alias=AliasChoices("{api_name}", "{attr}")'
+    if default_repr.startswith("Field(") and default_repr.endswith(")"):
+        default_repr = f"{default_repr[:-1]}, {alias})"
+    else:
+        default_repr = f"Field(default={default_repr}, {alias})"
+    return f"    {attr}: {annotation} = {default_repr}"
+
+
 def _field_to_cache_attr(field: ParsedField) -> str:
     """Convert a ParsedField's api_path to a dot-path cache attribute.
 
@@ -582,12 +612,20 @@ def _generate_nested_sub_models(
                 if sf.is_object and not sf.is_list and sf.api_path in sub_model_map:
                     # Nested object field — typed as sub-model with default_factory
                     nested_cls = sub_model_map[sf.api_path]
-                    lines.append(f"    {attr}: {nested_cls} = Field(default_factory={nested_cls})")
+                    lines.append(
+                        _field_line(
+                            attr, nested_cls, f"Field(default_factory={nested_cls})", sf.name
+                        )
+                    )
                     has_fields = True
                 elif sf.is_list and sf.is_object and sf.api_path in sub_model_map:
                     # Array-of-objects with typed sub-model
                     nested_cls = sub_model_map[sf.api_path]
-                    lines.append(f"    {attr}: list[{nested_cls}] = Field(default_factory=list)")
+                    lines.append(
+                        _field_line(
+                            attr, f"list[{nested_cls}]", "Field(default_factory=list)", sf.name
+                        )
+                    )
                     has_fields = True
                 elif sf.is_object and not sf.is_list:
                     # Object without sub-fields (shouldn't happen but be safe)
@@ -596,7 +634,7 @@ def _generate_nested_sub_models(
                     # Scalar or simple list
                     type_ann = _python_type_annotation(sf, sub_model_map)
                     default_repr = _python_default_repr(sf)
-                    lines.append(f"    {attr}: {type_ann} = {default_repr}")
+                    lines.append(_field_line(attr, type_ann, default_repr, sf.name))
                     has_fields = True
 
             if not has_fields:
@@ -634,13 +672,21 @@ def _generate_nested_sub_models(
                 if sf.is_object and not sf.is_list and sf.api_path in sub_model_map:
                     nested_cls = sub_model_map[sf.api_path]
                     attr = _safe_attr_name(sf.name.replace("-", "_"))
-                    lines.append(f"    {attr}: {nested_cls} = Field(default_factory={nested_cls})")
+                    lines.append(
+                        _field_line(
+                            attr, nested_cls, f"Field(default_factory={nested_cls})", sf.name
+                        )
+                    )
                     has_fields = True
                 elif sf.is_list and sf.is_object and sf.api_path in sub_model_map:
                     # Array-of-objects with typed sub-model
                     nested_cls = sub_model_map[sf.api_path]
                     attr = _safe_attr_name(sf.name.replace("-", "_"))
-                    lines.append(f"    {attr}: list[{nested_cls}] = Field(default_factory=list)")
+                    lines.append(
+                        _field_line(
+                            attr, f"list[{nested_cls}]", "Field(default_factory=list)", sf.name
+                        )
+                    )
                     has_fields = True
                 elif sf.is_object and not sf.is_list:
                     continue
@@ -649,7 +695,7 @@ def _generate_nested_sub_models(
                     attr = _safe_attr_name(leaf.replace("-", "_"))
                     type_ann = _python_type_annotation(sf, sub_model_map)
                     default_repr = _python_default_repr(sf)
-                    lines.append(f"    {attr}: {type_ann} = {default_repr}")
+                    lines.append(_field_line(attr, type_ann, default_repr, leaf))
                     has_fields = True
 
             if not has_fields:
@@ -663,11 +709,21 @@ def _needs_field_import(
 ) -> bool:
     """Check if any field requires ``from pydantic import Field``."""
     for f in fields:
-        if f.is_list:
+        if f.is_list or _safe_attr_name(f.name.replace("-", "_")) != f.name:
             return True
         if f.is_object and not f.is_list and f.api_path in sub_model_map:
             return True
         if f.is_object and f.sub_fields and _needs_field_import(f.sub_fields, sub_model_map):
+            return True
+    return False
+
+
+def _needs_alias_import(fields: list[ParsedField]) -> bool:
+    """Check if any field is renamed, so it carries an ``AliasChoices`` alias."""
+    for f in fields:
+        if _safe_attr_name(f.name.replace("-", "_")) != f.name:
+            return True
+        if f.sub_fields and _needs_alias_import(f.sub_fields):
             return True
     return False
 
@@ -771,6 +827,8 @@ def generate_model(
         lines.append("")
 
     pydantic_imports = ["Field"] if needs_field else []
+    if _needs_alias_import(endpoint.fields):
+        pydantic_imports.append("AliasChoices")
 
     base_imports = [base_class]
     if needs_uuid:
@@ -805,11 +863,19 @@ def generate_model(
             if field.is_object and not field.is_list and field.api_path in sub_model_map:
                 # Nested object → typed sub-model with default_factory
                 nested_cls = sub_model_map[field.api_path]
-                lines.append(f"    {attr}: {nested_cls} = Field(default_factory={nested_cls})")
+                lines.append(
+                    _field_line(
+                        attr, nested_cls, f"Field(default_factory={nested_cls})", field.name
+                    )
+                )
             elif field.is_list and field.is_object and field.api_path in sub_model_map:
                 # Array-of-objects with typed sub-model
                 nested_cls = sub_model_map[field.api_path]
-                lines.append(f"    {attr}: list[{nested_cls}] = Field(default_factory=list)")
+                lines.append(
+                    _field_line(
+                        attr, f"list[{nested_cls}]", "Field(default_factory=list)", field.name
+                    )
+                )
             elif field.is_object and not field.is_list:
                 # Object without sub-model (no sub_fields) — skip
                 continue
@@ -817,7 +883,7 @@ def generate_model(
                 # Scalar or simple list
                 type_ann = _python_type_annotation(field, sub_model_map)
                 default_repr = _python_default_repr(field)
-                lines.append(f"    {attr}: {type_ann} = {default_repr}")
+                lines.append(_field_line(attr, type_ann, default_repr, field.name))
 
     lines.append("")
     result = "\n".join(lines)

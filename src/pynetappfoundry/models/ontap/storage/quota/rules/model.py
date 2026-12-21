@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -65,7 +65,7 @@ class OntapQuotaRule(OntapModel):
     qtree: OntapQuotaRuleQtree = Field(default_factory=OntapQuotaRuleQtree)
     space: OntapQuotaRuleSpace = Field(default_factory=OntapQuotaRuleSpace)
     svm: OntapQuotaRuleSvm = Field(default_factory=OntapQuotaRuleSvm)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     user_mapping: bool = False
     users: list[OntapQuotaRuleUser] = Field(default_factory=list)
     uuid: str = ""

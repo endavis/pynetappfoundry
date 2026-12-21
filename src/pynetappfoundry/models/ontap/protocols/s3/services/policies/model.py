@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -30,6 +30,6 @@ class OntapS3Policy(OntapModel):
 
     comment: str = ""
     name: str = ""
-    read_only: bool = False
+    read_only: bool = Field(default=False, validation_alias=AliasChoices("read-only", "read_only"))
     statements: list[OntapS3PolicyStatement] = Field(default_factory=list)
     svm: OntapS3PolicySvm = Field(default_factory=OntapS3PolicySvm)

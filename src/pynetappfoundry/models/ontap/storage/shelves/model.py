@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -30,7 +30,7 @@ class OntapShelfAcpError(OntapModel):
 
     reason: OntapShelfAcpErrorReason = Field(default_factory=OntapShelfAcpErrorReason)
     severity: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapShelfAcpNode(OntapModel):
@@ -68,7 +68,7 @@ class OntapShelfBay(OntapModel):
     has_disk: bool = False
     id: int = 0
     state: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapShelfCurrentSensor(OntapModel):
@@ -107,7 +107,7 @@ class OntapShelfFruPsu(OntapModel):
     """OntapShelfFruPsu sub-model for psu."""
 
     crest_factor: int = 0
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     power_drawn: int = 0
     power_rating: int = 0
 
@@ -122,7 +122,7 @@ class OntapShelfFru(OntapModel):
     psu: OntapShelfFruPsu = Field(default_factory=OntapShelfFruPsu)
     serial_number: str = ""
     state: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapShelfManufacturer(OntapModel):
@@ -255,7 +255,7 @@ class OntapShelf(OntapModel):
     local: bool = False
     location_led: str = ""
     manufacturer: OntapShelfManufacturer = Field(default_factory=OntapShelfManufacturer)
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     module_type: str = ""
     name: str = ""
     paths: list[OntapShelfPath] = Field(default_factory=list)

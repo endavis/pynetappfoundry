@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -13,7 +13,7 @@ class DiiCollectorDatasourceChangeDetail(OntapModel):
     """DiiCollectorDatasourceChangeDetail sub-model for details."""
 
     text: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class DiiCollectorDatasourceChange(OntapModel):
@@ -22,7 +22,7 @@ class DiiCollectorDatasourceChange(OntapModel):
     summary: str = ""
     details: list[DiiCollectorDatasourceChangeDetail] = Field(default_factory=list)
     time: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class DiiCollectorDatasourceAcquisitionunit(OntapModel):
@@ -35,7 +35,7 @@ class DiiCollectorDatasourceAcquisitionunit(OntapModel):
     auUpgradeToImageUploadedTime: int = 0
     restartRequestTime: int = 0
     upgradeOverDueMessage: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""
     leasePeriod: int = 0
     upgradeOverDue: bool = False
@@ -83,7 +83,7 @@ class DiiCollectorDatasourceDevice(OntapModel):
     description: str = ""
     self: str = ""
     id: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     wwn: str = ""
 
 
@@ -115,7 +115,7 @@ class DiiCollectorDatasourceConfig(OntapModel):
     docLink: str = ""
     vendor: str = ""
     self: str = ""
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     packages: list[DiiCollectorDatasourceConfigPackage] = Field(default_factory=list)
 
 
@@ -125,7 +125,7 @@ class DiiCollectorDatasource(OntapModel):
     vendorModelId: str = ""
     note: str = ""
     changes: list[DiiCollectorDatasourceChange] = Field(default_factory=list)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     lastSuccessfullyAcquiredMilliSec: int = 0
     resumeTime: str = ""
     acquisitionUnit: DiiCollectorDatasourceAcquisitionunit = Field(
@@ -135,7 +135,7 @@ class DiiCollectorDatasource(OntapModel):
     activePatch: DiiCollectorDatasourceActivepatch = Field(
         default_factory=DiiCollectorDatasourceActivepatch
     )
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     id: str = ""
     events: list[DiiCollectorDatasourceEvent] = Field(default_factory=list)
     docLink: str = ""
@@ -150,5 +150,8 @@ class DiiCollectorDatasource(OntapModel):
     statusText: str = ""
     name: str = ""
     self: str = ""
-    config_: DiiCollectorDatasourceConfig = Field(default_factory=DiiCollectorDatasourceConfig)
+    config_: DiiCollectorDatasourceConfig = Field(
+        default_factory=DiiCollectorDatasourceConfig,
+        validation_alias=AliasChoices("config", "config_"),
+    )
     status: str = ""

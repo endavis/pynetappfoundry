@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -379,7 +379,7 @@ class OntapVolumeConstituentSpace(OntapModel):
         default_factory=OntapVolumeConstituentSpaceLogicalSpace
     )
     max_size: str = ""
-    metadata_: int = 0
+    metadata_: int = Field(default=0, validation_alias=AliasChoices("metadata", "metadata_"))
     over_provisioned: int = 0
     performance_tier_footprint: int = 0
     size: int = 0
@@ -473,7 +473,7 @@ class OntapVolumeEfficiency(OntapModel):
     )
     state: str = ""
     storage_efficiency_mode: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     volume_path: str = ""
 
 
@@ -495,7 +495,7 @@ class OntapVolumeEncryption(OntapModel):
     rekey: bool = False
     state: str = ""
     status: OntapVolumeEncryptionStatus = Field(default_factory=OntapVolumeEncryptionStatus)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapVolumeErrorState(OntapModel):
@@ -531,7 +531,7 @@ class OntapVolumeGuarantee(OntapModel):
     """OntapVolumeGuarantee sub-model for guarantee."""
 
     honored: bool = False
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapVolumeMetricCloudIops(OntapModel):
@@ -713,7 +713,7 @@ class OntapVolumeRebalancingEngineScannerBlocksSkipped(OntapModel):
     footprint_invalid: int = 0
     in_snapshot: int = 0
     incompatible: int = 0
-    metadata_: int = 0
+    metadata_: int = Field(default=0, validation_alias=AliasChoices("metadata", "metadata_"))
     on_demand_destination: int = 0
     other: int = 0
     remote_cache: int = 0
@@ -731,7 +731,7 @@ class OntapVolumeRebalancingEngineScannerFilesSkipped(OntapModel):
     footprint_invalid: int = 0
     in_snapshot: int = 0
     incompatible: int = 0
-    metadata_: int = 0
+    metadata_: int = Field(default=0, validation_alias=AliasChoices("metadata", "metadata_"))
     on_demand_destination: int = 0
     other: int = 0
     remote_cache: int = 0
@@ -821,7 +821,7 @@ class OntapVolumeSnaplock(OntapModel):
     litigation_count: int = 0
     privileged_delete: str = ""
     retention: OntapVolumeSnaplockRetention = Field(default_factory=OntapVolumeSnaplockRetention)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     unspecified_retention_file_count: int = 0
 
 
@@ -919,7 +919,7 @@ class OntapVolumeSpace(OntapModel):
         default_factory=OntapVolumeSpaceLogicalSpace
     )
     max_size: str = ""
-    metadata_: int = 0
+    metadata_: int = Field(default=0, validation_alias=AliasChoices("metadata", "metadata_"))
     nearly_full_threshold_percent: int = 0
     over_provisioned: int = 0
     overwrite_reserve: int = 0
@@ -1538,7 +1538,7 @@ class OntapVolume(OntapModel):
     style: str = ""
     svm: OntapVolumeSvm = Field(default_factory=OntapVolumeSvm)
     tiering: OntapVolumeTiering = Field(default_factory=OntapVolumeTiering)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     use_mirrored_aggregates: bool = False
     uuid: str = ""
     validate_only: bool = False

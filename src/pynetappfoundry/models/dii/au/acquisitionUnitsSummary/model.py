@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from pydantic import AliasChoices, Field
+
 from pynetappfoundry.models._base import OntapModel
 
 
@@ -17,7 +19,7 @@ class DiiAuAcquisitionunitssummary(OntapModel):
     auUpgradeToImageUploadedTime: int = 0
     restartRequestTime: int = 0
     upgradeOverDueMessage: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""
     leasePeriod: int = 0
     upgradeOverDue: bool = False

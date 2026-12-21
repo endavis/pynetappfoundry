@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -47,7 +47,7 @@ class OntapVscanServerStatus(OntapModel):
     node: OntapVscanServerStatusNode = Field(default_factory=OntapVscanServerStatusNode)
     state: str = ""
     svm: OntapVscanServerStatusSvm = Field(default_factory=OntapVscanServerStatusSvm)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     update_time: str = ""
     vendor: str = ""
     version: str = ""

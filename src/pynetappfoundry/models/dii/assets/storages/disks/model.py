@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -17,7 +17,7 @@ class DiiAssetsStoragesDisk(OntapModel):
     storageResources: list[str] = Field(default_factory=list)
     annotations: list[str] = Field(default_factory=list)
     storage: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     speed: str = ""
     diskSize: str = ""
     backendVolumes: list[str] = Field(default_factory=list)
@@ -29,7 +29,7 @@ class DiiAssetsStoragesDisk(OntapModel):
     vendor: str = ""
     name: str = ""
     location: str = ""
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     id: int = 0
     isVirtual: bool = False
     status: str = ""

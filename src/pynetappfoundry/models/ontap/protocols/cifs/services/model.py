@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -168,7 +168,7 @@ class OntapCifsService(OntapModel):
     """OntapCifsService information."""
 
     ad_domain: OntapCifsServiceAdDomain = Field(default_factory=OntapCifsServiceAdDomain)
-    auth_style: str = ""
+    auth_style: str = Field(default="", validation_alias=AliasChoices("auth-style", "auth_style"))
     auth_user_type: str = ""
     authentication_method: str = ""
     client_certificate: str = ""

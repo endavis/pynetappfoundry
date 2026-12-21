@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -20,7 +20,7 @@ class OntapActiveDirectoryDiscoveredServerServer(OntapModel):
 
     ip: str = ""
     name: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapActiveDirectoryDiscoveredServer(OntapModel):

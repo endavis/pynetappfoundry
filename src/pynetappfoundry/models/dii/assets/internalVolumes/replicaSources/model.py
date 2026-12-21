@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -54,7 +54,7 @@ class DiiAssetsInternalvolumesReplicasource(OntapModel):
     quotas: list[str] = Field(default_factory=list)
     annotations: list[str] = Field(default_factory=list)
     storage: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""
     capacity: DiiAssetsInternalvolumesReplicasourceCapacity = Field(
         default_factory=DiiAssetsInternalvolumesReplicasourceCapacity

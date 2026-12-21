@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import AiqumModel
 
@@ -24,7 +24,7 @@ class AiqumDatasourceOperation(AiqumModel):
     last_success_time: str = ""
     start_time: str = ""
     state: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class AiqumDatasource(AiqumModel):

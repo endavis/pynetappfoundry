@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -13,7 +13,7 @@ class OntapNdmpSessionDataConnection(OntapModel):
 
     address: str = ""
     port: int = 0
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapNdmpSessionData(OntapModel):
@@ -33,7 +33,7 @@ class OntapNdmpSessionMoverConnection(OntapModel):
 
     address: str = ""
     port: int = 0
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapNdmpSessionMover(OntapModel):

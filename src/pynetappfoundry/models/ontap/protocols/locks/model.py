@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -86,6 +86,6 @@ class OntapClientLock(OntapModel):
     smb: OntapClientLockSmb = Field(default_factory=OntapClientLockSmb)
     state: str = ""
     svm: OntapClientLockSvm = Field(default_factory=OntapClientLockSvm)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""
     volume: OntapClientLockVolume = Field(default_factory=OntapClientLockVolume)

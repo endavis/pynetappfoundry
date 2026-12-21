@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -21,6 +21,6 @@ class DiiAssetsQtreesQuota(OntapModel):
     hardFileLimit: float = 0.0
     id: int = 0
     internalVolume: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     userOrGroupTarget: str = ""
     capacity: str = ""

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -62,5 +62,5 @@ class OntapCifsOpenFile(OntapModel):
     session: OntapCifsOpenFileSession = Field(default_factory=OntapCifsOpenFileSession)
     share: OntapCifsOpenFileShare = Field(default_factory=OntapCifsOpenFileShare)
     svm: OntapCifsOpenFileSvm = Field(default_factory=OntapCifsOpenFileSvm)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     volume: OntapCifsOpenFileVolume = Field(default_factory=OntapCifsOpenFileVolume)

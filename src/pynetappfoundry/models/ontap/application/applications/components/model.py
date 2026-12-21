@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -55,7 +55,7 @@ class OntapApplicationComponentBackingStorage(OntapModel):
 class OntapApplicationComponentCifsAccessBackingStorage(OntapModel):
     """OntapApplicationComponentCifsAccessBackingStorage sub-model for backing_storage."""
 
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""
 
 
@@ -98,7 +98,7 @@ class OntapApplicationComponentCifsAccess(OntapModel):
 class OntapApplicationComponentNfsAccessBackingStorage(OntapModel):
     """OntapApplicationComponentNfsAccessBackingStorage sub-model for backing_storage."""
 
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""
 
 
@@ -132,7 +132,7 @@ class OntapApplicationComponentNfsAccess(OntapModel):
 class OntapApplicationComponentNvmeAccessBackingStorage(OntapModel):
     """OntapApplicationComponentNvmeAccessBackingStorage sub-model for backing_storage."""
 
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""
 
 
@@ -212,7 +212,7 @@ class OntapApplicationComponentProtectionGroup(OntapModel):
 class OntapApplicationComponentSanAccessBackingStorage(OntapModel):
     """OntapApplicationComponentSanAccessBackingStorage sub-model for backing_storage."""
 
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""
 
 

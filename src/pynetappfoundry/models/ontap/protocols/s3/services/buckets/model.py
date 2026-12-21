@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel, OntapUUID
 
@@ -227,7 +227,7 @@ class OntapS3BucketSvm(OntapModel):
     )
     storage_service_level: str = ""
     svm: OntapS3BucketSvmSvm = Field(default_factory=OntapS3BucketSvmSvm)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: OntapUUID = ""
     versioning_state: str = ""
     volume: OntapS3BucketSvmVolume = Field(default_factory=OntapS3BucketSvmVolume)

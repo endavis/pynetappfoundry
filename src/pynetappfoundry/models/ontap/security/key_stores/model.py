@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -33,5 +33,5 @@ class OntapSecurityKeystore(OntapModel):
     scope: str = ""
     state: str = ""
     svm: OntapSecurityKeystoreSvm = Field(default_factory=OntapSecurityKeystoreSvm)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""

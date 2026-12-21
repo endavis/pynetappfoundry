@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import AiqumModel
 
@@ -37,7 +37,7 @@ class AiqumJobTaskReport(AiqumModel):
     start_time: str = ""
     state: str = ""
     status: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class AiqumJob(AiqumModel):
@@ -55,4 +55,4 @@ class AiqumJob(AiqumModel):
     status: str = ""
     submit_time: str = ""
     task_reports: list[AiqumJobTaskReport] = Field(default_factory=list)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel, OntapUUID
 
@@ -86,7 +86,7 @@ class OntapNodeResponseControllerFlashCache(OntapModel):
     firmware_file: str = ""
     firmware_version: str = ""
     hardware_revision: str = ""
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     part_number: str = ""
     serial_number: str = ""
     slot: str = ""
@@ -98,7 +98,7 @@ class OntapNodeResponseControllerFru(OntapModel):
 
     id: str = ""
     state: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapNodeResponseController(OntapModel):
@@ -316,7 +316,7 @@ class OntapNodeResponseMetrocluster(OntapModel):
 
     custom_vlan_capable: bool = False
     ports: list[OntapNodeResponseMetroclusterPort] = Field(default_factory=list)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapNodeResponseNvram(OntapModel):
@@ -425,7 +425,7 @@ class OntapNodeResponseServiceProcessor(OntapModel):
         default_factory=OntapNodeResponseServiceProcessorSshInfo
     )
     state: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     web_service: OntapNodeResponseServiceProcessorWebService = Field(
         default_factory=OntapNodeResponseServiceProcessorWebService
     )
@@ -494,7 +494,7 @@ class OntapNodeResponse(OntapModel):
     metrocluster: OntapNodeResponseMetrocluster = Field(
         default_factory=OntapNodeResponseMetrocluster
     )
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     name: str = ""
     nvram: OntapNodeResponseNvram = Field(default_factory=OntapNodeResponseNvram)
     owner: str = ""

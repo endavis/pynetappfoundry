@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from pydantic import AliasChoices, Field
+
 from pynetappfoundry.models._base import OntapModel
 
 
@@ -16,5 +18,5 @@ class DiiAssetsIscsisessionsInitiatordevice(OntapModel):
     description: str = ""
     self: str = ""
     id: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     wwn: str = ""

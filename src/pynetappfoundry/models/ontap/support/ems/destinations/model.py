@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -74,4 +74,4 @@ class OntapEmsDestinationResponse(OntapModel):
         default_factory=OntapEmsDestinationResponseSyslog
     )
     system_defined: bool = False
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))

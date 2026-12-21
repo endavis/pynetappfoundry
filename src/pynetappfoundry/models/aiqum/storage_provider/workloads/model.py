@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import AiqumModel, OntapUUID
 
@@ -45,7 +45,9 @@ class AiqumWorkloadsConformanceStatusDetails(AiqumModel):
 class AiqumWorkloadsIops(AiqumModel):
     """AiqumWorkloadsIops sub-model for iops."""
 
-    n95th_percentile: float = 0.0
+    n95th_percentile: float = Field(
+        default=0.0, validation_alias=AliasChoices("95th_percentile", "n95th_percentile")
+    )
     average: float = 0.0
     max: float = 0.0
     median: float = 0.0
@@ -54,7 +56,9 @@ class AiqumWorkloadsIops(AiqumModel):
 class AiqumWorkloadsLatency(AiqumModel):
     """AiqumWorkloadsLatency sub-model for latency."""
 
-    n95th_percentile: float = 0.0
+    n95th_percentile: float = Field(
+        default=0.0, validation_alias=AliasChoices("95th_percentile", "n95th_percentile")
+    )
     average: float = 0.0
     max: float = 0.0
     median: float = 0.0
@@ -119,6 +123,6 @@ class AiqumWorkloads(AiqumModel):
     )
     space: AiqumWorkloadsSpace = Field(default_factory=AiqumWorkloadsSpace)
     svm: AiqumWorkloadsSvm = Field(default_factory=AiqumWorkloadsSvm)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: OntapUUID = ""
     volume: AiqumWorkloadsVolume = Field(default_factory=AiqumWorkloadsVolume)

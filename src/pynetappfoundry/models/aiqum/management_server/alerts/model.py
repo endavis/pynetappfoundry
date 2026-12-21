@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import AiqumModel, OntapUUID
 
@@ -13,7 +13,7 @@ class AiqumAlertActionNotification(AiqumModel):
 
     duration: str = ""
     emails: list[str] = Field(default_factory=list)
-    from_: str = ""
+    from_: str = Field(default="", validation_alias=AliasChoices("from", "from_"))
     send_snmp_trap: bool = False
     to: str = ""
 
@@ -46,7 +46,7 @@ class AiqumAlertResource(AiqumModel):
     include: list[str] = Field(default_factory=list)
     include_all: bool = False
     keys: list[str] = Field(default_factory=list)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class AiqumAlert(AiqumModel):

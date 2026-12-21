@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -14,7 +14,7 @@ class OntapSecurityCertificateAzureProxy(OntapModel):
     host: str = ""
     password: str = ""
     port: int = 0
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     username: str = ""
 
 
@@ -71,5 +71,5 @@ class OntapSecurityCertificate(OntapModel):
     )
     subject_key_identifier: str = ""
     svm: OntapSecurityCertificateSvm = Field(default_factory=OntapSecurityCertificateSvm)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""

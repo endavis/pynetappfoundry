@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -34,5 +34,5 @@ class OntapVolumeEfficiencyPolicy(OntapModel):
     )
     start_threshold_percent: int = 0
     svm: OntapVolumeEfficiencyPolicySvm = Field(default_factory=OntapVolumeEfficiencyPolicySvm)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""

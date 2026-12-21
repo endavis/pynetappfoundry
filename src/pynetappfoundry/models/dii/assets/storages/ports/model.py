@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -15,7 +15,7 @@ class DiiAssetsStoragesPort(OntapModel):
     role: str = ""
     portState: str = ""
     annotations: list[str] = Field(default_factory=list)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     gbicType: str = ""
     isActive: bool = False
     deviceName: str = ""

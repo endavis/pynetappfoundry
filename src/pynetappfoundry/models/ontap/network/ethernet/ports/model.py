@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -208,6 +208,6 @@ class OntapPort(OntapModel):
     speed: int = 0
     state: str = ""
     statistics: OntapPortStatistics = Field(default_factory=OntapPortStatistics)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""
     vlan: OntapPortVlan = Field(default_factory=OntapPortVlan)

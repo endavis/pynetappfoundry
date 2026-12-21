@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -47,5 +47,5 @@ class OntapFpolicyConnection(OntapModel):
     session_uuid: str = ""
     state: str = ""
     svm: OntapFpolicyConnectionSvm = Field(default_factory=OntapFpolicyConnectionSvm)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     update_time: str = ""

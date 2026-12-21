@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -40,7 +40,7 @@ class OntapStorageSwitchError(OntapModel):
     )
     reason: OntapStorageSwitchErrorReason = Field(default_factory=OntapStorageSwitchErrorReason)
     severity: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapStorageSwitchFan(OntapModel):
@@ -56,7 +56,7 @@ class OntapStorageSwitchPortSfp(OntapModel):
 
     serial_number: str = ""
     transmitter_type: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapStorageSwitchPort(OntapModel):
@@ -124,7 +124,7 @@ class OntapStorageSwitch(OntapModel):
     firmware_version: str = ""
     ip_address: str = ""
     local: bool = False
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     monitored_blades: list[int] = Field(default_factory=list)
     monitoring_enabled: bool = False
     name: str = ""
