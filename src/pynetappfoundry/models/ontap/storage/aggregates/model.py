@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -400,4 +400,6 @@ class OntapAggregate(OntapModel):
     state: str = ""
     statistics: OntapAggregateStatistics = Field(default_factory=OntapAggregateStatistics)
     uuid: str = ""
-    volume_count: int = 0
+    volume_count: int = Field(
+        default=0, validation_alias=AliasChoices("volume-count", "volume_count")
+    )

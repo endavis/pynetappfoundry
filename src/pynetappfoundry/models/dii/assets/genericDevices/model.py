@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -16,7 +16,7 @@ class DiiAssetsGenericdevice(OntapModel):
     vendor: str = ""
     name: str = ""
     fcPortCount: int = 0
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     id: int = 0
     zones: list[str] = Field(default_factory=list)
     isActive: bool = False

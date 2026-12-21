@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -58,7 +58,9 @@ class OntapTopMetricsSvmFile(OntapModel):
     """OntapTopMetricsSvmFile information."""
 
     iops: OntapTopMetricsSvmFileIops = Field(default_factory=OntapTopMetricsSvmFileIops)
-    junction_path: str = ""
+    junction_path: str = Field(
+        default="", validation_alias=AliasChoices("junction-path", "junction_path")
+    )
     path: str = ""
     svm: OntapTopMetricsSvmFileSvm = Field(default_factory=OntapTopMetricsSvmFileSvm)
     throughput: OntapTopMetricsSvmFileThroughput = Field(

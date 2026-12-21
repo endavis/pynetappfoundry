@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -51,7 +51,7 @@ class OntapFpolicyEngine(OntapModel):
     server_progress_timeout: str = ""
     ssl_option: str = ""
     status_request_interval: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapFpolicyEventFileOperations(OntapModel):

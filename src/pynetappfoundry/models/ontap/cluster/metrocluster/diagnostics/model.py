@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel, OntapUUID
 
@@ -210,7 +210,7 @@ class OntapMetroclusterDiagnosticsConnectionDetailConnectionPartner(OntapModel):
     node: OntapMetroclusterDiagnosticsConnectionDetailConnectionPartnerNode = Field(
         default_factory=OntapMetroclusterDiagnosticsConnectionDetailConnectionPartnerNode
     )
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapMetroclusterDiagnosticsConnectionDetailConnection(OntapModel):
@@ -456,7 +456,8 @@ class OntapMetroclusterDiagnostics(OntapModel):
         default_factory=OntapMetroclusterDiagnosticsCluster
     )
     config_replication: OntapMetroclusterDiagnosticsConfigReplication = Field(
-        default_factory=OntapMetroclusterDiagnosticsConfigReplication
+        default_factory=OntapMetroclusterDiagnosticsConfigReplication,
+        validation_alias=AliasChoices("config-replication", "config_replication"),
     )
     connection: OntapMetroclusterDiagnosticsConnection = Field(
         default_factory=OntapMetroclusterDiagnosticsConnection

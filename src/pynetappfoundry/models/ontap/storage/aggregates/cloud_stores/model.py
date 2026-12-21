@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -35,7 +35,9 @@ class OntapCloudStore(OntapModel):
     availability_at_partner: str = ""
     mirror_degraded: bool = False
     primary: bool = False
-    resync_progress: int = 0
+    resync_progress: int = Field(
+        default=0, validation_alias=AliasChoices("resync-progress", "resync_progress")
+    )
     target: OntapCloudStoreTarget = Field(default_factory=OntapCloudStoreTarget)
     unavailable_reason: OntapCloudStoreUnavailableReason = Field(
         default_factory=OntapCloudStoreUnavailableReason

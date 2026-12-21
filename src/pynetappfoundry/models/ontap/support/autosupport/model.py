@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -46,7 +46,7 @@ class OntapAutosupport(OntapModel):
 
     contact_support: bool = False
     enabled: bool = False
-    from_: str = ""
+    from_: str = Field(default="", validation_alias=AliasChoices("from", "from_"))
     is_minimal: bool = False
     issues: list[OntapAutosupportIssue] = Field(default_factory=list)
     mail_hosts: list[str] = Field(default_factory=list)

@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -22,7 +22,7 @@ class DiiAssetsSwitche(OntapModel):
     wwn: str = ""
     vendor: str = ""
     isNpv: bool = False
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     managementUrl: str = ""
     id: int = 0
     domainIdType: str = ""

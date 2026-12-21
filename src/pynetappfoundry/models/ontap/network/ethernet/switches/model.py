@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -28,7 +28,7 @@ class OntapSwitch(OntapModel):
 
     address: str = ""
     discovered: bool = False
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     monitoring: OntapSwitchMonitoring = Field(default_factory=OntapSwitchMonitoring)
     name: str = ""
     network: str = ""

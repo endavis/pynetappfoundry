@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -18,6 +18,6 @@ class DiiAssetsAnnotation(OntapModel):
     isCostBased: bool = False
     id: int = 0
     label: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     supportedObjectTypes: list[str] = Field(default_factory=list)
     enumValues: list[str] = Field(default_factory=list)

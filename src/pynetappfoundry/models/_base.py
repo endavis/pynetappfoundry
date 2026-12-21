@@ -10,7 +10,14 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Protocol, runtime_checkable
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, PrivateAttr, model_validator
+from pydantic import (
+    AfterValidator,
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    PrivateAttr,
+    model_validator,
+)
 
 if TYPE_CHECKING:
     from pynetappfoundry.data.filters import FieldProxy
@@ -129,13 +136,18 @@ class AiqumModel(OntapModel):
         """
         if not isinstance(data, dict):
             return data
-        fields = cls.model_fields
+        by_key = dict(cls.model_fields)
+        for field in cls.model_fields.values():
+            alias = field.validation_alias
+            for key in alias.choices if isinstance(alias, AliasChoices) else ():
+                if isinstance(key, str):
+                    by_key.setdefault(key, field)
         drop = [
             key
             for key, value in data.items()
             if value is None
-            and key in fields
-            and (fields[key].default_factory is not None or fields[key].get_default() is not None)
+            and key in by_key
+            and (by_key[key].default_factory is not None or by_key[key].get_default() is not None)
         ]
         if not drop:
             return data

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -450,12 +450,14 @@ class OntapLun(OntapModel):
 
     attributes: list[OntapLunAttribute] = Field(default_factory=list)
     auto_delete: bool = False
-    class_: str = ""
+    class_: str = Field(default="", validation_alias=AliasChoices("class", "class_"))
     clone: OntapLunClone = Field(default_factory=OntapLunClone)
     comment: str = ""
     consistency_group: OntapLunConsistencyGroup = Field(default_factory=OntapLunConsistencyGroup)
     convert: OntapLunConvert = Field(default_factory=OntapLunConvert)
-    copy_: OntapLunCopy = Field(default_factory=OntapLunCopy)
+    copy_: OntapLunCopy = Field(
+        default_factory=OntapLunCopy, validation_alias=AliasChoices("copy", "copy_")
+    )
     create_time: str = ""
     enabled: bool = False
     location: OntapLunLocation = Field(default_factory=OntapLunLocation)

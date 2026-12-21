@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -22,5 +22,5 @@ class DiiAssetsDatastoresVmdk(OntapModel):
     annotations: list[str] = Field(default_factory=list)
     id: int = 0
     isRdm: bool = False
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     capacity: str = ""

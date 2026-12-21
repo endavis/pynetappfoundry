@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -60,7 +60,7 @@ class OntapClusterLdap(OntapModel):
     netgroup_scope: str = ""
     port: int = 0
     query_timeout: int = 0
-    schema_: str = ""
+    schema_: str = Field(default="", validation_alias=AliasChoices("schema", "schema_"))
     servers: list[str] = Field(default_factory=list)
     session_security: str = ""
     skip_config_validation: bool = False

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -39,7 +39,7 @@ class OntapStorageBridgeError(OntapModel):
     )
     reason: OntapStorageBridgeErrorReason = Field(default_factory=OntapStorageBridgeErrorReason)
     severity: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapStorageBridgeFcPortSfp(OntapModel):
@@ -202,7 +202,7 @@ class OntapStorageBridge(OntapModel):
     ip_address: str = ""
     last_reboot: OntapStorageBridgeLastReboot = Field(default_factory=OntapStorageBridgeLastReboot)
     managed_by: str = ""
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     monitoring_enabled: bool = False
     name: str = ""
     paths: list[OntapStorageBridgePath] = Field(default_factory=list)

@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -13,7 +13,7 @@ class DiiCollectorDatasourcesAuChangeresponsDetail(OntapModel):
     """DiiCollectorDatasourcesAuChangeresponsDetail sub-model for details."""
 
     text: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class DiiCollectorDatasourcesAuChangerespons(OntapModel):
@@ -22,7 +22,7 @@ class DiiCollectorDatasourcesAuChangerespons(OntapModel):
     summary: str = ""
     details: list[DiiCollectorDatasourcesAuChangeresponsDetail] = Field(default_factory=list)
     time: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class DiiCollectorDatasourcesAuVendormodelDatasourcetypevendormodelid(OntapModel):
@@ -56,7 +56,7 @@ class DiiCollectorDatasourcesAuAcquisitionunit(OntapModel):
     auUpgradeToImageUploadedTime: int = 0
     restartRequestTime: int = 0
     upgradeOverDueMessage: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""
     leasePeriod: int = 0
     upgradeOverDue: bool = False
@@ -88,7 +88,7 @@ class DiiCollectorDatasourcesAu(OntapModel):
     auId: int = 0
     active: bool = False
     changeResponses: list[DiiCollectorDatasourcesAuChangerespons] = Field(default_factory=list)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     manual: int = 0
     vendorModel: DiiCollectorDatasourcesAuVendormodel = Field(
         default_factory=DiiCollectorDatasourcesAuVendormodel

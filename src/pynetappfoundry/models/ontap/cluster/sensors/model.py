@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -26,7 +26,7 @@ class OntapSensors(OntapModel):
     name: str = ""
     node: OntapSensorsNode = Field(default_factory=OntapSensorsNode)
     threshold_state: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     value: int = 0
     value_units: str = ""
     warning_high_threshold: int = 0

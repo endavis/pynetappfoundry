@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel, OntapUUID
 
@@ -43,7 +43,7 @@ class OntapSnapmirrorRelationshipConsistencyGroupFailover(OntapModel):
     status: OntapSnapmirrorRelationshipConsistencyGroupFailoverStatus = Field(
         default_factory=OntapSnapmirrorRelationshipConsistencyGroupFailoverStatus
     )
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapSnapmirrorRelationshipCreateDestinationBucketRetention(OntapModel):
@@ -136,7 +136,7 @@ class OntapSnapmirrorRelationshipPolicy(OntapModel):
     """OntapSnapmirrorRelationshipPolicy sub-model for policy."""
 
     name: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: OntapUUID = ""
 
 
@@ -200,7 +200,7 @@ class OntapSnapmirrorRelationshipTransfer(OntapModel):
     last_updated_time: str = ""
     state: str = ""
     total_duration: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: OntapUUID = ""
 
 

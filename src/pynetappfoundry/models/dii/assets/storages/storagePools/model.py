@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -23,7 +23,7 @@ class DiiAssetsStoragesStoragepool(OntapModel):
     minDiskSpeed: int = 0
     annotations: list[str] = Field(default_factory=list)
     storage: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     capacity: str = ""
     isRaidGroup: bool = False
     performance: str = ""

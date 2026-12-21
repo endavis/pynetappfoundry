@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import AiqumModel, OntapUUID
 
@@ -87,7 +87,7 @@ class AiqumLunSvm(AiqumModel):
 class AiqumLun(AiqumModel):
     """AiqumLun information."""
 
-    class_: str = ""
+    class_: str = Field(default="", validation_alias=AliasChoices("class", "class_"))
     cluster: AiqumLunCluster = Field(default_factory=AiqumLunCluster)
     comment: str = ""
     key: str = ""

@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from pydantic import AliasChoices, Field
+
 from pynetappfoundry.models._base import AiqumModel
 
 
@@ -11,5 +13,5 @@ class AiqumGatewaysService(AiqumModel):
 
     ip_address: str = ""
     name: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""

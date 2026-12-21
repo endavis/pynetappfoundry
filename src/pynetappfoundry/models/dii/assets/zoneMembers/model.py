@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from pydantic import AliasChoices, Field
+
 from pynetappfoundry.models._base import OntapModel
 
 
@@ -15,6 +17,6 @@ class DiiZonemember(OntapModel):
     name: str = ""
     id: int = 0
     zoneStatus: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     device: str = ""
     wwn: str = ""

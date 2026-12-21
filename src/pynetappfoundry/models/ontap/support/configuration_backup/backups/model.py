@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -31,5 +31,5 @@ class OntapConfigurationBackupFile(OntapModel):
     node: OntapConfigurationBackupFileNode = Field(default_factory=OntapConfigurationBackupFileNode)
     size: int = 0
     time: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     version: str = ""

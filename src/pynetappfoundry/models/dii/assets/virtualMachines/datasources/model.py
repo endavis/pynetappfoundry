@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -27,8 +27,8 @@ class DiiAssetsVirtualmachinesDatasource(OntapModel):
     statusText: str = ""
     name: str = ""
     activePatch: str = ""
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     id: int = 0
-    config_: str = ""
+    config_: str = Field(default="", validation_alias=AliasChoices("config", "config_"))
     events: list[str] = Field(default_factory=list)
     status: str = ""

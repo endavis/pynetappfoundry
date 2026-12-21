@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -15,13 +15,13 @@ class OntapConsistencyGroupResponseApplication(OntapModel):
     """OntapConsistencyGroupResponseApplication sub-model for application."""
 
     component_type: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapConsistencyGroupResponseCloneGuarantee(OntapModel):
     """OntapConsistencyGroupResponseCloneGuarantee sub-model for guarantee."""
 
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapConsistencyGroupResponseCloneParentConsistencyGroup(OntapModel):
@@ -80,7 +80,7 @@ class OntapConsistencyGroupResponseConsistencyGroupApplication(OntapModel):
     """OntapConsistencyGroupResponseConsistencyGroupApplication sub-model for application."""
 
     component_type: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapConsistencyGroupResponseConsistencyGroupLunCloneSource(OntapModel):
@@ -1015,7 +1015,7 @@ class OntapConsistencyGroupResponseVolumeNasCifsShareAcl(OntapModel):
     """OntapConsistencyGroupResponseVolumeNasCifsShareAcl sub-model for acls."""
 
     permission: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     user_or_group: str = ""
     win_sid_unix_id: str = ""
 

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -22,6 +22,6 @@ class OntapCifsShareAcl(OntapModel):
     share: str = ""
     sid: str = ""
     svm: OntapCifsShareAclSvm = Field(default_factory=OntapCifsShareAclSvm)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     unix_id: int = 0
     user_or_group: str = ""

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import AiqumModel, OntapUUID
 
@@ -53,7 +53,7 @@ class AiqumNode(AiqumModel):
     health: bool = False
     key: str = ""
     location: str = ""
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     name: str = ""
     performance_capacity: AiqumNodePerformanceCapacity = Field(
         default_factory=AiqumNodePerformanceCapacity

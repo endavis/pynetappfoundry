@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -22,7 +22,7 @@ class DiiCollectorDatasourceTypesPackageAttribute(OntapModel):
     triggersClearing: bool = False
     description: str = ""
     label: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     bulkEditable: bool = False
     isHidden: bool = False
     enums: list[str] = Field(default_factory=list)
@@ -76,6 +76,6 @@ class DiiCollectorDatasourceTypes(OntapModel):
     description: str = ""
     self: str = ""
     id: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     packages: list[DiiCollectorDatasourceTypesPackage] = Field(default_factory=list)
     vendorModels: list[DiiCollectorDatasourceTypesVendormodel] = Field(default_factory=list)

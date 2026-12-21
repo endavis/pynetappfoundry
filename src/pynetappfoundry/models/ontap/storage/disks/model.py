@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -48,7 +48,7 @@ class OntapDiskError(OntapModel):
     """OntapDiskError sub-model for error."""
 
     reason: OntapDiskErrorReason = Field(default_factory=OntapDiskErrorReason)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapDiskHomeNode(OntapModel):
@@ -146,7 +146,7 @@ class OntapDisk(OntapModel):
     aggregates: list[OntapDiskAggregate] = Field(default_factory=list)
     bay: int = 0
     bytes_per_sector: int = 0
-    class_: str = ""
+    class_: str = Field(default="", validation_alias=AliasChoices("class", "class_"))
     compliance_standard: str = ""
     container_type: str = ""
     control_standard: str = ""
@@ -161,7 +161,7 @@ class OntapDisk(OntapModel):
     key_id: OntapDiskKeyId = Field(default_factory=OntapDiskKeyId)
     local: bool = False
     location: str = ""
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     name: str = ""
     node: OntapDiskNode = Field(default_factory=OntapDiskNode)
     outage: OntapDiskOutage = Field(default_factory=OntapDiskOutage)
@@ -181,7 +181,7 @@ class OntapDisk(OntapModel):
     state: str = ""
     stats: OntapDiskStats = Field(default_factory=OntapDiskStats)
     storage_pool: OntapDiskStoragePool = Field(default_factory=OntapDiskStoragePool)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uid: str = ""
     usable_size: int = 0
     vendor: str = ""

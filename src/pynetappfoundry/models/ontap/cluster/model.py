@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel, OntapUUID
 
@@ -187,7 +187,7 @@ class OntapClusterNodeControllerFlashCache(OntapModel):
     firmware_file: str = ""
     firmware_version: str = ""
     hardware_revision: str = ""
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     part_number: str = ""
     serial_number: str = ""
     slot: str = ""
@@ -199,7 +199,7 @@ class OntapClusterNodeControllerFru(OntapModel):
 
     id: str = ""
     state: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapClusterNodeController(OntapModel):
@@ -417,7 +417,7 @@ class OntapClusterNodeMetrocluster(OntapModel):
 
     custom_vlan_capable: bool = False
     ports: list[OntapClusterNodeMetroclusterPort] = Field(default_factory=list)
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
 class OntapClusterNodeNvram(OntapModel):
@@ -526,7 +526,7 @@ class OntapClusterNodeServiceProcessor(OntapModel):
         default_factory=OntapClusterNodeServiceProcessorSshInfo
     )
     state: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     web_service: OntapClusterNodeServiceProcessorWebService = Field(
         default_factory=OntapClusterNodeServiceProcessorWebService
     )
@@ -593,7 +593,7 @@ class OntapClusterNode(OntapModel):
     membership: str = ""
     metric: OntapClusterNodeMetric = Field(default_factory=OntapClusterNodeMetric)
     metrocluster: OntapClusterNodeMetrocluster = Field(default_factory=OntapClusterNodeMetrocluster)
-    model_: str = ""
+    model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     name: str = ""
     nvram: OntapClusterNodeNvram = Field(default_factory=OntapClusterNodeNvram)
     owner: str = ""

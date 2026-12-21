@@ -628,6 +628,17 @@ Real AIQUM instances return `null` for unset strings, booleans and nested object
 
 Issue: #1102
 
+## Renamed fields keep their API key as a validation alias (Issue #1316)
+
+Codegen renames an API key that is a Python keyword, a Pydantic reserved name or starts with a digit (`type` to `type_`, `model` to `model_`, `95th_percentile` to `n95th_percentile`), and a hyphen becomes an underscore. Top-level and nested-object fields were filled through the mapping's API path, but list items were built straight from the API dictionary, so the key never reached the attribute: `share.acls[n].type_` stayed `""` and the real value sat in the item's extras.
+
+- **Alias.** Each renamed field is emitted as `Field(default=..., validation_alias=AliasChoices("<api key>", "<attribute>"))`. The API key comes first, so raw API data wins over a stale attribute key; the attribute name still validates, so cache rows, snapshots and tests keep working. Every construction path (`item_model(**item)`, `model_validate`, nested objects) fills the field.
+- **Validation alias, not `alias`.** mypy reads a plain `alias=` as the only `__init__` keyword and would reject `type_=` at every call site. A validation alias leaves the constructor signature, `model_dump` keys and attribute names unchanged.
+- **Stored JSON keeps its keys.** `model_dump`, the cache's JSON columns and history snapshots still use the attribute name (`type_`), so `SCHEMA_VERSION` is not bumped and no migration is needed. Rows cached before the fix hold the real value as an extra key (`type`) beside `type_: ""`; the API key wins on read, so those rows read correctly without a refresh.
+- **AIQUM.** `AiqumModel` resolves a validation alias when it drops `null` values.
+
+Issue: #1316
+
 ## Related Issues
 
 - Issue #301: feat: field annotations, OpenAPI codegen, and SQL cache storage
@@ -657,6 +668,7 @@ Issue: #1102
 - Issue #1033: chore: confirm the swagger-sourced cvo array responses against a live agent
 - Issue #1032: feat: generated list models for cvo array responses (see "List models for array responses (Issue #1032)")
 - Issue #1102: fix: generated AiqumCluster model rejects null contact and location (see "AIQUM null fields (Issue #1102)")
+- Issue #1316: fix: fill renamed fields inside list items of generated models (see "Renamed fields keep their API key as a validation alias (Issue #1316)")
 
 ## Related Documentation
 

@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -20,6 +20,6 @@ class DiiAssetsSwitchesZone(OntapModel):
     id: int = 0
     vsanId: str = ""
     initiators: int = 0
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     targets: int = 0
     wwn: str = ""

@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel, OntapUUID
 
@@ -94,7 +94,7 @@ class DiiMonitorsMonitorCondition(OntapModel):
 class DiiMonitorsMonitor(OntapModel):
     """DiiMonitorsMonitor information."""
 
-    metadata_: str = ""
+    metadata_: str = Field(default="", validation_alias=AliasChoices("metadata", "metadata_"))
     resolutionType: str = ""
     resolutionExpression: str = ""
     advanced: bool = False

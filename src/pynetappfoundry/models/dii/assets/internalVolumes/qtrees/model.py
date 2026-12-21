@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
 
@@ -19,7 +19,7 @@ class DiiAssetsInternalvolumesQtree(OntapModel):
     annotations: list[str] = Field(default_factory=list)
     storage: str = ""
     internalVolume: str = ""
-    type_: str = ""
+    type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     securityStyle: str = ""
     isOplocksEnabled: bool = False
     shares: list[str] = Field(default_factory=list)
