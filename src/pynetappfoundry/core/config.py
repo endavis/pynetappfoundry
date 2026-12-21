@@ -312,10 +312,8 @@ class Config:
 
         self.files_dir = self.data_dir / "files"
         self.log_dir = self.data_dir / "logs"
-        os.makedirs(self.data_dir, exist_ok=True)
-        os.makedirs(self.files_dir, exist_ok=True)
-        os.makedirs(self.output_dir, exist_ok=True)
-        os.makedirs(self.db_dir, exist_ok=True)
+        # The directories are created by the writers (see core.fs.ensure_parent),
+        # so building a Config leaves nothing on disk.
 
     def get_schema_location(self, api_name: str) -> Path:
         """Get the path to API schema files.

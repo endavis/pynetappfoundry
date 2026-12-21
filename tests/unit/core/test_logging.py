@@ -35,7 +35,8 @@ def test_unit_tests_run_in_tmp_path(tmp_path: Path) -> None:
 @pytest.mark.usefixtures("_drop_added_handlers")
 def test_setup_logger_writes_under_the_working_directory(tmp_path: Path) -> None:
     """The log lands in tmp_path/data, and nothing in the repository's data/."""
-    _, log_file = setup_logger("isolation-check")
+    logger, log_file = setup_logger("isolation-check")
+    logger.debug("first record")  # the file is created lazily, on the first record
 
     assert log_file.parent == tmp_path / "data" / "isolation-check" / "logs"
     assert log_file.is_file()

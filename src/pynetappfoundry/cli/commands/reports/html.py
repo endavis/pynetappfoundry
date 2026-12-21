@@ -21,6 +21,7 @@ from pynetappfoundry.cli.commands.reports._cloud_source import ReportCloudSource
 from pynetappfoundry.cli.decorators import with_config
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_debug, print_error, print_info, print_success
+from pynetappfoundry.core.fs import ensure_parent
 from pynetappfoundry.data.source import DataSource
 from pynetappfoundry.utils.cloud import (
     build_azure_id,
@@ -1437,6 +1438,7 @@ def html(
         builder = HTMLReportBuilder("NetApp Report", clusters, config, cloud_source=source)
         html_content = builder.generate_html()
 
+    ensure_parent(filename)
     with open(filename, "w", encoding="utf-8") as f:
         f.write(html_content)
 
