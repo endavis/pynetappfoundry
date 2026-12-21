@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -15,20 +17,22 @@ class DiiAssetsHostsDatasource(OntapModel):
     vendorModelId: int = 0
     note: str = ""
     docLink: str = ""
-    devices: list[str] = Field(default_factory=list)
-    changeResponses: list[str] = Field(default_factory=list)
-    packages: list[str] = Field(default_factory=list)
+    devices: list[dict[str, Any]] = Field(default_factory=list)
+    changeResponses: list[dict[str, Any]] = Field(default_factory=list)
+    packages: list[dict[str, Any]] = Field(default_factory=list)
     lastSuccessfullyAcquired: str = ""
     resumeTime: str = ""
     pollStatus: str = ""
     dsTypeId: int = 0
-    acquisitionUnit: str = ""
+    acquisitionUnit: dict[str, Any] = Field(default_factory=dict)
     vendor: str = ""
     statusText: str = ""
     name: str = ""
-    activePatch: str = ""
+    activePatch: dict[str, Any] = Field(default_factory=dict)
     model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     id: int = 0
-    config_: str = Field(default="", validation_alias=AliasChoices("config", "config_"))
-    events: list[str] = Field(default_factory=list)
+    config_: dict[str, Any] = Field(
+        default_factory=dict, validation_alias=AliasChoices("config", "config_")
+    )
+    events: list[dict[str, Any]] = Field(default_factory=list)
     status: str = ""

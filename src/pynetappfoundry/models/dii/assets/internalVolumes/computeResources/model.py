@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -12,13 +14,13 @@ from pynetappfoundry.models._base import OntapModel
 class DiiAssetsInternalvolumesComputeresource(OntapModel):
     """DiiAssetsInternalvolumesComputeresource information."""
 
-    performance: str = ""
+    performance: dict[str, Any] = Field(default_factory=dict)
     simpleName: str = ""
-    fileSystems: list[str] = Field(default_factory=list)
-    paths: list[str] = Field(default_factory=list)
+    fileSystems: list[dict[str, Any]] = Field(default_factory=list)
+    paths: list[dict[str, Any]] = Field(default_factory=list)
     ip: str = ""
     name: str = ""
-    storageResources: list[str] = Field(default_factory=list)
+    storageResources: list[dict[str, Any]] = Field(default_factory=list)
     id: int = 0
-    ports: list[str] = Field(default_factory=list)
+    ports: list[dict[str, Any]] = Field(default_factory=list)
     resourceType: str = ""

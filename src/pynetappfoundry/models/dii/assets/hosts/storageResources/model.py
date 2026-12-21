@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -12,15 +14,15 @@ from pynetappfoundry.models._base import OntapModel
 class DiiAssetsHostsStorageresource(OntapModel):
     """DiiAssetsHostsStorageresource information."""
 
-    dataStores: list[str] = Field(default_factory=list)
-    performance: str = ""
-    storagePools: list[str] = Field(default_factory=list)
+    dataStores: list[dict[str, Any]] = Field(default_factory=list)
+    performance: dict[str, Any] = Field(default_factory=dict)
+    storagePools: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
     name: str = ""
-    computeResources: list[str] = Field(default_factory=list)
+    computeResources: list[dict[str, Any]] = Field(default_factory=list)
     isThinProvisioned: bool = False
     id: int = 0
-    storage: str = ""
-    capacity: str = ""
+    storage: dict[str, Any] = Field(default_factory=dict)
+    capacity: dict[str, Any] = Field(default_factory=dict)
     resourceType: str = ""
-    applications: list[str] = Field(default_factory=list)
+    applications: list[dict[str, Any]] = Field(default_factory=list)

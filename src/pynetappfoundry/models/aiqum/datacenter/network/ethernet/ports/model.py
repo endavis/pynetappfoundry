@@ -5,16 +5,16 @@ from __future__ import annotations
 
 from pydantic import AliasChoices, Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumEthernetPortBroadcastDomainIpspace(AiqumModel):
+class AiqumEthernetPortBroadcastDomainIpspace(OntapModel):
     """AiqumEthernetPortBroadcastDomainIpspace sub-model for ipspace."""
 
     name: str = ""
 
 
-class AiqumEthernetPortBroadcastDomain(AiqumModel):
+class AiqumEthernetPortBroadcastDomain(OntapModel):
     """AiqumEthernetPortBroadcastDomain sub-model for broadcast_domain."""
 
     ipspace: AiqumEthernetPortBroadcastDomainIpspace = Field(
@@ -25,7 +25,7 @@ class AiqumEthernetPortBroadcastDomain(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumEthernetPortCluster(AiqumModel):
+class AiqumEthernetPortCluster(OntapModel):
     """AiqumEthernetPortCluster sub-model for cluster."""
 
     key: str = ""
@@ -33,7 +33,7 @@ class AiqumEthernetPortCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumEthernetPortNode(AiqumModel):
+class AiqumEthernetPortNode(OntapModel):
     """AiqumEthernetPortNode sub-model for node."""
 
     key: str = ""
@@ -41,13 +41,13 @@ class AiqumEthernetPortNode(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumEthernetPortVlanBasePortNode(AiqumModel):
+class AiqumEthernetPortVlanBasePortNode(OntapModel):
     """AiqumEthernetPortVlanBasePortNode sub-model for node."""
 
     name: str = ""
 
 
-class AiqumEthernetPortVlanBasePort(AiqumModel):
+class AiqumEthernetPortVlanBasePort(OntapModel):
     """AiqumEthernetPortVlanBasePort sub-model for base_port."""
 
     name: str = ""
@@ -57,14 +57,14 @@ class AiqumEthernetPortVlanBasePort(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumEthernetPortVlan(AiqumModel):
+class AiqumEthernetPortVlan(OntapModel):
     """AiqumEthernetPortVlan sub-model for vlan."""
 
     base_port: AiqumEthernetPortVlanBasePort = Field(default_factory=AiqumEthernetPortVlanBasePort)
     tag: int = 0
 
 
-class AiqumEthernetPort(AiqumModel):
+class AiqumEthernetPort(OntapModel):
     """AiqumEthernetPort information."""
 
     broadcast_domain: AiqumEthernetPortBroadcastDomain = Field(

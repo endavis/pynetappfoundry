@@ -621,10 +621,10 @@ Issue: #1032
 
 Real AIQUM instances return `null` for unset strings, booleans and nested objects, while the AIQUM spec carries no nullability markers (`nullable` and `x-nullable` are both absent), so generated `str = ""` and `bool = False` fields rejected live and cached records.
 
-- **Base class.** Codegen emits `AiqumModel(OntapModel)` (in `src/pynetappfoundry/models/_base.py`) as the base of every generated AIQUM class, top-level and nested. Its `model_validator(mode="before")` drops `None` for declared fields whose default is not `None`, so the default or `default_factory` applies. It covers list items and direct `model_validate` calls.
+- **Base class.** Originally `AiqumModel(OntapModel)`, the base of every generated AIQUM class (amended in #1311: the validator now lives on `OntapModel`, see below). The `model_validator(mode="before")` drops `None` for declared fields whose default is not `None`, so the default or `default_factory` applies. It covers list items and direct `model_validate` calls.
 - **Rejected: `T | None` on every field.** It would change the public field types and break consumers typed against `str` or `bool`.
 - **Trade-off.** Null and empty read the same on AIQUM models (`contact` is `""` either way).
-- **Scope.** AIQUM only; ONTAP and DII have not shown the failure and keep `OntapModel`. The AIQUM cache stores raw JSON, so no cache migration is needed. See [Cache Models](../development/cache-models.md).
+- **Scope.** AIQUM only at the time; widened by #1311 below. The AIQUM cache stores raw JSON, so no cache migration is needed. See [Cache Models](../development/cache-models.md).
 
 Issue: #1102
 
@@ -635,9 +635,22 @@ Codegen renames an API key that is a Python keyword, a Pydantic reserved name or
 - **Alias.** Each renamed field is emitted as `Field(default=..., validation_alias=AliasChoices("<api key>", "<attribute>"))`. The API key comes first, so raw API data wins over a stale attribute key; the attribute name still validates, so cache rows, snapshots and tests keep working. Every construction path (`item_model(**item)`, `model_validate`, nested objects) fills the field.
 - **Validation alias, not `alias`.** mypy reads a plain `alias=` as the only `__init__` keyword and would reject `type_=` at every call site. A validation alias leaves the constructor signature, `model_dump` keys and attribute names unchanged.
 - **Stored JSON keeps its keys.** `model_dump`, the cache's JSON columns and history snapshots still use the attribute name (`type_`), so `SCHEMA_VERSION` is not bumped and no migration is needed. Rows cached before the fix hold the real value as an extra key (`type`) beside `type_: ""`; the API key wins on read, so those rows read correctly without a refresh.
-- **AIQUM.** `AiqumModel` resolves a validation alias when it drops `null` values.
+- **AIQUM.** The null-dropping validator resolves a validation alias when it drops `null` values.
 
 Issue: #1316
+
+## Null tolerance on every generated model (Issue #1311)
+
+The ONTAP spec marks most mapped fields `nullable: true`, and DII returns null the same way, but only AIQUM models dropped nulls, so an explicit `null` raised a `ValidationError` on ONTAP and DII models. For a child mapping that error was swallowed and the parent's children vanished.
+
+- **Shared base.** The null-dropping `model_validator(mode="before")` moved from `AiqumModel` to `OntapModel`, so every generated model (ONTAP, DII, AIQUM, nested sub-models and list items) maps `null` on a declared field to its default. `_MODEL_BASE_BY_API` is gone and codegen emits `OntapModel` everywhere. `AiqumModel` stays as an alias of `OntapModel` for existing imports.
+- **Cheap.** The validator returns at once unless the input holds a `None`; the droppable keys are computed once per class. Measured on `OntapVolume`: 0.23 us per call without nulls, against 251 us for the whole `model_validate`.
+- **DII objects.** An object schema without `properties` is typed `dict[str, Any]` (default `{}`) and an array of such objects `list[dict[str, Any]]`; they were `str = ""` and `list[str]`, so an expanded DII response failed validation. 410 DII fields and 466 DII list fields changed; no ONTAP or AIQUM field type changed.
+- **Cache.** No column type changes: ONTAP models, the only ones behind generated cache tables, are byte-identical, and the DII and AIQUM caches store raw JSON. No migration.
+- **Other bases.** Console models come from `datamodel-codegen` with `| None` fields; Digital Advisor models declare `| None = None`, which the validator leaves alone. OCCM has no committed models.
+- **Trade-off.** As for AIQUM, null and empty read the same.
+
+Issue: #1311
 
 ## Related Issues
 
@@ -669,6 +682,7 @@ Issue: #1316
 - Issue #1032: feat: generated list models for cvo array responses (see "List models for array responses (Issue #1032)")
 - Issue #1102: fix: generated AiqumCluster model rejects null contact and location (see "AIQUM null fields (Issue #1102)")
 - Issue #1316: fix: fill renamed fields inside list items of generated models (see "Renamed fields keep their API key as a validation alias (Issue #1316)")
+- Issue #1311: fix: accept null values in generated ONTAP and DII models (see "Null tolerance on every generated model (Issue #1311)")
 
 ## Related Documentation
 

@@ -16,6 +16,7 @@ DIIASSETSVIRTUALMACHINE_MAPPING = TypeMapping(
     fields=(
         FieldMapping(
             cache_attr="memory",
+            default={},
         ),
         FieldMapping(
             cache_attr="vmdks",
@@ -41,6 +42,7 @@ DIIASSETSVIRTUALMACHINE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="capacity",
+            default={},
         ),
         FieldMapping(
             cache_attr="powerState",
@@ -51,6 +53,7 @@ DIIASSETSVIRTUALMACHINE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="host",
+            default={},
         ),
         FieldMapping(
             cache_attr="id",
@@ -75,24 +78,31 @@ DIIASSETSVIRTUALMACHINE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance.cpuUtilization",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.diskThroughput",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.swapRate",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.diskIops",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.diskLatency",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.optimization",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.memoryUtilization",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.history",
@@ -100,12 +110,15 @@ DIIASSETSVIRTUALMACHINE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance.ipThroughput",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.capacity",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.capacityRatio",
+            default={},
         ),
         FieldMapping(
             cache_attr="datasources",
@@ -126,6 +139,7 @@ DIIASSETSVIRTUALMACHINE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="dataStore",
+            default={},
         ),
         FieldMapping(
             cache_attr="resourceType",

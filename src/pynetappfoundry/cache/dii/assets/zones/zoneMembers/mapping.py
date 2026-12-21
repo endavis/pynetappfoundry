@@ -18,6 +18,7 @@ DIIASSETSZONESZONEMEMBER_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="zone",
+            default={},
         ),
         FieldMapping(
             cache_attr="name",
@@ -35,6 +36,7 @@ DIIASSETSZONESZONEMEMBER_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="device",
+            default={},
         ),
         FieldMapping(
             cache_attr="wwn",

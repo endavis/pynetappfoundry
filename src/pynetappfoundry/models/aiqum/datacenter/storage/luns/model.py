@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import AliasChoices, Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumLunCluster(AiqumModel):
+class AiqumLunCluster(OntapModel):
     """AiqumLunCluster sub-model for cluster."""
 
     key: str = ""
@@ -16,7 +16,7 @@ class AiqumLunCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumLunLocationQtree(AiqumModel):
+class AiqumLunLocationQtree(OntapModel):
     """AiqumLunLocationQtree sub-model for qtree."""
 
     id: str = ""
@@ -24,7 +24,7 @@ class AiqumLunLocationQtree(AiqumModel):
     name: str = ""
 
 
-class AiqumLunLocationVolume(AiqumModel):
+class AiqumLunLocationVolume(OntapModel):
     """AiqumLunLocationVolume sub-model for volume."""
 
     key: str = ""
@@ -32,14 +32,14 @@ class AiqumLunLocationVolume(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumLunLocation(AiqumModel):
+class AiqumLunLocation(OntapModel):
     """AiqumLunLocation sub-model for location."""
 
     qtree: AiqumLunLocationQtree = Field(default_factory=AiqumLunLocationQtree)
     volume: AiqumLunLocationVolume = Field(default_factory=AiqumLunLocationVolume)
 
 
-class AiqumLunLunMapIgroup(AiqumModel):
+class AiqumLunLunMapIgroup(OntapModel):
     """AiqumLunLunMapIgroup sub-model for igroup."""
 
     key: str = ""
@@ -47,14 +47,14 @@ class AiqumLunLunMapIgroup(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumLunLunMap(AiqumModel):
+class AiqumLunLunMap(OntapModel):
     """AiqumLunLunMap sub-model for lun_maps."""
 
     igroup: AiqumLunLunMapIgroup = Field(default_factory=AiqumLunLunMapIgroup)
     logical_unit_number: int = 0
 
 
-class AiqumLunQosPolicy(AiqumModel):
+class AiqumLunQosPolicy(OntapModel):
     """AiqumLunQosPolicy sub-model for qos_policy."""
 
     key: str = ""
@@ -62,21 +62,21 @@ class AiqumLunQosPolicy(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumLunSpace(AiqumModel):
+class AiqumLunSpace(OntapModel):
     """AiqumLunSpace sub-model for space."""
 
     size: int = 0
     used: int = 0
 
 
-class AiqumLunStatus(AiqumModel):
+class AiqumLunStatus(OntapModel):
     """AiqumLunStatus sub-model for status."""
 
     mapped: bool = False
     state: str = ""
 
 
-class AiqumLunSvm(AiqumModel):
+class AiqumLunSvm(OntapModel):
     """AiqumLunSvm sub-model for svm."""
 
     key: str = ""
@@ -84,7 +84,7 @@ class AiqumLunSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumLun(AiqumModel):
+class AiqumLun(OntapModel):
     """AiqumLun information."""
 
     class_: str = Field(default="", validation_alias=AliasChoices("class", "class_"))

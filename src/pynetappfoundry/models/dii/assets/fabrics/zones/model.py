@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -13,8 +15,8 @@ class DiiAssetsFabricsZone(OntapModel):
     """DiiAssetsFabricsZone information."""
 
     simpleName: str = ""
-    fabric: str = ""
-    zoneMembers: list[str] = Field(default_factory=list)
+    fabric: dict[str, Any] = Field(default_factory=dict)
+    zoneMembers: list[dict[str, Any]] = Field(default_factory=list)
     name: str = ""
     isVsanEnabled: bool = False
     id: int = 0

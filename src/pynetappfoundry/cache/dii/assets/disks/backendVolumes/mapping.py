@@ -15,6 +15,7 @@ DIIASSETSDISKSBACKENDVOLUME_MAPPING = TypeMapping(
     fields=(
         FieldMapping(
             cache_attr="virtualizer",
+            default={},
         ),
         FieldMapping(
             cache_attr="isAutoTiering",
@@ -26,6 +27,7 @@ DIIASSETSDISKSBACKENDVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="storage",
+            default={},
         ),
         FieldMapping(
             cache_attr="type_",
@@ -43,9 +45,11 @@ DIIASSETSDISKSBACKENDVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="capacity.total",
+            default={},
         ),
         FieldMapping(
             cache_attr="capacity.usedRatio",
+            default={},
         ),
         FieldMapping(
             cache_attr="capacity.description",
@@ -56,12 +60,15 @@ DIIASSETSDISKSBACKENDVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="capacity.raw",
+            default={},
         ),
         FieldMapping(
             cache_attr="capacity.used",
+            default={},
         ),
         FieldMapping(
             cache_attr="capacity.written",
+            default={},
         ),
         FieldMapping(
             cache_attr="diskGroup",
@@ -84,6 +91,7 @@ DIIASSETSDISKSBACKENDVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="qtree",
+            default={},
         ),
         FieldMapping(
             cache_attr="isMainframe",
@@ -105,6 +113,7 @@ DIIASSETSDISKSBACKENDVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="internalVolume",
+            default={},
         ),
         FieldMapping(
             cache_attr="virtualStorageResources",
@@ -115,6 +124,7 @@ DIIASSETSDISKSBACKENDVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance.latency",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.history",
@@ -122,39 +132,51 @@ DIIASSETSDISKSBACKENDVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance.capacity",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.cacheHitRatio",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.iscsi",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.timeToFull",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.writePending",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.iops",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.throughput",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.ioDensity",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.fc",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.partialBlocksRatio",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.capacityRatio",
+            default={},
         ),
         FieldMapping(
             cache_attr="storageVirtualMachine",
+            default={},
         ),
         FieldMapping(
             cache_attr="storagePools",

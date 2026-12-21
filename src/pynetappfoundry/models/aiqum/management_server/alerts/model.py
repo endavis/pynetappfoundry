@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import AliasChoices, Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumAlertActionNotification(AiqumModel):
+class AiqumAlertActionNotification(OntapModel):
     """AiqumAlertActionNotification sub-model for notification."""
 
     duration: str = ""
@@ -18,28 +18,28 @@ class AiqumAlertActionNotification(AiqumModel):
     to: str = ""
 
 
-class AiqumAlertActionScript(AiqumModel):
+class AiqumAlertActionScript(OntapModel):
     """AiqumAlertActionScript sub-model for script."""
 
     key: OntapUUID = ""
     name: str = ""
 
 
-class AiqumAlertAction(AiqumModel):
+class AiqumAlertAction(OntapModel):
     """AiqumAlertAction sub-model for action."""
 
     notification: AiqumAlertActionNotification = Field(default_factory=AiqumAlertActionNotification)
     script: AiqumAlertActionScript = Field(default_factory=AiqumAlertActionScript)
 
 
-class AiqumAlertEvent(AiqumModel):
+class AiqumAlertEvent(OntapModel):
     """AiqumAlertEvent sub-model for event."""
 
     severities: list[str] = Field(default_factory=list)
     types: list[str] = Field(default_factory=list)
 
 
-class AiqumAlertResource(AiqumModel):
+class AiqumAlertResource(OntapModel):
     """AiqumAlertResource sub-model for resource."""
 
     exclude: list[str] = Field(default_factory=list)
@@ -49,7 +49,7 @@ class AiqumAlertResource(AiqumModel):
     type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
-class AiqumAlert(AiqumModel):
+class AiqumAlert(OntapModel):
     """AiqumAlert information."""
 
     action: AiqumAlertAction = Field(default_factory=AiqumAlertAction)

@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumNetworkFcInterfaceMetricsSampleResponseLif(AiqumModel):
+class AiqumNetworkFcInterfaceMetricsSampleResponseLif(OntapModel):
     """AiqumNetworkFcInterfaceMetricsSampleResponseLif sub-model for lif."""
 
     key: str = ""
@@ -16,13 +16,13 @@ class AiqumNetworkFcInterfaceMetricsSampleResponseLif(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumNetworkFcInterfaceMetricsSampleResponseSummary(AiqumModel):
+class AiqumNetworkFcInterfaceMetricsSampleResponseSummary(OntapModel):
     """AiqumNetworkFcInterfaceMetricsSampleResponseSummary sub-model for summary."""
 
     iops: str = ""
 
 
-class AiqumNetworkFcInterfaceMetricsSampleResponse(AiqumModel):
+class AiqumNetworkFcInterfaceMetricsSampleResponse(OntapModel):
     """AiqumNetworkFcInterfaceMetricsSampleResponse information."""
 
     duration: str = ""

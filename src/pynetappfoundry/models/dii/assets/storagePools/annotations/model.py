@@ -4,6 +4,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+from pydantic import Field
+
 from pynetappfoundry.models._base import OntapModel
 
 
@@ -12,6 +16,6 @@ class DiiAssetsStoragepoolsAnnotation(OntapModel):
 
     displayValue: str = ""
     rawValue: str = ""
-    definition: str = ""
+    definition: dict[str, Any] = Field(default_factory=dict)
     label: str = ""
     annotationAssignment: str = ""

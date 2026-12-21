@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumSvmAggregate(AiqumModel):
+class AiqumSvmAggregate(OntapModel):
     """AiqumSvmAggregate sub-model for aggregates."""
 
     key: str = ""
@@ -16,7 +16,7 @@ class AiqumSvmAggregate(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumSvmCifsAdDomain(AiqumModel):
+class AiqumSvmCifsAdDomain(OntapModel):
     """AiqumSvmCifsAdDomain sub-model for ad_domain."""
 
     fqdn: str = ""
@@ -24,7 +24,7 @@ class AiqumSvmCifsAdDomain(AiqumModel):
     user: str = ""
 
 
-class AiqumSvmCifs(AiqumModel):
+class AiqumSvmCifs(OntapModel):
     """AiqumSvmCifs sub-model for cifs."""
 
     ad_domain: AiqumSvmCifsAdDomain = Field(default_factory=AiqumSvmCifsAdDomain)
@@ -32,7 +32,7 @@ class AiqumSvmCifs(AiqumModel):
     name: str = ""
 
 
-class AiqumSvmCluster(AiqumModel):
+class AiqumSvmCluster(OntapModel):
     """AiqumSvmCluster sub-model for cluster."""
 
     key: str = ""
@@ -40,20 +40,20 @@ class AiqumSvmCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumSvmDns(AiqumModel):
+class AiqumSvmDns(OntapModel):
     """AiqumSvmDns sub-model for dns."""
 
     domains: list[str] = Field(default_factory=list)
     servers: list[str] = Field(default_factory=list)
 
 
-class AiqumSvmFcp(AiqumModel):
+class AiqumSvmFcp(OntapModel):
     """AiqumSvmFcp sub-model for fcp."""
 
     enabled: bool = False
 
 
-class AiqumSvmIpInterfaceIp(AiqumModel):
+class AiqumSvmIpInterfaceIp(OntapModel):
     """AiqumSvmIpInterfaceIp sub-model for ip."""
 
     address: str = ""
@@ -61,13 +61,13 @@ class AiqumSvmIpInterfaceIp(AiqumModel):
     netmask: str = ""
 
 
-class AiqumSvmIpInterfaceLocationHomeNode(AiqumModel):
+class AiqumSvmIpInterfaceLocationHomeNode(OntapModel):
     """AiqumSvmIpInterfaceLocationHomeNode sub-model for home_node."""
 
     name: str = ""
 
 
-class AiqumSvmIpInterfaceLocation(AiqumModel):
+class AiqumSvmIpInterfaceLocation(OntapModel):
     """AiqumSvmIpInterfaceLocation sub-model for location."""
 
     home_node: AiqumSvmIpInterfaceLocationHomeNode = Field(
@@ -75,7 +75,7 @@ class AiqumSvmIpInterfaceLocation(AiqumModel):
     )
 
 
-class AiqumSvmIpInterface(AiqumModel):
+class AiqumSvmIpInterface(OntapModel):
     """AiqumSvmIpInterface sub-model for ip_interfaces."""
 
     enabled: bool = False
@@ -84,7 +84,7 @@ class AiqumSvmIpInterface(AiqumModel):
     name: str = ""
 
 
-class AiqumSvmIpspace(AiqumModel):
+class AiqumSvmIpspace(OntapModel):
     """AiqumSvmIpspace sub-model for ipspace."""
 
     key: str = ""
@@ -92,13 +92,13 @@ class AiqumSvmIpspace(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumSvmIscsi(AiqumModel):
+class AiqumSvmIscsi(OntapModel):
     """AiqumSvmIscsi sub-model for iscsi."""
 
     enabled: bool = False
 
 
-class AiqumSvmLdap(AiqumModel):
+class AiqumSvmLdap(OntapModel):
     """AiqumSvmLdap sub-model for ldap."""
 
     ad_domain: str = ""
@@ -109,13 +109,13 @@ class AiqumSvmLdap(AiqumModel):
     servers: list[str] = Field(default_factory=list)
 
 
-class AiqumSvmNfs(AiqumModel):
+class AiqumSvmNfs(OntapModel):
     """AiqumSvmNfs sub-model for nfs."""
 
     enabled: bool = False
 
 
-class AiqumSvmNis(AiqumModel):
+class AiqumSvmNis(OntapModel):
     """AiqumSvmNis sub-model for nis."""
 
     domain: str = ""
@@ -123,13 +123,13 @@ class AiqumSvmNis(AiqumModel):
     servers: list[str] = Field(default_factory=list)
 
 
-class AiqumSvmNvme(AiqumModel):
+class AiqumSvmNvme(OntapModel):
     """AiqumSvmNvme sub-model for nvme."""
 
     enabled: bool = False
 
 
-class AiqumSvmRouteDestination(AiqumModel):
+class AiqumSvmRouteDestination(OntapModel):
     """AiqumSvmRouteDestination sub-model for destination."""
 
     address: str = ""
@@ -137,14 +137,14 @@ class AiqumSvmRouteDestination(AiqumModel):
     netmask: str = ""
 
 
-class AiqumSvmRoute(AiqumModel):
+class AiqumSvmRoute(OntapModel):
     """AiqumSvmRoute sub-model for routes."""
 
     destination: AiqumSvmRouteDestination = Field(default_factory=AiqumSvmRouteDestination)
     gateway: str = ""
 
 
-class AiqumSvmSnapshotPolicy(AiqumModel):
+class AiqumSvmSnapshotPolicy(OntapModel):
     """AiqumSvmSnapshotPolicy sub-model for snapshot_policy."""
 
     key: str = ""
@@ -152,7 +152,7 @@ class AiqumSvmSnapshotPolicy(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumSvm(AiqumModel):
+class AiqumSvm(OntapModel):
     """AiqumSvm information."""
 
     aggregates: list[AiqumSvmAggregate] = Field(default_factory=list)

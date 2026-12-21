@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumFcInterfaceCluster(AiqumModel):
+class AiqumFcInterfaceCluster(OntapModel):
     """AiqumFcInterfaceCluster sub-model for cluster."""
 
     key: str = ""
@@ -16,7 +16,7 @@ class AiqumFcInterfaceCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumFcInterfaceLocationHomeNode(AiqumModel):
+class AiqumFcInterfaceLocationHomeNode(OntapModel):
     """AiqumFcInterfaceLocationHomeNode sub-model for home_node."""
 
     key: str = ""
@@ -24,13 +24,13 @@ class AiqumFcInterfaceLocationHomeNode(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumFcInterfaceLocationHomePortNode(AiqumModel):
+class AiqumFcInterfaceLocationHomePortNode(OntapModel):
     """AiqumFcInterfaceLocationHomePortNode sub-model for node."""
 
     name: str = ""
 
 
-class AiqumFcInterfaceLocationHomePort(AiqumModel):
+class AiqumFcInterfaceLocationHomePort(OntapModel):
     """AiqumFcInterfaceLocationHomePort sub-model for home_port."""
 
     key: str = ""
@@ -41,13 +41,13 @@ class AiqumFcInterfaceLocationHomePort(AiqumModel):
     uuid: str = ""
 
 
-class AiqumFcInterfaceLocationPortNode(AiqumModel):
+class AiqumFcInterfaceLocationPortNode(OntapModel):
     """AiqumFcInterfaceLocationPortNode sub-model for node."""
 
     name: str = ""
 
 
-class AiqumFcInterfaceLocationPort(AiqumModel):
+class AiqumFcInterfaceLocationPort(OntapModel):
     """AiqumFcInterfaceLocationPort sub-model for port."""
 
     key: str = ""
@@ -56,7 +56,7 @@ class AiqumFcInterfaceLocationPort(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumFcInterfaceLocation(AiqumModel):
+class AiqumFcInterfaceLocation(OntapModel):
     """AiqumFcInterfaceLocation sub-model for location."""
 
     home_node: AiqumFcInterfaceLocationHomeNode = Field(
@@ -69,7 +69,7 @@ class AiqumFcInterfaceLocation(AiqumModel):
     port: AiqumFcInterfaceLocationPort = Field(default_factory=AiqumFcInterfaceLocationPort)
 
 
-class AiqumFcInterfaceSvm(AiqumModel):
+class AiqumFcInterfaceSvm(OntapModel):
     """AiqumFcInterfaceSvm sub-model for svm."""
 
     key: str = ""
@@ -77,7 +77,7 @@ class AiqumFcInterfaceSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumFcInterface(AiqumModel):
+class AiqumFcInterface(OntapModel):
     """AiqumFcInterface information."""
 
     cluster: AiqumFcInterfaceCluster = Field(default_factory=AiqumFcInterfaceCluster)

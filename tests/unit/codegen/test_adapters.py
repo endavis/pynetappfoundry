@@ -859,3 +859,33 @@ class TestOntapSingleObjectRule:
         ep = self._parse(tmp_path, "dii")["/au/oneTimeToken"]
         assert ep.records_path == "records"
         assert ep.response_shape == "singleton"
+
+
+class TestFreeFormObjects:
+    """Objects without ``properties`` are dicts, never ``str`` (#1311)."""
+
+    def test_free_form_object_and_array(self) -> None:
+        spec: dict = {
+            "components": {
+                "schemas": {
+                    "thing": {
+                        "type": "object",
+                        "properties": {
+                            "perf": {"type": "object"},
+                            "rows": {"type": "array", "items": {"type": "object"}},
+                            "names": {"type": "array", "items": {"type": "string"}},
+                        },
+                    }
+                }
+            }
+        }
+        fields = {
+            f.name: f for f in _flatten_schema(spec, spec["components"]["schemas"]["thing"], "", [])
+        }
+        assert fields["perf"].python_type == "dict[str, Any]"
+        assert fields["perf"].default == {}
+        assert not fields["perf"].is_object
+        assert fields["rows"].python_type == "list[dict[str, Any]]"
+        assert fields["rows"].is_list
+        assert fields["rows"].sub_fields == []
+        assert fields["names"].python_type == "list[str]"

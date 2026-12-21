@@ -6,10 +6,10 @@ from __future__ import annotations
 
 from pydantic import AliasChoices, Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumClusterNodeCluster(AiqumModel):
+class AiqumClusterNodeCluster(OntapModel):
     """AiqumClusterNodeCluster sub-model for cluster."""
 
     key: str = ""
@@ -17,7 +17,7 @@ class AiqumClusterNodeCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumClusterNodeHaPartner(AiqumModel):
+class AiqumClusterNodeHaPartner(OntapModel):
     """AiqumClusterNodeHaPartner sub-model for partners."""
 
     key: str = ""
@@ -25,19 +25,19 @@ class AiqumClusterNodeHaPartner(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumClusterNodeHa(AiqumModel):
+class AiqumClusterNodeHa(OntapModel):
     """AiqumClusterNodeHa sub-model for ha."""
 
     partners: list[AiqumClusterNodeHaPartner] = Field(default_factory=list)
 
 
-class AiqumClusterNodePerformanceCapacity(AiqumModel):
+class AiqumClusterNodePerformanceCapacity(OntapModel):
     """AiqumClusterNodePerformanceCapacity sub-model for performance_capacity."""
 
     used: float = 0.0
 
 
-class AiqumClusterNodeVersion(AiqumModel):
+class AiqumClusterNodeVersion(OntapModel):
     """AiqumClusterNodeVersion sub-model for version."""
 
     full: str = ""
@@ -46,7 +46,7 @@ class AiqumClusterNodeVersion(AiqumModel):
     minor: int = 0
 
 
-class AiqumClusterNode(AiqumModel):
+class AiqumClusterNode(OntapModel):
     """AiqumClusterNode sub-model for nodes."""
 
     cluster: AiqumClusterNodeCluster = Field(default_factory=AiqumClusterNodeCluster)
@@ -66,7 +66,7 @@ class AiqumClusterNode(AiqumModel):
     version: AiqumClusterNodeVersion = Field(default_factory=AiqumClusterNodeVersion)
 
 
-class AiqumClusterProtocolBreakdown(AiqumModel):
+class AiqumClusterProtocolBreakdown(OntapModel):
     """AiqumClusterProtocolBreakdown sub-model for protocol_breakdown."""
 
     cifs: int = 0
@@ -75,7 +75,7 @@ class AiqumClusterProtocolBreakdown(AiqumModel):
     nfs: int = 0
 
 
-class AiqumClusterStorageCapacity(AiqumModel):
+class AiqumClusterStorageCapacity(OntapModel):
     """AiqumClusterStorageCapacity sub-model for storage_capacity."""
 
     available: int = 0
@@ -83,7 +83,7 @@ class AiqumClusterStorageCapacity(AiqumModel):
     used: int = 0
 
 
-class AiqumClusterVersion(AiqumModel):
+class AiqumClusterVersion(OntapModel):
     """AiqumClusterVersion sub-model for version."""
 
     full: str = ""
@@ -92,7 +92,7 @@ class AiqumClusterVersion(AiqumModel):
     minor: int = 0
 
 
-class AiqumCluster(AiqumModel):
+class AiqumCluster(OntapModel):
     """AiqumCluster information."""
 
     contact: str = ""

@@ -4,6 +4,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+from pydantic import Field
+
 from pynetappfoundry.models._base import OntapModel
 
 
@@ -12,8 +16,8 @@ class DiiAssetsStoragenodesRisk(OntapModel):
 
     severity: str = ""
     sourceId: int = 0
-    parent: str = ""
-    resource: str = ""
+    parent: dict[str, Any] = Field(default_factory=dict)
+    resource: dict[str, Any] = Field(default_factory=dict)
     impact: str = ""
     link: str = ""
     simpleName: str = ""

@@ -3,10 +3,10 @@
 
 from __future__ import annotations
 
-from pynetappfoundry.models._base import AiqumModel
+from pynetappfoundry.models._base import OntapModel
 
 
-class AiqumUser(AiqumModel):
+class AiqumUser(OntapModel):
     """AiqumUser information."""
 
     authentication_type: str = ""

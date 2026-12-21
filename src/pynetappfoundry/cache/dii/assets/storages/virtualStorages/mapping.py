@@ -35,6 +35,7 @@ DIIASSETSSTORAGESVIRTUALSTORAGE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="capacity",
+            default={},
         ),
         FieldMapping(
             cache_attr="shares",
@@ -93,6 +94,7 @@ DIIASSETSSTORAGESVIRTUALSTORAGE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="monitoring",
+            default={},
         ),
         FieldMapping(
             cache_attr="zones",
@@ -104,6 +106,7 @@ DIIASSETSSTORAGESVIRTUALSTORAGE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance",
+            default={},
         ),
         FieldMapping(
             cache_attr="risks",

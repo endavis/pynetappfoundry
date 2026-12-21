@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import AliasChoices, Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumNodeCluster(AiqumModel):
+class AiqumNodeCluster(OntapModel):
     """AiqumNodeCluster sub-model for cluster."""
 
     key: str = ""
@@ -16,7 +16,7 @@ class AiqumNodeCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumNodeHaPartner(AiqumModel):
+class AiqumNodeHaPartner(OntapModel):
     """AiqumNodeHaPartner sub-model for partners."""
 
     key: str = ""
@@ -24,19 +24,19 @@ class AiqumNodeHaPartner(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumNodeHa(AiqumModel):
+class AiqumNodeHa(OntapModel):
     """AiqumNodeHa sub-model for ha."""
 
     partners: list[AiqumNodeHaPartner] = Field(default_factory=list)
 
 
-class AiqumNodePerformanceCapacity(AiqumModel):
+class AiqumNodePerformanceCapacity(OntapModel):
     """AiqumNodePerformanceCapacity sub-model for performance_capacity."""
 
     used: float = 0.0
 
 
-class AiqumNodeVersion(AiqumModel):
+class AiqumNodeVersion(OntapModel):
     """AiqumNodeVersion sub-model for version."""
 
     full: str = ""
@@ -45,7 +45,7 @@ class AiqumNodeVersion(AiqumModel):
     minor: int = 0
 
 
-class AiqumNode(AiqumModel):
+class AiqumNode(OntapModel):
     """AiqumNode information."""
 
     cluster: AiqumNodeCluster = Field(default_factory=AiqumNodeCluster)

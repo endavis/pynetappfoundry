@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumNetworkIpInterfaceMetricsSampleResponseLif(AiqumModel):
+class AiqumNetworkIpInterfaceMetricsSampleResponseLif(OntapModel):
     """AiqumNetworkIpInterfaceMetricsSampleResponseLif sub-model for lif."""
 
     key: str = ""
@@ -16,25 +16,25 @@ class AiqumNetworkIpInterfaceMetricsSampleResponseLif(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumNetworkIpInterfaceMetricsSampleResponseSummaryError(AiqumModel):
+class AiqumNetworkIpInterfaceMetricsSampleResponseSummaryError(OntapModel):
     """AiqumNetworkIpInterfaceMetricsSampleResponseSummaryError sub-model for error."""
 
     received: str = ""
 
 
-class AiqumNetworkIpInterfaceMetricsSampleResponseSummaryPackets(AiqumModel):
+class AiqumNetworkIpInterfaceMetricsSampleResponseSummaryPackets(OntapModel):
     """AiqumNetworkIpInterfaceMetricsSampleResponseSummaryPackets sub-model for packets."""
 
     received: str = ""
 
 
-class AiqumNetworkIpInterfaceMetricsSampleResponseSummaryThroughput(AiqumModel):
+class AiqumNetworkIpInterfaceMetricsSampleResponseSummaryThroughput(OntapModel):
     """AiqumNetworkIpInterfaceMetricsSampleResponseSummaryThroughput sub-model for throughput."""
 
     received: str = ""
 
 
-class AiqumNetworkIpInterfaceMetricsSampleResponseSummary(AiqumModel):
+class AiqumNetworkIpInterfaceMetricsSampleResponseSummary(OntapModel):
     """AiqumNetworkIpInterfaceMetricsSampleResponseSummary sub-model for summary."""
 
     error: AiqumNetworkIpInterfaceMetricsSampleResponseSummaryError = Field(
@@ -48,7 +48,7 @@ class AiqumNetworkIpInterfaceMetricsSampleResponseSummary(AiqumModel):
     )
 
 
-class AiqumNetworkIpInterfaceMetricsSampleResponse(AiqumModel):
+class AiqumNetworkIpInterfaceMetricsSampleResponse(OntapModel):
     """AiqumNetworkIpInterfaceMetricsSampleResponse information."""
 
     duration: str = ""

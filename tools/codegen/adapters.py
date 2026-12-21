@@ -238,8 +238,10 @@ def _flatten_schema(
                 items = _resolve_ref(spec, items["$ref"])
 
             items_type = items.get("type", "string")
-            if items_type == "object" and "properties" in items:
-                # Array of objects — recurse into items
+            if items_type == "object":
+                # Array of objects — recurse into items.  An object schema
+                # without ``properties`` (free-form) gives no sub-fields, but
+                # the items are still dicts, never ``str`` (#1311).
                 sub_fields = _flatten_schema(
                     spec,
                     items,
@@ -280,6 +282,19 @@ def _flatten_schema(
                         default=[],
                     )
                 )
+        elif prop_type == "object":
+            # Free-form object (no ``properties``): a dict, never ``str`` (#1311).
+            fields.append(
+                ParsedField(
+                    name=name,
+                    api_path=api_path,
+                    python_type="dict[str, Any]",
+                    description=description,
+                    introduced_version=str(introduced) if introduced else "",
+                    requires_explicit_fetch=is_expensive,
+                    default={},
+                )
+            )
         else:
             # Scalar field
             is_uuid = prop_format == "uuid"

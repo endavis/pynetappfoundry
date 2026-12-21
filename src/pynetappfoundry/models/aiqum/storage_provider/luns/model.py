@@ -6,10 +6,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumSloLunGetAssignedPerformanceServiceLevel(AiqumModel):
+class AiqumSloLunGetAssignedPerformanceServiceLevel(OntapModel):
     """AiqumSloLunGetAssignedPerformanceServiceLevel sub-model for assigned_performance_service_level."""
 
     expected_iops: int = 0
@@ -18,14 +18,14 @@ class AiqumSloLunGetAssignedPerformanceServiceLevel(AiqumModel):
     peak_iops: int = 0
 
 
-class AiqumSloLunGetAssignedStorageEfficiencyPolicy(AiqumModel):
+class AiqumSloLunGetAssignedStorageEfficiencyPolicy(OntapModel):
     """AiqumSloLunGetAssignedStorageEfficiencyPolicy sub-model for assigned_storage_efficiency_policy."""
 
     key: str = ""
     name: str = ""
 
 
-class AiqumSloLunGetCluster(AiqumModel):
+class AiqumSloLunGetCluster(OntapModel):
     """AiqumSloLunGetCluster sub-model for cluster."""
 
     key: str = ""
@@ -33,7 +33,7 @@ class AiqumSloLunGetCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumSloLunGetRecommendedPerformanceServiceLevel(AiqumModel):
+class AiqumSloLunGetRecommendedPerformanceServiceLevel(OntapModel):
     """AiqumSloLunGetRecommendedPerformanceServiceLevel sub-model for recommended_performance_service_level."""
 
     expected_iops: int = 0
@@ -42,13 +42,13 @@ class AiqumSloLunGetRecommendedPerformanceServiceLevel(AiqumModel):
     peak_iops: int = 0
 
 
-class AiqumSloLunGetSpace(AiqumModel):
+class AiqumSloLunGetSpace(OntapModel):
     """AiqumSloLunGetSpace sub-model for space."""
 
     size: int = 0
 
 
-class AiqumSloLunGetSvm(AiqumModel):
+class AiqumSloLunGetSvm(OntapModel):
     """AiqumSloLunGetSvm sub-model for svm."""
 
     key: str = ""
@@ -56,7 +56,7 @@ class AiqumSloLunGetSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumSloLunGetVolume(AiqumModel):
+class AiqumSloLunGetVolume(OntapModel):
     """AiqumSloLunGetVolume sub-model for volume."""
 
     key: str = ""
@@ -64,7 +64,7 @@ class AiqumSloLunGetVolume(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumSloLunGet(AiqumModel):
+class AiqumSloLunGet(OntapModel):
     """AiqumSloLunGet information."""
 
     assigned_performance_service_level: AiqumSloLunGetAssignedPerformanceServiceLevel = Field(

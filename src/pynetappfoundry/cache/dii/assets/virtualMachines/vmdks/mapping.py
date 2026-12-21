@@ -19,9 +19,11 @@ DIIASSETSVIRTUALMACHINESVMDK_MAPPING = TypeMapping(
     fields=(
         FieldMapping(
             cache_attr="virtualMachine",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance",
+            default={},
         ),
         FieldMapping(
             cache_attr="datasources",
@@ -39,6 +41,7 @@ DIIASSETSVIRTUALMACHINESVMDK_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="dataStore",
+            default={},
         ),
         FieldMapping(
             cache_attr="annotations",
@@ -58,6 +61,7 @@ DIIASSETSVIRTUALMACHINESVMDK_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="capacity",
+            default={},
         ),
     ),
 )

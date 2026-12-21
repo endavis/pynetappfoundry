@@ -188,7 +188,7 @@ class OntapVolume(OntapModel):
 - Sub-models (arrays of objects) are generated as separate classes
   (e.g., `OntapVolumeAggregate`)
 - All fields have defaults — models can be constructed with partial data
-- Generated AIQUM models subclass `AiqumModel`, which maps a `null` value to the field default (#1102)
+- Generated models subclass `OntapModel`, which maps a `null` value on a declared field to its default (#1102, #1311)
 
 #### `mapping.py` — TypeMapping + FieldMapping
 
@@ -261,7 +261,7 @@ across two packages:
 
 ```
 src/pynetappfoundry/models/          ← Model classes (OntapModel subclasses)
-├── _base.py                         ← OntapModel, AiqumModel, OntapUUID, HasUUID
+├── _base.py                         ← OntapModel (AiqumModel alias), OntapUUID, HasUUID
 ├── __init__.py
 └── ontap/
     ├── storage/

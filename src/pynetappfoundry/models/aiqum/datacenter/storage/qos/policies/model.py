@@ -5,16 +5,16 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumQosPolicyAdaptive(AiqumModel):
+class AiqumQosPolicyAdaptive(OntapModel):
     """AiqumQosPolicyAdaptive sub-model for adaptive."""
 
     absolute_min_iops: int = 0
 
 
-class AiqumQosPolicyCluster(AiqumModel):
+class AiqumQosPolicyCluster(OntapModel):
     """AiqumQosPolicyCluster sub-model for cluster."""
 
     key: str = ""
@@ -22,7 +22,7 @@ class AiqumQosPolicyCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumQosPolicyFixed(AiqumModel):
+class AiqumQosPolicyFixed(OntapModel):
     """AiqumQosPolicyFixed sub-model for fixed."""
 
     capacity_shared: bool = False
@@ -31,7 +31,7 @@ class AiqumQosPolicyFixed(AiqumModel):
     min_throughput_iops: int = 0
 
 
-class AiqumQosPolicySvm(AiqumModel):
+class AiqumQosPolicySvm(OntapModel):
     """AiqumQosPolicySvm sub-model for svm."""
 
     key: str = ""
@@ -39,7 +39,7 @@ class AiqumQosPolicySvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumQosPolicy(AiqumModel):
+class AiqumQosPolicy(OntapModel):
     """AiqumQosPolicy information."""
 
     adaptive: AiqumQosPolicyAdaptive = Field(default_factory=AiqumQosPolicyAdaptive)

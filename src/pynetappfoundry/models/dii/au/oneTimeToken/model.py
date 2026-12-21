@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -36,10 +38,10 @@ class DiiAuOnetimetoken(OntapModel):
     additionalInstructionsForManualInstallation: list[
         DiiAuOnetimetokenAdditionalinstructionsformanualinstallation
     ] = Field(default_factory=list)
-    requirements: str = ""
+    requirements: dict[str, Any] = Field(default_factory=dict)
     installCommand: str = ""
     imageZipUrl: str = ""
     dsWarDownloadUrl: str = ""
-    supportedOS: str = ""
+    supportedOS: dict[str, Any] = Field(default_factory=dict)
     proxySettingCommand: str = ""
     token: str = ""

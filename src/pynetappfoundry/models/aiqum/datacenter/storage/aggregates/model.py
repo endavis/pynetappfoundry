@@ -5,30 +5,30 @@ from __future__ import annotations
 
 from pydantic import AliasChoices, Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumAggregateBlockStorageHybridCache(AiqumModel):
+class AiqumAggregateBlockStorageHybridCache(OntapModel):
     """AiqumAggregateBlockStorageHybridCache sub-model for hybrid_cache."""
 
     enabled: bool = False
     size: int = 0
 
 
-class AiqumAggregateBlockStorageMirror(AiqumModel):
+class AiqumAggregateBlockStorageMirror(OntapModel):
     """AiqumAggregateBlockStorageMirror sub-model for mirror."""
 
     state: str = ""
 
 
-class AiqumAggregateBlockStoragePrimary(AiqumModel):
+class AiqumAggregateBlockStoragePrimary(OntapModel):
     """AiqumAggregateBlockStoragePrimary sub-model for primary."""
 
     raid_size: int = 0
     raid_type: str = ""
 
 
-class AiqumAggregateBlockStorage(AiqumModel):
+class AiqumAggregateBlockStorage(OntapModel):
     """AiqumAggregateBlockStorage sub-model for block_storage."""
 
     hybrid_cache: AiqumAggregateBlockStorageHybridCache = Field(
@@ -42,7 +42,7 @@ class AiqumAggregateBlockStorage(AiqumModel):
     )
 
 
-class AiqumAggregateCluster(AiqumModel):
+class AiqumAggregateCluster(OntapModel):
     """AiqumAggregateCluster sub-model for cluster."""
 
     key: str = ""
@@ -50,13 +50,13 @@ class AiqumAggregateCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumAggregateDataEncryption(AiqumModel):
+class AiqumAggregateDataEncryption(OntapModel):
     """AiqumAggregateDataEncryption sub-model for data_encryption."""
 
     software_encryption_enabled: bool = False
 
 
-class AiqumAggregateNode(AiqumModel):
+class AiqumAggregateNode(OntapModel):
     """AiqumAggregateNode sub-model for node."""
 
     key: str = ""
@@ -64,13 +64,13 @@ class AiqumAggregateNode(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumAggregatePerformanceCapacity(AiqumModel):
+class AiqumAggregatePerformanceCapacity(OntapModel):
     """AiqumAggregatePerformanceCapacity sub-model for performance_capacity."""
 
     used: float = 0.0
 
 
-class AiqumAggregateSpaceBlockStorage(AiqumModel):
+class AiqumAggregateSpaceBlockStorage(OntapModel):
     """AiqumAggregateSpaceBlockStorage sub-model for block_storage."""
 
     available: int = 0
@@ -78,14 +78,14 @@ class AiqumAggregateSpaceBlockStorage(AiqumModel):
     used: int = 0
 
 
-class AiqumAggregateSpaceEfficiency(AiqumModel):
+class AiqumAggregateSpaceEfficiency(OntapModel):
     """AiqumAggregateSpaceEfficiency sub-model for efficiency."""
 
     logical_used: int = 0
     savings: int = 0
 
 
-class AiqumAggregateSpace(AiqumModel):
+class AiqumAggregateSpace(OntapModel):
     """AiqumAggregateSpace sub-model for space."""
 
     block_storage: AiqumAggregateSpaceBlockStorage = Field(
@@ -94,7 +94,7 @@ class AiqumAggregateSpace(AiqumModel):
     efficiency: AiqumAggregateSpaceEfficiency = Field(default_factory=AiqumAggregateSpaceEfficiency)
 
 
-class AiqumAggregate(AiqumModel):
+class AiqumAggregate(OntapModel):
     """AiqumAggregate information."""
 
     block_storage: AiqumAggregateBlockStorage = Field(default_factory=AiqumAggregateBlockStorage)

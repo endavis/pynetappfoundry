@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -12,17 +14,17 @@ from pynetappfoundry.models._base import OntapModel
 class DiiAssetsStoragepoolsInternalvolumeCapacity(OntapModel):
     """DiiAssetsStoragepoolsInternalvolumeCapacity sub-model for capacity."""
 
-    compressionSavings: str = ""
+    compressionSavings: dict[str, Any] = Field(default_factory=dict)
     description: str = ""
     isDedupeEnabled: bool = False
-    used: str = ""
+    used: dict[str, Any] = Field(default_factory=dict)
     isCompressionEnabled: bool = False
     unitType: str = ""
-    total: str = ""
-    provisioned: str = ""
-    usedRatio: str = ""
+    total: dict[str, Any] = Field(default_factory=dict)
+    provisioned: dict[str, Any] = Field(default_factory=dict)
+    usedRatio: dict[str, Any] = Field(default_factory=dict)
     isThinProvisioned: bool = False
-    dedupeSavings: str = ""
+    dedupeSavings: dict[str, Any] = Field(default_factory=dict)
     isThinProvisioningSupported: bool = False
     rawToUsableRatio: float = 0.0
 
@@ -30,57 +32,57 @@ class DiiAssetsStoragepoolsInternalvolumeCapacity(OntapModel):
 class DiiAssetsStoragepoolsInternalvolumePerformance(OntapModel):
     """DiiAssetsStoragepoolsInternalvolumePerformance sub-model for performance."""
 
-    snapshotCapacityTimeToFull: str = ""
-    latency: str = ""
-    history: list[str] = Field(default_factory=list)
-    snapshotCapacityRatio: str = ""
-    capacity: str = ""
-    cloneSavedCapacity: str = ""
-    otherCapacity: str = ""
-    snapshotCapacity: str = ""
-    timeToFull: str = ""
-    writePending: str = ""
-    dataCapacity: str = ""
-    iops: str = ""
-    throughput: str = ""
-    ioDensity: str = ""
-    capacityRatio: str = ""
+    snapshotCapacityTimeToFull: dict[str, Any] = Field(default_factory=dict)
+    latency: dict[str, Any] = Field(default_factory=dict)
+    history: list[dict[str, Any]] = Field(default_factory=list)
+    snapshotCapacityRatio: dict[str, Any] = Field(default_factory=dict)
+    capacity: dict[str, Any] = Field(default_factory=dict)
+    cloneSavedCapacity: dict[str, Any] = Field(default_factory=dict)
+    otherCapacity: dict[str, Any] = Field(default_factory=dict)
+    snapshotCapacity: dict[str, Any] = Field(default_factory=dict)
+    timeToFull: dict[str, Any] = Field(default_factory=dict)
+    writePending: dict[str, Any] = Field(default_factory=dict)
+    dataCapacity: dict[str, Any] = Field(default_factory=dict)
+    iops: dict[str, Any] = Field(default_factory=dict)
+    throughput: dict[str, Any] = Field(default_factory=dict)
+    ioDensity: dict[str, Any] = Field(default_factory=dict)
+    capacityRatio: dict[str, Any] = Field(default_factory=dict)
 
 
 class DiiAssetsStoragepoolsInternalvolume(OntapModel):
     """DiiAssetsStoragepoolsInternalvolume information."""
 
     spaceGuarantee: str = ""
-    quotas: list[str] = Field(default_factory=list)
-    annotations: list[str] = Field(default_factory=list)
-    storage: str = ""
+    quotas: list[dict[str, Any]] = Field(default_factory=list)
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
+    storage: dict[str, Any] = Field(default_factory=dict)
     type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     uuid: str = ""
     capacity: DiiAssetsStoragepoolsInternalvolumeCapacity = Field(
         default_factory=DiiAssetsStoragepoolsInternalvolumeCapacity
     )
-    shares: list[str] = Field(default_factory=list)
+    shares: list[dict[str, Any]] = Field(default_factory=list)
     lastSnapshotTime: str = ""
     id: int = 0
-    storagePool: str = ""
+    storagePool: dict[str, Any] = Field(default_factory=dict)
     flashPoolEligibility: str = ""
-    dataStores: list[str] = Field(default_factory=list)
-    replicaSources: list[str] = Field(default_factory=list)
-    volumes: list[str] = Field(default_factory=list)
+    dataStores: list[dict[str, Any]] = Field(default_factory=list)
+    replicaSources: list[dict[str, Any]] = Field(default_factory=list)
+    volumes: list[dict[str, Any]] = Field(default_factory=list)
     virtualStorage: str = ""
-    qtrees: list[str] = Field(default_factory=list)
+    qtrees: list[dict[str, Any]] = Field(default_factory=list)
     performance: DiiAssetsStoragepoolsInternalvolumePerformance = Field(
         default_factory=DiiAssetsStoragepoolsInternalvolumePerformance
     )
-    storageVirtualMachine: str = ""
-    datasources: list[str] = Field(default_factory=list)
+    storageVirtualMachine: dict[str, Any] = Field(default_factory=dict)
+    datasources: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
-    paths: list[str] = Field(default_factory=list)
+    paths: list[dict[str, Any]] = Field(default_factory=list)
     snapshotCount: int = 0
     name: str = ""
-    computeResources: list[str] = Field(default_factory=list)
+    computeResources: list[dict[str, Any]] = Field(default_factory=list)
     isThinProvisioned: bool = False
-    storageNodes: list[str] = Field(default_factory=list)
+    storageNodes: list[dict[str, Any]] = Field(default_factory=list)
     resourceType: str = ""
-    applications: list[str] = Field(default_factory=list)
+    applications: list[dict[str, Any]] = Field(default_factory=list)
     status: str = ""

@@ -21,6 +21,7 @@ DIIASSETSDISKSSTORAGERESOURCE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance",
+            default={},
         ),
         FieldMapping(
             cache_attr="storagePools",
@@ -46,9 +47,11 @@ DIIASSETSDISKSSTORAGERESOURCE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="storage",
+            default={},
         ),
         FieldMapping(
             cache_attr="capacity",
+            default={},
         ),
         FieldMapping(
             cache_attr="resourceType",

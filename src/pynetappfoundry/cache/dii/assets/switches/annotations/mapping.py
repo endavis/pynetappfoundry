@@ -23,6 +23,7 @@ DIIASSETSSWITCHESANNOTATION_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="definition",
+            default={},
         ),
         FieldMapping(
             cache_attr="label",

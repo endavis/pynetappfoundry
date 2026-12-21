@@ -510,6 +510,8 @@ def _python_default_repr(field: ParsedField, *, for_mapping: bool = False) -> st
     """
     if field.is_list:
         return "[]" if for_mapping else "Field(default_factory=list)"
+    if isinstance(field.default, dict):
+        return "{}" if for_mapping else "Field(default_factory=dict)"
     default = field.default
     if isinstance(default, str):
         return f'"{default}"'
@@ -544,14 +546,6 @@ def _collect_all_leaves(fields: list[ParsedField]) -> list[ParsedField]:
         else:
             result.append(f)
     return result
-
-
-_MODEL_BASE_BY_API: dict[str, str] = {"aiqum": "AiqumModel"}
-
-
-def _model_base(api_type: str) -> str:
-    """Return the generated model base class name for *api_type*."""
-    return _MODEL_BASE_BY_API.get(api_type, "OntapModel")
 
 
 def _generate_nested_sub_models(
@@ -711,6 +705,8 @@ def _needs_field_import(
     for f in fields:
         if f.is_list or _safe_attr_name(f.name.replace("-", "_")) != f.name:
             return True
+        if isinstance(f.default, dict):
+            return True
         if f.is_object and not f.is_list and f.api_path in sub_model_map:
             return True
         if f.is_object and f.sub_fields and _needs_field_import(f.sub_fields, sub_model_map):
@@ -732,6 +728,8 @@ def _needs_any_import(fields: list[ParsedField], sub_model_map: dict[str, str]) 
     """Check if ``from typing import Any`` is needed."""
     for f in fields:
         if f.is_list and f.is_object and f.api_path not in sub_model_map:
+            return True
+        if isinstance(f.default, dict):
             return True
         if f.sub_fields and _needs_any_import(f.sub_fields, sub_model_map):
             return True
@@ -797,7 +795,7 @@ def generate_model(
         class_name_overrides=class_name_overrides,
     )
     doc = f"{class_name} information."
-    base_class = _model_base(api_type)
+    base_class = "OntapModel"
 
     # Build sub-model map by walking the field tree
     sub_model_map: dict[str, str] = {}  # api_path → sub-model class name
@@ -1291,7 +1289,7 @@ def generate_mapping(
         endpoint.fields,
         sub_model_map,
         _temp_lines,
-        base_class=_model_base(api_type),
+        base_class="OntapModel",
     )
 
     # Only array-of-objects sub-models need transforms in the mapping

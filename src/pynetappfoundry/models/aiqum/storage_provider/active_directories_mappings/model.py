@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumActiveDirectoryMappingsSvm(AiqumModel):
+class AiqumActiveDirectoryMappingsSvm(OntapModel):
     """AiqumActiveDirectoryMappingsSvm sub-model for svm."""
 
     key: str = ""
@@ -16,7 +16,7 @@ class AiqumActiveDirectoryMappingsSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumActiveDirectoryMappings(AiqumModel):
+class AiqumActiveDirectoryMappings(OntapModel):
     """AiqumActiveDirectoryMappings information."""
 
     dns: str = ""

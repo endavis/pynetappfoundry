@@ -23,6 +23,7 @@ DIIASSETSVOLUMESPATH_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="source",
+            default={},
         ),
         FieldMapping(
             cache_attr="isNonRedundant",
@@ -33,6 +34,7 @@ DIIASSETSVOLUMESPATH_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="target",
+            default={},
         ),
         FieldMapping(
             cache_attr="fabrics",

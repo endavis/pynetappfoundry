@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumLunAnalyticsCluster(AiqumModel):
+class AiqumLunAnalyticsCluster(OntapModel):
     """AiqumLunAnalyticsCluster sub-model for cluster."""
 
     key: str = ""
@@ -16,7 +16,7 @@ class AiqumLunAnalyticsCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumLunAnalyticsLun(AiqumModel):
+class AiqumLunAnalyticsLun(OntapModel):
     """AiqumLunAnalyticsLun sub-model for lun."""
 
     key: str = ""
@@ -24,7 +24,7 @@ class AiqumLunAnalyticsLun(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumLunAnalyticsSvm(AiqumModel):
+class AiqumLunAnalyticsSvm(OntapModel):
     """AiqumLunAnalyticsSvm sub-model for svm."""
 
     key: str = ""
@@ -32,7 +32,7 @@ class AiqumLunAnalyticsSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumLunAnalyticsVolume(AiqumModel):
+class AiqumLunAnalyticsVolume(OntapModel):
     """AiqumLunAnalyticsVolume sub-model for volume."""
 
     key: str = ""
@@ -40,7 +40,7 @@ class AiqumLunAnalyticsVolume(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumLunAnalytics(AiqumModel):
+class AiqumLunAnalytics(OntapModel):
     """AiqumLunAnalytics information."""
 
     cluster: AiqumLunAnalyticsCluster = Field(default_factory=AiqumLunAnalyticsCluster)

@@ -3,10 +3,10 @@
 
 from __future__ import annotations
 
-from pynetappfoundry.models._base import AiqumModel
+from pynetappfoundry.models._base import OntapModel
 
 
-class AiqumBackupSettings(AiqumModel):
+class AiqumBackupSettings(OntapModel):
     """AiqumBackupSettings information."""
 
     day_of_week: str = ""

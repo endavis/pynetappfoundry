@@ -3,10 +3,10 @@
 
 from __future__ import annotations
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumScript(AiqumModel):
+class AiqumScript(OntapModel):
     """AiqumScript information."""
 
     description: str = ""

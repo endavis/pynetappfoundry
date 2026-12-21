@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -13,75 +15,75 @@ class DiiAssetsStoragevirtualmachinesVolumeCapacity(OntapModel):
     """DiiAssetsStoragevirtualmachinesVolumeCapacity sub-model for capacity."""
 
     unitType: str = ""
-    total: str = ""
-    usedRatio: str = ""
+    total: dict[str, Any] = Field(default_factory=dict)
+    usedRatio: dict[str, Any] = Field(default_factory=dict)
     description: str = ""
     isThinProvisioned: bool = False
-    raw: str = ""
-    used: str = ""
-    written: str = ""
+    raw: dict[str, Any] = Field(default_factory=dict)
+    used: dict[str, Any] = Field(default_factory=dict)
+    written: dict[str, Any] = Field(default_factory=dict)
 
 
 class DiiAssetsStoragevirtualmachinesVolumePerformance(OntapModel):
     """DiiAssetsStoragevirtualmachinesVolumePerformance sub-model for performance."""
 
-    latency: str = ""
-    history: list[str] = Field(default_factory=list)
-    capacity: str = ""
-    cacheHitRatio: str = ""
-    iscsi: str = ""
-    timeToFull: str = ""
-    writePending: str = ""
-    iops: str = ""
-    throughput: str = ""
-    ioDensity: str = ""
-    fc: str = ""
-    partialBlocksRatio: str = ""
-    capacityRatio: str = ""
+    latency: dict[str, Any] = Field(default_factory=dict)
+    history: list[dict[str, Any]] = Field(default_factory=list)
+    capacity: dict[str, Any] = Field(default_factory=dict)
+    cacheHitRatio: dict[str, Any] = Field(default_factory=dict)
+    iscsi: dict[str, Any] = Field(default_factory=dict)
+    timeToFull: dict[str, Any] = Field(default_factory=dict)
+    writePending: dict[str, Any] = Field(default_factory=dict)
+    iops: dict[str, Any] = Field(default_factory=dict)
+    throughput: dict[str, Any] = Field(default_factory=dict)
+    ioDensity: dict[str, Any] = Field(default_factory=dict)
+    fc: dict[str, Any] = Field(default_factory=dict)
+    partialBlocksRatio: dict[str, Any] = Field(default_factory=dict)
+    capacityRatio: dict[str, Any] = Field(default_factory=dict)
 
 
 class DiiAssetsStoragevirtualmachinesVolume(OntapModel):
     """DiiAssetsStoragevirtualmachinesVolume information."""
 
-    virtualizer: str = ""
+    virtualizer: dict[str, Any] = Field(default_factory=dict)
     isAutoTiering: bool = False
-    annotations: list[str] = Field(default_factory=list)
-    storage: str = ""
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
+    storage: dict[str, Any] = Field(default_factory=dict)
     type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
-    ports: list[str] = Field(default_factory=list)
+    ports: list[dict[str, Any]] = Field(default_factory=list)
     uuid: str = ""
     capacity: DiiAssetsStoragevirtualmachinesVolumeCapacity = Field(
         default_factory=DiiAssetsStoragevirtualmachinesVolumeCapacity
     )
     diskGroup: str = ""
     id: int = 0
-    dataStores: list[str] = Field(default_factory=list)
-    virtualStoragePools: list[str] = Field(default_factory=list)
+    dataStores: list[dict[str, Any]] = Field(default_factory=list)
+    virtualStoragePools: list[dict[str, Any]] = Field(default_factory=list)
     isReplicaTarget: bool = False
-    qtree: str = ""
+    qtree: dict[str, Any] = Field(default_factory=dict)
     isMainframe: bool = False
     protectionType: str = ""
-    replicaSources: list[str] = Field(default_factory=list)
+    replicaSources: list[dict[str, Any]] = Field(default_factory=list)
     isMeta: bool = False
     label: str = ""
-    internalVolume: str = ""
-    virtualStorageResources: list[str] = Field(default_factory=list)
+    internalVolume: dict[str, Any] = Field(default_factory=dict)
+    virtualStorageResources: list[dict[str, Any]] = Field(default_factory=list)
     autoTierPolicy: str = ""
     performance: DiiAssetsStoragevirtualmachinesVolumePerformance = Field(
         default_factory=DiiAssetsStoragevirtualmachinesVolumePerformance
     )
-    storageVirtualMachine: str = ""
-    storagePools: list[str] = Field(default_factory=list)
+    storageVirtualMachine: dict[str, Any] = Field(default_factory=dict)
+    storagePools: list[dict[str, Any]] = Field(default_factory=list)
     virtualizedType: str = ""
-    datasources: list[str] = Field(default_factory=list)
+    datasources: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
-    paths: list[str] = Field(default_factory=list)
+    paths: list[dict[str, Any]] = Field(default_factory=list)
     name: str = ""
-    computeResources: list[str] = Field(default_factory=list)
+    computeResources: list[dict[str, Any]] = Field(default_factory=list)
     isThinProvisioned: bool = False
     isReplicaSource: bool = False
-    storageNodes: list[str] = Field(default_factory=list)
+    storageNodes: list[dict[str, Any]] = Field(default_factory=list)
     isVirtual: bool = False
     isSnapshot: bool = False
     resourceType: str = ""
-    applications: list[str] = Field(default_factory=list)
+    applications: list[dict[str, Any]] = Field(default_factory=list)

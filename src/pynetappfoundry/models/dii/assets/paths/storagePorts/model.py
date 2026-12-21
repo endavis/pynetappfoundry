@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -14,7 +16,7 @@ class DiiAssetsPathsStorageport(OntapModel):
 
     role: str = ""
     portState: str = ""
-    annotations: list[str] = Field(default_factory=list)
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
     type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     gbicType: str = ""
     isActive: bool = False
@@ -29,11 +31,11 @@ class DiiAssetsPathsStorageport(OntapModel):
     classOfService: str = ""
     controller: str = ""
     nodeWwn: str = ""
-    fabrics: list[str] = Field(default_factory=list)
-    performance: str = ""
-    connectedPorts: list[str] = Field(default_factory=list)
-    datasources: list[str] = Field(default_factory=list)
+    fabrics: list[dict[str, Any]] = Field(default_factory=list)
+    performance: dict[str, Any] = Field(default_factory=dict)
+    connectedPorts: list[dict[str, Any]] = Field(default_factory=list)
+    datasources: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
     name: str = ""
-    device: str = ""
-    applications: list[str] = Field(default_factory=list)
+    device: dict[str, Any] = Field(default_factory=dict)
+    applications: list[dict[str, Any]] = Field(default_factory=list)

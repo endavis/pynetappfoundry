@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -12,47 +14,47 @@ from pynetappfoundry.models._base import OntapModel
 class DiiAssetsVirtualmachinePerformance(OntapModel):
     """DiiAssetsVirtualmachinePerformance sub-model for performance."""
 
-    cpuUtilization: str = ""
-    diskThroughput: str = ""
-    swapRate: str = ""
-    diskIops: str = ""
-    diskLatency: str = ""
-    optimization: str = ""
-    memoryUtilization: str = ""
-    history: list[str] = Field(default_factory=list)
-    ipThroughput: str = ""
-    capacity: str = ""
-    capacityRatio: str = ""
+    cpuUtilization: dict[str, Any] = Field(default_factory=dict)
+    diskThroughput: dict[str, Any] = Field(default_factory=dict)
+    swapRate: dict[str, Any] = Field(default_factory=dict)
+    diskIops: dict[str, Any] = Field(default_factory=dict)
+    diskLatency: dict[str, Any] = Field(default_factory=dict)
+    optimization: dict[str, Any] = Field(default_factory=dict)
+    memoryUtilization: dict[str, Any] = Field(default_factory=dict)
+    history: list[dict[str, Any]] = Field(default_factory=list)
+    ipThroughput: dict[str, Any] = Field(default_factory=dict)
+    capacity: dict[str, Any] = Field(default_factory=dict)
+    capacityRatio: dict[str, Any] = Field(default_factory=dict)
 
 
 class DiiAssetsVirtualmachine(OntapModel):
     """DiiAssetsVirtualmachine information."""
 
-    memory: str = ""
-    vmdks: list[str] = Field(default_factory=list)
+    memory: dict[str, Any] = Field(default_factory=dict)
+    vmdks: list[dict[str, Any]] = Field(default_factory=list)
     guestState: str = ""
     dnsName: str = ""
-    annotations: list[str] = Field(default_factory=list)
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
     processors: int = 0
-    ports: list[str] = Field(default_factory=list)
-    capacity: str = ""
+    ports: list[dict[str, Any]] = Field(default_factory=list)
+    capacity: dict[str, Any] = Field(default_factory=dict)
     powerState: str = ""
-    fileSystems: list[str] = Field(default_factory=list)
-    host: str = ""
+    fileSystems: list[dict[str, Any]] = Field(default_factory=list)
+    host: dict[str, Any] = Field(default_factory=dict)
     id: int = 0
     os: str = ""
     ip: str = ""
-    storageResources: list[str] = Field(default_factory=list)
-    zones: list[str] = Field(default_factory=list)
+    storageResources: list[dict[str, Any]] = Field(default_factory=list)
+    zones: list[dict[str, Any]] = Field(default_factory=list)
     powerStateChangeTime: str = ""
     performance: DiiAssetsVirtualmachinePerformance = Field(
         default_factory=DiiAssetsVirtualmachinePerformance
     )
-    datasources: list[str] = Field(default_factory=list)
+    datasources: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
     createTime: str = ""
-    paths: list[str] = Field(default_factory=list)
+    paths: list[dict[str, Any]] = Field(default_factory=list)
     name: str = ""
-    dataStore: str = ""
+    dataStore: dict[str, Any] = Field(default_factory=dict)
     resourceType: str = ""
-    applications: list[str] = Field(default_factory=list)
+    applications: list[dict[str, Any]] = Field(default_factory=list)

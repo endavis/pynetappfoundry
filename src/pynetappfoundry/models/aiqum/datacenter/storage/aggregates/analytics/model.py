@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumAggregateAnalyticsAggregate(AiqumModel):
+class AiqumAggregateAnalyticsAggregate(OntapModel):
     """AiqumAggregateAnalyticsAggregate sub-model for aggregate."""
 
     key: str = ""
@@ -16,7 +16,7 @@ class AiqumAggregateAnalyticsAggregate(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumAggregateAnalyticsCluster(AiqumModel):
+class AiqumAggregateAnalyticsCluster(OntapModel):
     """AiqumAggregateAnalyticsCluster sub-model for cluster."""
 
     key: str = ""
@@ -24,7 +24,7 @@ class AiqumAggregateAnalyticsCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumAggregateAnalyticsNode(AiqumModel):
+class AiqumAggregateAnalyticsNode(OntapModel):
     """AiqumAggregateAnalyticsNode sub-model for node."""
 
     key: str = ""
@@ -32,14 +32,14 @@ class AiqumAggregateAnalyticsNode(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumAggregateAnalyticsPerformanceCapacity(AiqumModel):
+class AiqumAggregateAnalyticsPerformanceCapacity(OntapModel):
     """AiqumAggregateAnalyticsPerformanceCapacity sub-model for performance_capacity."""
 
     available_iops: float = 0.0
     used_percent: float = 0.0
 
 
-class AiqumAggregateAnalytics(AiqumModel):
+class AiqumAggregateAnalytics(OntapModel):
     """AiqumAggregateAnalytics information."""
 
     aggregate: AiqumAggregateAnalyticsAggregate = Field(

@@ -4,6 +4,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+from pydantic import Field
+
 from pynetappfoundry.models._base import OntapModel
 
 
@@ -12,5 +16,5 @@ class DiiSearchresultsummary(OntapModel):
 
     searchString: str = ""
     foundResults: bool = False
-    topHit: str = ""
-    resultsByCategory: str = ""
+    topHit: dict[str, Any] = Field(default_factory=dict)
+    resultsByCategory: dict[str, Any] = Field(default_factory=dict)

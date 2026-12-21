@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumEventCluster(AiqumModel):
+class AiqumEventCluster(OntapModel):
     """AiqumEventCluster sub-model for cluster."""
 
     key: str = ""
@@ -16,7 +16,7 @@ class AiqumEventCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumEventNode(AiqumModel):
+class AiqumEventNode(OntapModel):
     """AiqumEventNode sub-model for node."""
 
     key: str = ""
@@ -24,7 +24,7 @@ class AiqumEventNode(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumEventSvm(AiqumModel):
+class AiqumEventSvm(OntapModel):
     """AiqumEventSvm sub-model for svm."""
 
     key: str = ""
@@ -32,7 +32,7 @@ class AiqumEventSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumEvent(AiqumModel):
+class AiqumEvent(OntapModel):
     """AiqumEvent information."""
 
     acknowledged_username: str = ""

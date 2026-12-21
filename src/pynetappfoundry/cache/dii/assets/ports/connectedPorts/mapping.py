@@ -77,6 +77,7 @@ DIIASSETSPORTSCONNECTEDPORT_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance",
+            default={},
         ),
         FieldMapping(
             cache_attr="connectedPorts",
@@ -94,6 +95,7 @@ DIIASSETSPORTSCONNECTEDPORT_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="device",
+            default={},
         ),
         FieldMapping(
             cache_attr="applications",

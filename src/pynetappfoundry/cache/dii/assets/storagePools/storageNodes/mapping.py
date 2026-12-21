@@ -17,6 +17,7 @@ DIIASSETSSTORAGEPOOLSSTORAGENODE_MAPPING = TypeMapping(
     fields=(
         FieldMapping(
             cache_attr="cache",
+            default={},
         ),
         FieldMapping(
             cache_attr="internalVolumes",
@@ -27,6 +28,7 @@ DIIASSETSSTORAGEPOOLSSTORAGENODE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="memory",
+            default={},
         ),
         FieldMapping(
             cache_attr="volumes",
@@ -41,9 +43,11 @@ DIIASSETSSTORAGEPOOLSSTORAGENODE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="storage",
+            default={},
         ),
         FieldMapping(
             cache_attr="monitoring",
+            default={},
         ),
         FieldMapping(
             cache_attr="ports",
@@ -54,6 +58,7 @@ DIIASSETSSTORAGEPOOLSSTORAGENODE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance",
+            default={},
         ),
         FieldMapping(
             cache_attr="numberOfProcessors",
@@ -65,6 +70,7 @@ DIIASSETSSTORAGEPOOLSSTORAGENODE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="partner",
+            default={},
         ),
         FieldMapping(
             cache_attr="datasources",

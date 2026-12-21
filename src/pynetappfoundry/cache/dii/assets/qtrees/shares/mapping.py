@@ -15,6 +15,7 @@ DIIASSETSQTREESSHARE_MAPPING = TypeMapping(
     fields=(
         FieldMapping(
             cache_attr="qtree",
+            default={},
         ),
         FieldMapping(
             cache_attr="description",
@@ -25,9 +26,11 @@ DIIASSETSQTREESSHARE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="storage",
+            default={},
         ),
         FieldMapping(
             cache_attr="internalVolume",
+            default={},
         ),
         FieldMapping(
             cache_attr="initiators",
@@ -41,6 +44,7 @@ DIIASSETSQTREESSHARE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="storageVirtualMachine",
+            default={},
         ),
         FieldMapping(
             cache_attr="datasources",
@@ -58,6 +62,7 @@ DIIASSETSQTREESSHARE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="storagePool",
+            default={},
         ),
         FieldMapping(
             cache_attr="applications",

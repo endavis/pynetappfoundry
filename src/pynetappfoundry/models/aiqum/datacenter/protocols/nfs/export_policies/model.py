@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumExportPolicyCluster(AiqumModel):
+class AiqumExportPolicyCluster(OntapModel):
     """AiqumExportPolicyCluster sub-model for cluster."""
 
     key: str = ""
@@ -16,13 +16,13 @@ class AiqumExportPolicyCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumExportPolicyRuleClient(AiqumModel):
+class AiqumExportPolicyRuleClient(OntapModel):
     """AiqumExportPolicyRuleClient sub-model for clients."""
 
     match: str = ""
 
 
-class AiqumExportPolicyRule(AiqumModel):
+class AiqumExportPolicyRule(OntapModel):
     """AiqumExportPolicyRule sub-model for rules."""
 
     anonymous_user: str = ""
@@ -34,7 +34,7 @@ class AiqumExportPolicyRule(AiqumModel):
     superuser: list[str] = Field(default_factory=list)
 
 
-class AiqumExportPolicySvm(AiqumModel):
+class AiqumExportPolicySvm(OntapModel):
     """AiqumExportPolicySvm sub-model for svm."""
 
     key: str = ""
@@ -42,7 +42,7 @@ class AiqumExportPolicySvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumExportPolicy(AiqumModel):
+class AiqumExportPolicy(OntapModel):
     """AiqumExportPolicy information."""
 
     cluster: AiqumExportPolicyCluster = Field(default_factory=AiqumExportPolicyCluster)

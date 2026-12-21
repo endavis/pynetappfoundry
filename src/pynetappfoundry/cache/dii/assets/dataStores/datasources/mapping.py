@@ -54,6 +54,7 @@ DIIASSETSDATASTORESDATASOURCE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="acquisitionUnit",
+            default={},
         ),
         FieldMapping(
             cache_attr="vendor",
@@ -66,6 +67,7 @@ DIIASSETSDATASTORESDATASOURCE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="activePatch",
+            default={},
         ),
         FieldMapping(
             cache_attr="model_",
@@ -78,6 +80,7 @@ DIIASSETSDATASTORESDATASOURCE_MAPPING = TypeMapping(
         FieldMapping(
             cache_attr="config_",
             api_path="config",
+            default={},
         ),
         FieldMapping(
             cache_attr="events",

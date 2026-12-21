@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import AliasChoices, Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumVolumeAggregate(AiqumModel):
+class AiqumVolumeAggregate(OntapModel):
     """AiqumVolumeAggregate sub-model for aggregates."""
 
     key: str = ""
@@ -16,14 +16,14 @@ class AiqumVolumeAggregate(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumVolumeAutosize(AiqumModel):
+class AiqumVolumeAutosize(OntapModel):
     """AiqumVolumeAutosize sub-model for autosize."""
 
     maximum: int = 0
     mode: str = ""
 
 
-class AiqumVolumeCluster(AiqumModel):
+class AiqumVolumeCluster(OntapModel):
     """AiqumVolumeCluster sub-model for cluster."""
 
     key: str = ""
@@ -31,7 +31,7 @@ class AiqumVolumeCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumVolumeNasExportPolicy(AiqumModel):
+class AiqumVolumeNasExportPolicy(OntapModel):
     """AiqumVolumeNasExportPolicy sub-model for export_policy."""
 
     id: int = 0
@@ -39,13 +39,13 @@ class AiqumVolumeNasExportPolicy(AiqumModel):
     name: str = ""
 
 
-class AiqumVolumeNas(AiqumModel):
+class AiqumVolumeNas(OntapModel):
     """AiqumVolumeNas sub-model for nas."""
 
     export_policy: AiqumVolumeNasExportPolicy = Field(default_factory=AiqumVolumeNasExportPolicy)
 
 
-class AiqumVolumeQosPolicy(AiqumModel):
+class AiqumVolumeQosPolicy(OntapModel):
     """AiqumVolumeQosPolicy sub-model for policy."""
 
     key: str = ""
@@ -56,19 +56,19 @@ class AiqumVolumeQosPolicy(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumVolumeQos(AiqumModel):
+class AiqumVolumeQos(OntapModel):
     """AiqumVolumeQos sub-model for qos."""
 
     policy: AiqumVolumeQosPolicy = Field(default_factory=AiqumVolumeQosPolicy)
 
 
-class AiqumVolumeSnapmirror(AiqumModel):
+class AiqumVolumeSnapmirror(OntapModel):
     """AiqumVolumeSnapmirror sub-model for snapmirror."""
 
     is_protected: bool = False
 
 
-class AiqumVolumeSnapshotPolicy(AiqumModel):
+class AiqumVolumeSnapshotPolicy(OntapModel):
     """AiqumVolumeSnapshotPolicy sub-model for snapshot_policy."""
 
     key: str = ""
@@ -76,7 +76,7 @@ class AiqumVolumeSnapshotPolicy(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumVolumeSpace(AiqumModel):
+class AiqumVolumeSpace(OntapModel):
     """AiqumVolumeSpace sub-model for space."""
 
     available: int = 0
@@ -84,7 +84,7 @@ class AiqumVolumeSpace(AiqumModel):
     used: int = 0
 
 
-class AiqumVolumeSvm(AiqumModel):
+class AiqumVolumeSvm(OntapModel):
     """AiqumVolumeSvm sub-model for svm."""
 
     key: str = ""
@@ -92,13 +92,13 @@ class AiqumVolumeSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumVolumeTiering(AiqumModel):
+class AiqumVolumeTiering(OntapModel):
     """AiqumVolumeTiering sub-model for tiering."""
 
     policy: str = ""
 
 
-class AiqumVolume(AiqumModel):
+class AiqumVolume(OntapModel):
     """AiqumVolume information."""
 
     aggregates: list[AiqumVolumeAggregate] = Field(default_factory=list)

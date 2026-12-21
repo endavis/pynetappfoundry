@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -14,11 +16,11 @@ class DiiAssetsHostsPath(OntapModel):
 
     hostPortCount: int = 0
     connectionCount: int = 0
-    source: str = ""
+    source: dict[str, Any] = Field(default_factory=dict)
     isNonRedundant: bool = False
     pathType: str = ""
-    target: str = ""
-    fabrics: list[str] = Field(default_factory=list)
+    target: dict[str, Any] = Field(default_factory=dict)
+    fabrics: list[dict[str, Any]] = Field(default_factory=list)
     isBackendPath: bool = False
     simpleName: str = ""
     sessionCount: int = 0
@@ -27,5 +29,5 @@ class DiiAssetsHostsPath(OntapModel):
     name: str = ""
     id: int = 0
     since: str = ""
-    storagePorts: list[str] = Field(default_factory=list)
-    applications: list[str] = Field(default_factory=list)
+    storagePorts: list[dict[str, Any]] = Field(default_factory=list)
+    applications: list[dict[str, Any]] = Field(default_factory=list)

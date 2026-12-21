@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -15,10 +17,10 @@ class DiiAssetsSwitche(OntapModel):
     isSanRouteEnabled: bool = False
     switchRole: str = ""
     switchType: str = ""
-    annotations: list[str] = Field(default_factory=list)
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
     switchStatus: str = ""
     isActive: bool = False
-    ports: list[str] = Field(default_factory=list)
+    ports: list[dict[str, Any]] = Field(default_factory=list)
     wwn: str = ""
     vendor: str = ""
     isNpv: bool = False
@@ -30,13 +32,13 @@ class DiiAssetsSwitche(OntapModel):
     serialNumber: str = ""
     ip: str = ""
     priority: str = ""
-    zones: list[str] = Field(default_factory=list)
+    zones: list[dict[str, Any]] = Field(default_factory=list)
     domainId: str = ""
-    performance: str = ""
-    datasources: list[str] = Field(default_factory=list)
+    performance: dict[str, Any] = Field(default_factory=dict)
+    datasources: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
     createTime: str = ""
-    fabric: str = ""
+    fabric: dict[str, Any] = Field(default_factory=dict)
     name: str = ""
     isVsanEnabled: bool = False
-    applications: list[str] = Field(default_factory=list)
+    applications: list[dict[str, Any]] = Field(default_factory=list)

@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -12,39 +14,39 @@ from pynetappfoundry.models._base import OntapModel
 class DiiAssetsStorage(OntapModel):
     """DiiAssetsStorage information."""
 
-    disks: list[str] = Field(default_factory=list)
-    annotations: list[str] = Field(default_factory=list)
+    disks: list[dict[str, Any]] = Field(default_factory=list)
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
     isActive: bool = False
-    ports: list[str] = Field(default_factory=list)
-    capacity: str = ""
-    shares: list[str] = Field(default_factory=list)
-    storageVirtualMachines: list[str] = Field(default_factory=list)
+    ports: list[dict[str, Any]] = Field(default_factory=list)
+    capacity: dict[str, Any] = Field(default_factory=dict)
+    shares: list[dict[str, Any]] = Field(default_factory=list)
+    storageVirtualMachines: list[dict[str, Any]] = Field(default_factory=list)
     vendor: str = ""
     model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     managementUrl: str = ""
     id: int = 0
-    protocols: list[str] = Field(default_factory=list)
-    virtualStorages: list[str] = Field(default_factory=list)
+    protocols: list[dict[str, Any]] = Field(default_factory=list)
+    virtualStorages: list[dict[str, Any]] = Field(default_factory=list)
     microcodeVersion: str = ""
-    internalVolumes: list[str] = Field(default_factory=list)
+    internalVolumes: list[dict[str, Any]] = Field(default_factory=list)
     serialNumber: str = ""
-    backendStorages: list[str] = Field(default_factory=list)
+    backendStorages: list[dict[str, Any]] = Field(default_factory=list)
     ip: str = ""
-    storageResources: list[str] = Field(default_factory=list)
-    volumes: list[str] = Field(default_factory=list)
-    monitoring: str = ""
-    zones: list[str] = Field(default_factory=list)
-    qtrees: list[str] = Field(default_factory=list)
-    performance: str = ""
-    risks: list[str] = Field(default_factory=list)
-    storagePools: list[str] = Field(default_factory=list)
-    datasources: list[str] = Field(default_factory=list)
+    storageResources: list[dict[str, Any]] = Field(default_factory=list)
+    volumes: list[dict[str, Any]] = Field(default_factory=list)
+    monitoring: dict[str, Any] = Field(default_factory=dict)
+    zones: list[dict[str, Any]] = Field(default_factory=list)
+    qtrees: list[dict[str, Any]] = Field(default_factory=list)
+    performance: dict[str, Any] = Field(default_factory=dict)
+    risks: list[dict[str, Any]] = Field(default_factory=list)
+    storagePools: list[dict[str, Any]] = Field(default_factory=list)
+    datasources: list[dict[str, Any]] = Field(default_factory=list)
     virtualizedType: str = ""
     simpleName: str = ""
     createTime: str = ""
-    paths: list[str] = Field(default_factory=list)
+    paths: list[dict[str, Any]] = Field(default_factory=list)
     name: str = ""
     naturalKey: str = ""
-    storageNodes: list[str] = Field(default_factory=list)
+    storageNodes: list[dict[str, Any]] = Field(default_factory=list)
     family: str = ""
-    applications: list[str] = Field(default_factory=list)
+    applications: list[dict[str, Any]] = Field(default_factory=list)

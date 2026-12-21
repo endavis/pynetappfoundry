@@ -23,6 +23,7 @@ DIIAUINSTALLCOMMAND_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="requirements",
+            default={},
         ),
         FieldMapping(
             cache_attr="installCommand",
@@ -35,6 +36,7 @@ DIIAUINSTALLCOMMAND_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="supportedOS",
+            default={},
         ),
         FieldMapping(
             cache_attr="proxySettingCommand",

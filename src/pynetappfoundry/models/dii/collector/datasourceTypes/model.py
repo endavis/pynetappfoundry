@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -17,8 +19,8 @@ class DiiCollectorDatasourceTypesPackageAttribute(OntapModel):
     minValueFromString: str = ""
     level: str = ""
     listensToTriggers: str = ""
-    defaultValue: str = ""
-    maxValue: str = ""
+    defaultValue: dict[str, Any] = Field(default_factory=dict)
+    maxValue: dict[str, Any] = Field(default_factory=dict)
     triggersClearing: bool = False
     description: str = ""
     label: str = ""
@@ -26,7 +28,7 @@ class DiiCollectorDatasourceTypesPackageAttribute(OntapModel):
     bulkEditable: bool = False
     isHidden: bool = False
     enums: list[str] = Field(default_factory=list)
-    minValue: str = ""
+    minValue: dict[str, Any] = Field(default_factory=dict)
     isAdvanced: bool = False
     isEditable: bool = False
     isCloneable: bool = False
@@ -34,7 +36,7 @@ class DiiCollectorDatasourceTypesPackageAttribute(OntapModel):
     isEncrypted: bool = False
     name: str = ""
     defaultValueFromString: str = ""
-    value: str = ""
+    value: dict[str, Any] = Field(default_factory=dict)
     isMandatory: bool = False
 
 

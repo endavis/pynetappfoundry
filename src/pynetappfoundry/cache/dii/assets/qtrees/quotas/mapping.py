@@ -19,6 +19,7 @@ DIIASSETSQTREESQUOTA_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="qtree",
+            default={},
         ),
         FieldMapping(
             cache_attr="simpleName",
@@ -44,6 +45,7 @@ DIIASSETSQTREESQUOTA_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="internalVolume",
+            default={},
         ),
         FieldMapping(
             cache_attr="type_",
@@ -54,6 +56,7 @@ DIIASSETSQTREESQUOTA_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="capacity",
+            default={},
         ),
     ),
 )

@@ -5,17 +5,17 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumCifsShareAcl(AiqumModel):
+class AiqumCifsShareAcl(OntapModel):
     """AiqumCifsShareAcl sub-model for acls."""
 
     permission: str = ""
     user_or_group: str = ""
 
 
-class AiqumCifsShareCluster(AiqumModel):
+class AiqumCifsShareCluster(OntapModel):
     """AiqumCifsShareCluster sub-model for cluster."""
 
     key: str = ""
@@ -23,7 +23,7 @@ class AiqumCifsShareCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumCifsShareSvm(AiqumModel):
+class AiqumCifsShareSvm(OntapModel):
     """AiqumCifsShareSvm sub-model for svm."""
 
     key: str = ""
@@ -31,7 +31,7 @@ class AiqumCifsShareSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumCifsShareVolume(AiqumModel):
+class AiqumCifsShareVolume(OntapModel):
     """AiqumCifsShareVolume sub-model for volume."""
 
     key: str = ""
@@ -39,7 +39,7 @@ class AiqumCifsShareVolume(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumCifsShare(AiqumModel):
+class AiqumCifsShare(OntapModel):
     """AiqumCifsShare information."""
 
     acls: list[AiqumCifsShareAcl] = Field(default_factory=list)

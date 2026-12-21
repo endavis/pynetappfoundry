@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -102,7 +104,7 @@ class DiiCollectorDatasourceConfigPackage(OntapModel):
     """DiiCollectorDatasourceConfigPackage sub-model for packages."""
 
     displayName: str = ""
-    attributes: str = ""
+    attributes: dict[str, Any] = Field(default_factory=dict)
     id: str = ""
     isMandatory: bool = False
 
