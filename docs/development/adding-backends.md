@@ -477,6 +477,13 @@ cursor-based, token-based), provide a custom extractor. Reaching
 `PaginationConfig.max_pages` with a next link still present raises
 `PaginationLimitError`, never a silently short list:
 
+`DIIAPIClient.get_all_pages` pages by `offset` instead: each request's `offset` is the
+number of records received so far, and only an empty page (or the envelope total) ends
+the loop, because a service may clamp `limit` to a smaller page. A page identical to the
+one before it means `offset` is ignored and raises `PaginationLimitError`. An endpoint
+declaring `limit` without `offset` gets one request and raises if the result looks cut
+off. See [ADR-0015](../decisions/0015-dii-backend-live-only-bare-array-envelope-offsetlimit-pagination.md).
+
 ```python
 def dii_next_page_extractor(response: dict[str, Any]) -> str | None:
     return response.get("next_page_url")

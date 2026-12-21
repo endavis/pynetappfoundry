@@ -204,11 +204,54 @@ class DIIAPIClient(APIWrapper):
                     return copy.deepcopy(fix)
         return schema
 
-    def _supports_pagination(self, path: str) -> bool:
-        """Return True if the GET spec for *path* declares ``limit`` and ``offset``."""
+    def _paging_params(self, path: str) -> frozenset[str]:
+        """Return which of ``limit`` and ``offset`` the GET spec for *path* declares."""
         _, query_specs = self._extract_parameters(path, "GET")
         names = {spec.get("name") for spec in query_specs}
-        return {"limit", "offset"} <= names
+        return frozenset({"limit", "offset"} & names)
+
+    @staticmethod
+    def _repeated_page_error(path: str, records_fetched: int) -> PaginationLimitError:
+        """Return the error for a page identical to the one before it.
+
+        A service that ignores ``offset`` answers every request with the same page.
+        """
+        msg = (
+            f"DII {path}: a page repeated the previous one after {records_fetched} records, "
+            "so the service appears to ignore offset; the result cannot be completed"
+        )
+        return PaginationLimitError(path, 1, records_fetched, message=msg)
+
+    def _single_limited_request(
+        self, path: str, params: dict[str, Any], extra: dict[str, Any]
+    ) -> Any:
+        """Request an endpoint that declares ``limit`` but not ``offset``, in one call.
+
+        Sends ``limit=DII_PAGE_SIZE``. With no ``offset`` there is no second page,
+        so a result that looks cut off raises instead of passing for complete.
+
+        Raises:
+            PaginationLimitError: If the list holds ``DII_PAGE_SIZE`` records or
+                the envelope total exceeds its records.
+        """
+        page = self.call_endpoint(path, query_params={**params, "limit": DII_PAGE_SIZE}, **extra)
+        if isinstance(page, list):
+            fetched = len(page)
+            cut_off = fetched >= DII_PAGE_SIZE
+        else:
+            envelope = extract_envelope_records(page)
+            if envelope is None:
+                return page
+            fetched = len(envelope)
+            total = self._envelope_total(page)
+            cut_off = total is not None and total > fetched
+        if cut_off:
+            msg = (
+                f"DII {path}: the endpoint takes limit but not offset, and the response "
+                f"({fetched} records, limit {DII_PAGE_SIZE}) may be cut off"
+            )
+            raise PaginationLimitError(path, 1, fetched, message=msg)
+        return page
 
     @staticmethod
     def _envelope_total(page: dict[str, Any]) -> int | None:
@@ -235,6 +278,7 @@ class DIIAPIClient(APIWrapper):
         extra: dict[str, Any] = {} if path_params is None else {"path_params": path_params}
         records: list[Any] = list(first_records)
         page_records = first_records
+        previous = first_records
         page = first_page
         for page_number in range(DII_MAX_PAGES):
             if page_number > 0:
@@ -247,14 +291,14 @@ class DIIAPIClient(APIWrapper):
                 if extracted is None:
                     return records
                 page_records = extracted
+                if page_records and page_records == previous:
+                    raise self._repeated_page_error(path, len(records))
+                previous = page_records
                 records.extend(page_records)
             total = self._envelope_total(page)
             if not page_records:
                 break
-            if total is not None:
-                if len(records) >= total:
-                    break
-            elif len(page_records) < DII_PAGE_SIZE:
+            if total is not None and len(records) >= total:
                 break
         else:
             msg = (
@@ -272,9 +316,19 @@ class DIIAPIClient(APIWrapper):
     ) -> Any:
         """GET *path*, following ``offset``/``limit`` pagination (ADR-0015).
 
-        Pages are requested only when the endpoint's GET spec declares both
-        ``limit`` and ``offset``; otherwise one plain request is made. A
-        caller-supplied ``offset`` or ``limit`` is explicit: one request, sent
+        Pages are requested when the endpoint's GET spec declares both ``limit``
+        and ``offset``. Each request's ``offset`` is the number of records
+        received so far, and paging ends on an empty page (or the envelope
+        total), never on a short one: the service may clamp the page size. A
+        non-empty page identical to the one before it means the service ignores
+        ``offset`` and raises ``PaginationLimitError``.
+
+        An endpoint declaring ``limit`` but not ``offset`` gets one request with
+        ``limit=DII_PAGE_SIZE``, and raises ``PaginationLimitError`` if the
+        result looks cut off (a list with at least ``DII_PAGE_SIZE`` records, or
+        an envelope whose total exceeds its records). An endpoint declaring
+        neither gets one plain request, and a cut-off result cannot be detected.
+        A caller-supplied ``offset`` or ``limit`` is explicit: one request, sent
         as given.
 
         Return contract:
@@ -283,8 +337,8 @@ class DIIAPIClient(APIWrapper):
         - Paginating endpoint, envelope (``offset``/``count`` plus one of
           ``rows``/``results``/``values``): the concatenated records list,
           envelope metadata dropped. Paging stops at ``objectCount`` (else
-          ``count``), an empty page, or, with no total, a short page.
-        - Caller-supplied ``offset``/``limit`` or a non-paginating endpoint:
+          ``count``) or an empty page.
+        - Caller-supplied ``offset``/``limit`` or an endpoint declaring neither:
           the raw ``call_endpoint`` result, envelope included.
         - A non-list first page that is not an envelope is returned as is.
 
@@ -306,15 +360,18 @@ class DIIAPIClient(APIWrapper):
         params: dict[str, Any] = dict(query_params) if query_params else {}
         extra: dict[str, Any] = {} if path_params is None else {"path_params": path_params}
 
-        if "offset" in params or "limit" in params or not self._supports_pagination(path):
+        declared = self._paging_params(path)
+        if "offset" in params or "limit" in params or "limit" not in declared:
             return self.call_endpoint(path, query_params=params, **extra)
+        if "offset" not in declared:
+            return self._single_limited_request(path, params, extra)
 
         records: list[Any] = []
+        previous: list[Any] = []
         for page_number in range(DII_MAX_PAGES):
-            offset = page_number * DII_PAGE_SIZE
             page = self.call_endpoint(
                 path,
-                query_params={**params, "offset": offset, "limit": DII_PAGE_SIZE},
+                query_params={**params, "offset": len(records), "limit": DII_PAGE_SIZE},
                 **extra,
             )
             if not isinstance(page, list):
@@ -324,9 +381,12 @@ class DIIAPIClient(APIWrapper):
                         return self._page_envelope(path, params, envelope, page, path_params)
                     return page
                 break
-            records.extend(page)
-            if len(page) < DII_PAGE_SIZE:
+            if not page:
                 break
+            if page == previous:
+                raise self._repeated_page_error(path, len(records))
+            previous = page
+            records.extend(page)
         else:
             msg = (
                 f"DII {path}: stopped after {DII_MAX_PAGES} pages (DII_MAX_PAGES) with "
