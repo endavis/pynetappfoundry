@@ -255,12 +255,12 @@ Credentials for different resource types. Loaded into `config.settings["users"]`
 # Default credentials for ONTAP clusters
 [clusters]
 user = "admin"
-enc = "encoded_password_here"
+enc = "SOPS[...]"  # or the plain password
 
 # Credentials for AIQUM instances (if different from clusters)
 [aiqums]
 user = "aiqum_admin"
-enc = "encoded_password_here"
+enc = "SOPS[...]"  # or the plain password
 
 # Console refresh token (see consoleapi.toml). `user` is only a label; it is never sent.
 [console]
@@ -273,7 +273,7 @@ enc = "SOPS[...]"  # the refresh token, SOPS-encrypted (or plaintext)
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `user` | string | Yes | Username for authentication |
-| `enc` | string | Yes | Encoded password (base64 or other encoding) |
+| `enc` | string | Yes | The password itself: a `SOPS[...]` value (recommended) or plain text. It is not base64-decoded |
 
 For `[console]`, `enc` holds the NetApp refresh token (not the client secret; store that with `nf config set-credential --setting consoleapi.client_secret`) and `user` is a display label that is never sent. SOPS values are decrypted, and the `NF_CONSOLE_USER` / `NF_CONSOLE_PASSWORD` environment variables override the file. Write the entry with `nf config set-credential --type console --user console`; the password prompt takes the refresh token. For a scope's `users.toml`, add `--scope Org1`.
 
@@ -548,7 +548,7 @@ enc = "cluster_password"      # Optional: Override default password
 | `region` | string | No | `""` | Geographic region |
 | `cloud` | string | No | `""` | Cloud provider - use `"azure"` for Azure-hosted clusters |
 | `user` | string | No | From users.toml | Override default username |
-| `enc` | string | No | From users.toml | Override default encoded password |
+| `enc` | string | No | From users.toml | Override default password (`SOPS[...]` or plain text) |
 | `verify_ssl` | boolean | No | From ontapapi.toml, else `false` | Validate the REST TLS certificate chain and hostname with the default CA bundle |
 | `ca_bundle` | string | No | From ontapapi.toml | Path to a CA bundle (relative to the config directory). Cannot be combined with `verify_ssl = false` |
 
@@ -585,7 +585,7 @@ env = "Prod"
 | `verify_ssl` | boolean | No | - | Validate this instance's certificate chain instead of pinning; overrides `aiqumapi.toml` |
 | `ca_bundle` | string | No | - | CA bundle path for this instance; overrides `aiqumapi.toml` |
 | `user` | string | No | From users.toml | Override default username |
-| `enc` | string | No | From users.toml | Override default encoded password |
+| `enc` | string | No | From users.toml | Override default password (`SOPS[...]` or plain text) |
 
 ---
 
@@ -769,7 +769,7 @@ pynetappfoundry supports environment variables for overriding configuration valu
 |----------|---------|---------|
 | `NF_CONFIG_DIR` | Override the config directory path | `NF_CONFIG_DIR=/etc/pynetappfoundry` |
 | `NF_<CLUSTER>_USER` | Override username for a specific cluster | `NF_CLUSTER_PROD_01_USER=admin` |
-| `NF_<CLUSTER>_PASSWORD` | Override password for a specific cluster | `NF_CLUSTER_PROD_01_PASSWORD=base64encoded` |
+| `NF_<CLUSTER>_PASSWORD` | Override password for a specific cluster | `NF_CLUSTER_PROD_01_PASSWORD=mypassword` |
 
 ### Cluster Name Conversion
 
@@ -808,7 +808,7 @@ Credentials are resolved in the following order (first found wins):
 ```bash
 # Set credentials via environment variables
 export NF_CLUSTER_PROD_01_USER=admin
-export NF_CLUSTER_PROD_01_PASSWORD=$(echo -n 'mypassword' | base64)
+export NF_CLUSTER_PROD_01_PASSWORD='mypassword'
 
 # Override config directory
 export NF_CONFIG_DIR=/path/to/custom/config
@@ -822,13 +822,13 @@ nf licenses get -f '{"name": "cluster-prod-01"}'
 ```dockerfile
 ENV NF_CONFIG_DIR=/app/config
 ENV NF_CLUSTER_PROD_01_USER=admin
-ENV NF_CLUSTER_PROD_01_PASSWORD=YWRtaW5fcGFzc3dvcmQ=
+ENV NF_CLUSTER_PROD_01_PASSWORD=admin_password
 ```
 
 ### Security Notes
 
 - Environment variables take precedence over config files, allowing secure injection of credentials
-- Passwords must be base64 encoded (same format as the `enc` field in config files)
+- The value is used exactly as given, like the `enc` field in config files: a `SOPS[...]` value is decrypted, anything else is sent as the password. Do not base64-encode it
 - Use container secrets or CI/CD secret management for production deployments
 
 ---

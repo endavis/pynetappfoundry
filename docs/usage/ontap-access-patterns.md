@@ -234,7 +234,7 @@ ip = "192.168.1.100"
 # In users data file (e.g., users.toml)
 [clusters.mycluster]
 user = "admin"
-password = "base64_encoded_password"
+enc = "SOPS[...]"  # or the plain password
 ```
 
 ---
@@ -467,7 +467,7 @@ All patterns share a common configuration flow:
          │
          ▼
 ┌─────────────────┐
-│   users.toml    │ ← Credentials (username, encoded password)
+│   users.toml    │ ← Credentials (username, password as `SOPS[...]` or plain text)
 └────────┬────────┘
          │
          ▼

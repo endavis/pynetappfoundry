@@ -368,6 +368,19 @@ class TestDecryptIfEncrypted:
         with patch("pynetappfoundry.utils.sops.decrypt_value", return_value="plain"):
             assert config.get_user("clusters", "cluster-x") == ("admin", "plain")
 
+    def test_env_password_used_exactly_as_given(
+        self, temp_config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The documented NF_<CLUSTER>_PASSWORD example round-trips with no base64 decoding."""
+        import base64
+
+        config = self._config(temp_config_dir, tmp_path, monkeypatch)
+        prefix = config._get_env_var_name("cluster-x")
+        monkeypatch.setenv(f"{prefix}_USER", "admin")
+        for password in ("mypassword", base64.b64encode(b"mypassword").decode()):
+            monkeypatch.setenv(f"{prefix}_PASSWORD", password)
+            assert config.get_user("clusters", "cluster-x") == ("admin", password)
+
     def test_non_encrypted_value_not_decrypted(
         self, temp_config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
