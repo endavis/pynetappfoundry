@@ -794,11 +794,14 @@ base_api_path = "/api"
         sample_nodes: list[OntapNodeResponse],
     ) -> None:
         """Test --live combined with --all queries all clusters live."""
+        (mock_config_dir / "c.toml").write_text(
+            '[settings]\ntype = "data"\n\n'
+            '[clusters.cluster1]\nip = "10.0.0.1"\n'
+            '[clusters.cluster2]\nip = "10.0.0.2"\n'
+        )
         mock_db = MagicMock()
-        mock_db.list_clusters.return_value = [
-            {"cluster_name": "cluster1"},
-            {"cluster_name": "cluster2"},
-        ]
+        # The cache holds a different cluster: --all --live targets configured clusters.
+        mock_db.list_clusters.return_value = [{"cluster_name": "cached-only"}]
         mock_db_class.return_value = mock_db
         mock_resolve.return_value = OntapNodeResponse
 
@@ -828,6 +831,10 @@ base_api_path = "/api"
 
         assert result.exit_code == 1
         assert mock_ds.query.call_count == 2
+        assert [c.kwargs["cluster"] for c in mock_ds.query.call_args_list] == [
+            "cluster1",
+            "cluster2",
+        ]
         # Both calls should use source="live"
         for call in mock_ds.query.call_args_list:
             assert call.kwargs["source"] == "live"

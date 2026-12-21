@@ -10,6 +10,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from pynetappfoundry.cache import AiqumCacheDB, refresh_aiqum_cache
+from pynetappfoundry.cli.cluster_selection import USAGE_EXIT_CODE
 from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.options import all_option, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
@@ -189,6 +190,12 @@ def clear(ctx: click.Context, instance: str | None, clear_all: bool, force: bool
         cached = db.list_instances()
         if instance:
             if instance not in cached:
+                if instance not in _configured(config):
+                    raise CliError(
+                        f"No cached data found for AIQUM '{instance}', "
+                        "and it is not in the configuration.",
+                        exit_code=USAGE_EXIT_CODE,
+                    )
                 print_warning(f"No cached data found for AIQUM '{escape(instance)}'.")
                 ctx.exit(0)
             if not force and not click.confirm(f"Clear cache for AIQUM '{instance}'?"):

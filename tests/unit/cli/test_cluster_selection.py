@@ -225,6 +225,17 @@ class TestResolveCachedClusters:
             resolve_cached_clusters(config, sel, [], live=True)
         assert exc.value.exit_code == 2
 
+    def test_live_all_is_every_configured_cluster(self, config: Config) -> None:
+        sel = ClusterSelection.from_params((), None, True)
+        result = resolve_cached_clusters(config, sel, ["gone"], live=True)
+        assert set(result.names) == {"alpha", "beta", "in-scope"}
+        assert result.uncached == ()
+
+    def test_live_name_keeps_cached_or_configured_rule(self, config: Config) -> None:
+        sel = ClusterSelection.from_params(("gone",), None, False)
+        result = resolve_cached_clusters(config, sel, ["gone"], live=True)
+        assert result.names == ("gone",)
+
     def test_all_is_every_cached_cluster(self, config: Config) -> None:
         sel = ClusterSelection.from_params((), None, True)
         result = resolve_cached_clusters(config, sel, ["gone", "alpha"])

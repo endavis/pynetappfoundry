@@ -13,6 +13,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from pynetappfoundry.cache import CacheHistoryDB, is_schema_compatible
+from pynetappfoundry.cli.cluster_selection import USAGE_EXIT_CODE
 from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.options import output_options
 from pynetappfoundry.cli.output import OutputSpec, write_json
@@ -118,6 +119,12 @@ def list_history(
         raise CliError(f"Invalid cluster name: {e}") from e
 
     db.close()
+
+    if cluster and total == 0 and cluster not in config.get_clusters({}):
+        raise CliError(
+            f"No change history found for cluster '{cluster}', and it is not in the configuration.",
+            exit_code=USAGE_EXIT_CODE,
+        )
 
     if output.is_machine:
         write_json(output, records, indent=2)

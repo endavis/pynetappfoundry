@@ -55,7 +55,7 @@ against the cache and the configuration:
 | `-C` or `-f` cluster configured but not cached | A warning names it. The cached clusters are still processed and printed, then the exit code is non-zero: 2 for `data find` and `data compliance`, 1 for `data query` and `cache cluster clear` |
 | Cached but no longer configured | Accepted, so `cache cluster clear` can still remove it |
 | `--all` | Every cached cluster. An empty cache warns and exits 0 |
-| `--live` (`data query`, `data find`) | A configured cluster with no cached data is valid, with no warning. An unknown name still exits 2 |
+| `--live` (`data query`, `data find`) | A configured cluster with no cached data is valid, with no warning. An unknown name still exits 2. With `--all` the target is every configured cluster, not every cached one |
 
 `cache cluster clear` clears the cached clusters first and then exits 1; it also exits 1 when you cancel
 the prompt and a selected cluster had no cached data. `cache cluster refresh` does not read the cache,
@@ -63,7 +63,9 @@ so it accepts a configured cluster that has none.
 
 A command that reads one cluster's record keeps a positional `CLUSTER`:
 `cache cluster show`, `cache cluster inspect`, `cache cluster history list` and
-`cache cluster history snapshot`. `nf doctor` keeps its optional `-C, --cluster` and
+`cache cluster history snapshot`. `cache cluster history list CLUSTER` exits 2 when CLUSTER is neither
+configured nor has history; `cache aiqum clear INSTANCE` exits 2 for an instance that is neither
+configured nor cached. `nf doctor` keeps its optional `-C, --cluster` and
 `-f, --filter`, which narrow the checks; with neither it checks every cluster.
 
 ```bash
@@ -840,7 +842,8 @@ nf cache cluster show
 # Show all cached data for a cluster
 nf cache cluster show cluster1
 
-# Show only a specific section
+# Show only a specific section (cloud, cluster, cluster_traits, nodes, network, storage,
+# license_packages, mediator, relationships, protocols or console); applies to JSON too
 nf cache cluster show cluster1 -s nodes
 
 # Output cached data as JSON

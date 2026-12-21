@@ -26,6 +26,43 @@ logger = logging.getLogger(__name__)
 console = Console()
 
 
+# The stored sections of ``CachedClusterMetadata``. Kept literal because importing
+# the model loads every ONTAP model, which ``nf --help`` must not pay for (#960);
+# a unit test checks the list against ``CachedClusterMetadata.model_fields``.
+SECTION_CHOICES: list[str] = [
+    "cloud",
+    "cluster",
+    "cluster_traits",
+    "nodes",
+    "network",
+    "storage",
+    "license_packages",
+    "mediator",
+    "relationships",
+    "protocols",
+    "console",
+]
+
+
+def _select_section(data: dict[str, object], section: str) -> object:
+    """Return one section of the cached data.
+
+    Args:
+        data: Cached data with realtime fields stripped.
+        section: Section name (case-insensitive).
+
+    Returns:
+        The section's data.
+
+    Raises:
+        CliError: When the section is not in the data.
+    """
+    section_lower = section.lower()
+    if section_lower not in data:
+        raise CliError(f"Section '{section}' not found.")
+    return data[section_lower]
+
+
 def _strip_realtime_fields(data: dict[str, object], rt_attrs: frozenset[str]) -> dict[str, object]:
     """Remove realtime fields from a nested model dump dict.
 
@@ -108,21 +145,8 @@ def _build_tree_from_dict(
 @click.option(
     "--section",
     "-s",
-    type=click.Choice(
-        [
-            "cloud",
-            "cluster",
-            "cluster_traits",
-            "nodes",
-            "network",
-            "storage",
-            "licenses",
-            "ha",
-            "relationships",
-        ],
-        case_sensitive=False,
-    ),
-    help="Show only a specific section.",
+    type=click.Choice(SECTION_CHOICES, case_sensitive=False),
+    help="Show only a specific section (a stored field of the cached metadata).",
 )
 @output_options("table", "json")
 @click.pass_context
@@ -136,6 +160,7 @@ def show(ctx: click.Context, cluster: str | None, section: str | None, output: O
         nf cache cluster show                    # List cached clusters
         nf cache cluster show cluster1           # Show all cached data
         nf cache cluster show cluster1 -s nodes  # Show only nodes
+        nf cache cluster show cluster1 -s license_packages --format json
         nf cache cluster show cluster1 --format json    # Output as JSON
     """
     config_dir = ctx.obj.get("config_dir", "config")
@@ -199,17 +224,14 @@ def show(ctx: click.Context, cluster: str | None, section: str | None, output: O
 
     if output.is_machine:
         data = _strip_realtime_fields(metadata.model_dump(mode="json"), rt)
-        write_json(output, data, indent=2)
+        write_json(output, _select_section(data, section) if section else data, indent=2)
         return
 
     # Build display tree
     data = _strip_realtime_fields(metadata.model_dump(), rt)
 
     if section:
-        section_lower = section.lower()
-        if section_lower not in data:
-            raise CliError(f"Section '{section}' not found.")
-        section_data = data[section_lower]
+        section_data = _select_section(data, section)
         tree = Tree(f"[bold blue]{escape(cluster)} - {escape(section)}[/bold blue]")
         if isinstance(section_data, dict):
             _build_tree_from_dict(tree, section_data)

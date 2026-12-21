@@ -106,3 +106,62 @@ class TestShowDiffMachineOutput:
     def test_csv_is_a_usage_error(self, mock_db_class: MagicMock, tmp_path: Path) -> None:
         result = self._invoke(tmp_path, mock_db_class, "--format", "csv")
         assert result.exit_code == 2
+
+
+class TestListUnknownCluster:
+    """``history list CLUSTER`` rejects a name that is neither configured nor has history."""
+
+    @staticmethod
+    def _run(tmp_path: Path, mock_db_class: MagicMock, total: int, *args: str) -> Any:
+        config_dir = _config_dir(tmp_path)
+        (config_dir / "c.toml").write_text(
+            '[settings]\ntype = "data"\n\n[clusters.known]\nip = "10.0.0.1"\n'
+        )
+        db = mock_db_class.return_value
+        db.get_change_by_id.return_value = None
+        db.get_change_history.return_value = (
+            []
+            if total == 0
+            else [
+                {
+                    "id": 1,
+                    "cluster_name": "gone",
+                    "changed_at": "2025-01-01T00:00:00",
+                    "summary": [],
+                }
+            ]
+        )
+        db.get_history_count.return_value = total
+        return CliRunner().invoke(
+            nf, ["-c", str(config_dir), "cache", "cluster", "history", "list", *args]
+        )
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
+    def test_unknown_cluster_exits_2(self, mock_db_class: MagicMock, tmp_path: Path) -> None:
+        result = self._run(tmp_path, mock_db_class, 0, "nope")
+        assert result.exit_code == 2
+        assert "not in the configuration" in result.output
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
+    def test_unknown_cluster_json_exits_2_without_output(
+        self, mock_db_class: MagicMock, tmp_path: Path
+    ) -> None:
+        result = self._run(tmp_path, mock_db_class, 0, "nope", "--format", "json")
+        assert result.exit_code == 2
+        assert "[]" not in result.stdout
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
+    def test_configured_cluster_without_history_warns(
+        self, mock_db_class: MagicMock, tmp_path: Path
+    ) -> None:
+        result = self._run(tmp_path, mock_db_class, 0, "known")
+        assert result.exit_code == 0
+        assert "No change history found for cluster 'known'" in result.output
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
+    def test_removed_cluster_with_history_still_lists(
+        self, mock_db_class: MagicMock, tmp_path: Path
+    ) -> None:
+        result = self._run(tmp_path, mock_db_class, 1, "gone")
+        assert result.exit_code == 0
+        assert "gone" in result.output
