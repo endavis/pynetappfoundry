@@ -88,6 +88,43 @@ nf = "pynetappfoundry.cli:nf"
 [tool.hatch.build.targets.wheel]
 packages = ["src/pynetappfoundry"]
 
+# The sdist lists its contents instead of taking whatever the working tree holds: hatchling
+# honours .gitignore only, so an untracked `data/` output directory, a config directory or a
+# local database would otherwise ship (#1348). Patterns starting with "/" anchor to the project
+# root, so the `src/<package>/data/` package stays. tests/test_sdist_contents.py pins this.
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/tools",
+    "/docs",
+    "/examples",
+    "/completions",
+    "/dodo.py",
+    "/mkdocs.yml",
+    "/pyproject.toml",
+    "/README.md",
+    "/LICENSE",
+    "/CHANGELOG.md",
+    "/AGENTS.md",
+]
+exclude = [
+    "/data",
+    "/tmp",
+    "/worktrees",
+    "/endavis-config*",
+    ".envrc*",
+    "*.db",
+    "*.db-*",
+    "*.log",
+    ".claude",
+    ".agents",
+    ".codex",
+    ".copilot",
+    ".config",
+    "__pycache__",
+]
+
 [tool.hatch.version]
 source = "vcs"
 tag-pattern = "^(?:v|d)(?P<version>.+)$"
