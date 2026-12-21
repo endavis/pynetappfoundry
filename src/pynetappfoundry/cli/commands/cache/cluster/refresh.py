@@ -318,6 +318,8 @@ class _NormalReporter:
         err = result.error or RuntimeError("Unknown collection failure")
         if result.status is RefreshStatus.OK:
             print_success(f"  {name}: Cache refreshed")
+            for warning in result.warnings:
+                print_warning(f"  Warning: {warning}")
         elif result.status is RefreshStatus.NO_CLIENTS:
             print_error(f"  No clients available for {name}")
         elif result.status is RefreshStatus.PERSIST_FAILED and self.parallel:
@@ -386,6 +388,8 @@ class _VerboseReporter:
                 if text:
                     # Captured output already ends with newlines.
                     console.out(text, end="", highlight=False)
+            for warning in result.warnings:
+                print_warning(f"  Warning: {warning}")
             if result.status is RefreshStatus.NO_CLIENTS:
                 print_error(f"  No clients available for {name}")
             elif result.status is RefreshStatus.COLLECT_FAILED:
@@ -397,6 +401,8 @@ class _VerboseReporter:
         display = self._displays.pop(name)
         if result.status is RefreshStatus.OK:
             display.print_summary(True)
+            for warning in result.warnings:
+                print_warning(f"  Warning: {warning}")
         elif result.status is RefreshStatus.NO_CLIENTS:
             print_error(f"  No clients available for {name}")
             display.print_summary(False)

@@ -13,6 +13,7 @@ from concurrent.futures import Future
 from functools import partial
 from typing import Any, TypeVar, cast
 
+import requests
 from pydantic import BaseModel
 
 from pynetappfoundry.cache._collector_base import _CollectorState, logger
@@ -84,6 +85,32 @@ parse_api_record = partial(_parse_api_record_raw, skip_realtime=True)
 parse_api_response = partial(_parse_api_response_raw, skip_realtime=True)
 
 _T = TypeVar("_T")
+
+# Storage fetches that may legitimately have no endpoint on a cluster (ADR-0021).
+_OPTIONAL_MODELS: frozenset[type[BaseModel]] = frozenset({OntapCloudTarget, OntapSvmWebService})
+_PERMISSION_STATUSES = frozenset({401, 403})
+# ONTAP error code "User is not authorized for this operation" (documented with HTTP 400).
+_PERMISSION_ERROR_CODES = frozenset({"6691623"})
+
+
+def _http_status(error: Exception) -> int | None:
+    """Return the HTTP status carried by *error*, or ``None`` if it is not an HTTP error."""
+    if isinstance(error, requests.HTTPError) and error.response is not None:
+        return int(error.response.status_code)
+    return None
+
+
+def _is_permission_error(error: Exception) -> bool:
+    """True for HTTP 401/403, or an ONTAP "not authorized" error code in the body."""
+    if _http_status(error) in _PERMISSION_STATUSES:
+        return True
+    if not isinstance(error, requests.HTTPError) or error.response is None:
+        return False
+    try:
+        code = str(error.response.json()["error"]["code"])
+    except (ValueError, KeyError, TypeError):
+        return False
+    return code in _PERMISSION_ERROR_CODES
 
 
 class ApiPhasesMixin(_CollectorState):
@@ -481,22 +508,38 @@ class ApiPhasesMixin(_CollectorState):
             ("svm_web_services", OntapSvmWebService),
         ]
 
-        def safe_fetch_model(model_class: type[BaseModel]) -> Any:
-            """Fetch a model, returning [] on failure for optional endpoints."""
+        def safe_fetch_model(key: str, model_class: type[BaseModel]) -> Any:
+            """Fetch a model; only "endpoint not available" is an empty optional fetch.
+
+            HTTP 404 on an optional model is stored as an empty list. HTTP 401/403
+            (a restricted role) returns an empty list too but records the field in
+            ``restricted_fields`` so the refresher keeps the previous rows. Any
+            other error (timeout, 5xx, validation) propagates and fails the phase.
+            """
             try:
                 return self._fetch_model(model_class)
             except Exception as e:
-                if model_class is OntapCloudTarget:
-                    logger.debug("%s Cloud targets endpoint not available: %s", self._log_prefix, e)
-                    return []
-                if model_class is OntapSvmWebService:
+                if model_class not in _OPTIONAL_MODELS:
+                    raise
+                status = _http_status(e)
+                if status == 404:
                     logger.debug(
-                        "%s SVM web services (private CLI) not available: %s", self._log_prefix, e
+                        "%s %s endpoint not available (HTTP 404): %s", self._log_prefix, key, e
                     )
+                    return []
+                if _is_permission_error(e):
+                    logger.warning(
+                        "%s %s not permitted for this role (HTTP %s); keeping previous rows: %s",
+                        self._log_prefix,
+                        key,
+                        status,
+                        e,
+                    )
+                    self.restricted_fields.append(f"storage.{key}")
                     return []
                 raise
 
-        tasks = [(key, partial(safe_fetch_model, mc)) for key, mc in model_tasks]
+        tasks = [(key, partial(safe_fetch_model, key, mc)) for key, mc in model_tasks]
         results = run_tasks(tasks, parallel=self.parallel, max_workers=STORAGE_FETCH_WORKERS)
 
         return StorageInfo(

@@ -19,6 +19,9 @@ from pynetappfoundry.cache.refresher import (
     effective_workers,
 )
 from pynetappfoundry.models.ontap.cluster.model import OntapCluster, OntapClusterVersion
+from pynetappfoundry.models.ontap.private.cli.vserver.services.web.model import (
+    OntapSvmWebService,
+)
 
 MODULE = "pynetappfoundry.cache.refresher"
 
@@ -165,6 +168,55 @@ class TestRunSequential:
         )
         refresher.run(["c1"], workers=1, observer=_Observer())
         assert _history_count(history) == 2
+
+    def test_restricted_fields_keep_previous_rows(
+        self,
+        config: MagicMock,
+        dbs: tuple[ClusterMetadataDB, CacheHistoryDB],
+        patched_clients: dict[str, MagicMock],
+    ) -> None:
+        db, history = dbs
+        refresher = CacheRefresher(config, db, history)
+        service = OntapSvmWebService(vserver="svm1", name="sysmgr", enabled=True)
+
+        def with_service(name: str) -> CachedClusterMetadata:
+            md = _metadata(name)
+            md.storage.svm_web_services = [service]
+            return md
+
+        collect = patched_clients["collector"].return_value
+        collect.collect_all.side_effect = with_service
+        refresher.run(["c1"], workers=1, observer=_Observer())
+        assert _history_count(history) == 1
+
+        # The role is now refused: the fetch comes back empty and is flagged.
+        collect.collect_all.side_effect = lambda n: _metadata(n)
+        collect.restricted_fields = ["storage.svm_web_services"]
+        obs = _Observer()
+        summary = refresher.run(["c1"], workers=1, observer=obs)
+
+        assert summary.succeeded == 1
+        cached = db.get("c1")
+        assert cached is not None
+        assert cached.storage.svm_web_services == [service]
+        assert _history_count(history) == 1  # no "removed" change recorded
+        result = obs.finished[0][0]
+        assert result.warnings == (
+            "c1: storage.svm_web_services not permitted for this role; kept the previous rows",
+        )
+
+    def test_restricted_fields_without_previous_snapshot(
+        self,
+        config: MagicMock,
+        dbs: tuple[ClusterMetadataDB, CacheHistoryDB],
+        patched_clients: dict[str, MagicMock],
+    ) -> None:
+        patched_clients["collector"].return_value.restricted_fields = ["storage.cloud_targets"]
+        obs = _Observer()
+        CacheRefresher(config, *dbs).run(["c1"], workers=1, observer=obs)
+        assert obs.finished[0][0].warnings == (
+            "c1: storage.cloud_targets not permitted for this role; no previous rows to keep",
+        )
 
     def test_no_clients(
         self,

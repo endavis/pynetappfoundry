@@ -26,14 +26,17 @@ ONTAP also exposes CLI commands through its private CLI REST passthrough: `GET /
 
 1. **Collect CLI-only ONTAP data through the private CLI REST passthrough**, not SSH, when the command is available there. The `TypeMapping.api_endpoint` is the passthrough path (for example `/private/cli/vserver/services/web?fields=vserver,name,enabled`), so the generic `fetch()` → `get_all_records()` → `parse_api_response()` path collects it.
 2. **Hand-write the model and mapping at the URL-tree path** ([ADR-0007](0007-url-tree-model-registry.md)): `models/ontap/private/cli/<command path>/model.py` and `cache/ontap/private/cli/<command path>/mapping.py`.
-3. **Treat the fetch as optional.** If the call fails, the collector logs at debug level and stores an empty list, as it already does for `cloud_targets`.
+3. **Treat only "endpoint not available" as optional.** The two optional fetches are `cloud_targets` and `svm_web_services`. They are classified by the HTTP status of the failure:
+    - **HTTP 404** (the endpoint or private CLI command does not exist on this cluster): the collector logs at debug level and stores an empty list. This is the only case where "none exist" is true.
+    - **HTTP 401 or 403, or ONTAP error code 6691623** "User is not authorized for this operation", which the committed REST spec documents with HTTP 400 (a restricted role): the role cannot see the data, so an empty list would be false. The collector returns an empty list but flags the field in `MetadataCollector.restricted_fields`; the refresher copies that field's rows from the cluster's previous snapshot into the new one and warns on the console and in the log. Without a previous snapshot there is nothing to keep, and the warning says so. The refresh still succeeds, because a documented setup (a role without private CLI access) would otherwise never refresh.
+    - **Any other error** (timeout, 5xx, validation error, connection error): the phase fails like every other model, so the previous rows stay and the history records no removals.
 4. **Give records without a unique field a derived key field** for `nf cache cluster history diff`, filled by a model validator. `OntapSvmWebService.service_key` is `vserver/name`.
 
 ## Rationale
 
 - **REST over SSH.** The passthrough reuses the REST client, its credentials, pagination and parallel collection, and returns JSON. SSH would need credentials for SSH on every cluster and a text parser per command, as cloud metadata does.
 - **URL-tree placement.** Codegen writes only paths in the spec and never deletes files, so a hand-written model under `private/cli/` cannot be overwritten. The path still says where the data comes from, as ADR-0007 intends.
-- **Optional fetch.** Access to the private CLI depends on the user's role. One missing dataset should not abort the refresh of everything else.
+- **Optional fetch, narrowly.** Access to the private CLI depends on the user's role, so a refused role must not abort the refresh of everything else. But a transient failure or a refusal is not "none exist": storing an empty list made the history report every previous row as removed, then added again on the next good refresh (#1322).
 - **Derived key field, not a property.** `nf cache cluster history diff` requires its key to be a model field (`test_all_key_fields_exist_on_model`). Deriving it in a validator keeps it consistent with `vserver` and `name` even when it is loaded from the cache.
 
 ## Consequences
@@ -46,6 +49,7 @@ ONTAP also exposes CLI commands through its private CLI REST passthrough: `GET /
 ## Related Issues
 
 - Issue #866: collect SVM web services (vserver services web) into the cache
+- Issue #1322: only an unavailable endpoint is an optional empty fetch; a refused role keeps the previous rows
 
 ## Related Documentation
 

@@ -913,7 +913,11 @@ via [the codegen pipeline](#openapi-codegen-pipeline).
 `MetadataCollector` uses all-or-nothing collection semantics: every API phase
 must succeed completely or the entire collection is aborted — no partial cache
 updates. Cloud metadata is the only CLI-based phase and is optional (failure
-logs a warning but does not abort collection).
+logs a warning but does not abort collection). Two storage fetches, `cloud_targets`
+and `svm_web_services`, are optional only when the endpoint is not available (HTTP 404):
+they store an empty list. A refused role (HTTP 401/403 or ONTAP code 6691623) keeps the
+previous rows and warns; any other error fails the phase
+([ADR-0021](../decisions/0021-collect-cli-only-ontap-data-through-the-private-cli-rest-passthrough.md)).
 
 | Phase | Source | Required | Endpoints |
 |-------|--------|----------|-----------|

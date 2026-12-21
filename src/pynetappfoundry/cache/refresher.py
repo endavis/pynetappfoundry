@@ -108,6 +108,7 @@ class ClusterRefreshResult:
     cluster_name: str
     status: RefreshStatus
     error: Exception | None = None
+    warnings: tuple[str, ...] = ()
 
     @property
     def failure(self) -> str | None:
@@ -191,6 +192,33 @@ class _CollectResult:
     success: bool
     error: Exception | None
     no_clients: bool
+    warnings: tuple[str, ...] = ()
+
+
+def _keep_previous_rows(
+    cluster_name: str,
+    metadata: CachedClusterMetadata,
+    previous: CachedClusterMetadata | None,
+    fields: Sequence[str],
+) -> tuple[str, ...]:
+    """Copy *fields* (``group.attr`` paths) from *previous* into *metadata*.
+
+    A role refused those fetches (HTTP 401/403), so the empty result means
+    "unknown", not "none exist": storing it would make the history report every
+    previous row as removed. Returns one warning per field.
+    """
+    warnings: list[str] = []
+    for path in fields:
+        group, attr = path.split(".", 1)
+        if previous is not None:
+            setattr(getattr(metadata, group), attr, list(getattr(getattr(previous, group), attr)))
+            outcome = "kept the previous rows"
+        else:
+            outcome = "no previous rows to keep"
+        message = f"{cluster_name}: {path} not permitted for this role; {outcome}"
+        logger.warning("[%s] %s", cluster_name, message)
+        warnings.append(message)
+    return tuple(warnings)
 
 
 def _collect_cluster(
@@ -258,8 +286,12 @@ def _collect_cluster(
 
     error: Exception | None = None
     metadata: CachedClusterMetadata | None = None
+    warnings: tuple[str, ...] = ()
     try:
         metadata = collector.collect_all(cluster_name)
+        warnings = _keep_previous_rows(
+            cluster_name, metadata, previous_metadata, collector.restricted_fields
+        )
     except Exception as e:
         error = e
         logger.warning("[%s] Collection failed: %s", cluster_name, e)
@@ -282,6 +314,7 @@ def _collect_cluster(
         success=success,
         error=error,
         no_clients=False,
+        warnings=warnings,
     )
 
 
@@ -432,7 +465,7 @@ class CacheRefresher:
         else:
             try:
                 self._persist(collected)
-                result = ClusterRefreshResult(name, RefreshStatus.OK)
+                result = ClusterRefreshResult(name, RefreshStatus.OK, warnings=collected.warnings)
             except Exception as e:
                 logger.exception("Persist failed for cluster %s", name)
                 result = ClusterRefreshResult(name, RefreshStatus.PERSIST_FAILED, e)
