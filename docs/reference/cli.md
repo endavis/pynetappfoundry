@@ -679,6 +679,9 @@ nf reports html -f '{"bu":"Business","env":"Prod"}'
 
 # Generate the client locks Excel workbook
 nf reports locks --all
+# The workbook holds byte_range, share_level, op_lock and delegation locks. Offset and
+# Length are filled for byte_range only. A lock row that cannot be written is named on the
+# console and the command exits 1 after saving the report.
 
 # Generate the space-usage Excel workbook
 nf reports space-usage -f '{"env":"Prod"}'

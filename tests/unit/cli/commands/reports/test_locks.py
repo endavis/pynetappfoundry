@@ -12,6 +12,7 @@ import pytest
 from pynetappfoundry.cli.commands.reports.locks import _gather_lock_data
 from pynetappfoundry.models.ontap.protocols.locks.model import (
     OntapClientLock,
+    OntapClientLockByteLock,
     OntapClientLockShareLock,
     OntapClientLockVolume,
 )
@@ -291,3 +292,73 @@ class TestLocksReadBack:
         assert len({n.lower() for n in names}) == 4
         assert all(len(n) <= 31 for n in names)
         assert names[0] == "a" * 31
+
+
+class TestAllLockTypes:
+    """Every lock type in the specification is written; failures are reported."""
+
+    @staticmethod
+    def _gather(
+        tmp_path: Path, locks_data: list[OntapClientLock], dropped: list[str] | None = None
+    ) -> Any:
+        cfg = MagicMock()
+        wb = ExcelWorkbook(tmp_path / "out.xlsx")
+        with (
+            patch("pynetappfoundry.cli.commands.reports.locks.ONTAPAPIClient"),
+            patch("pynetappfoundry.cli.commands.reports.locks.QuerySet") as qs,
+        ):
+            qs.return_value.all.return_value = locks_data
+            _gather_lock_data("c1", {"ip": "1.1.1.1"}, cfg, wb, dropped)
+        return _read(wb, tmp_path, "c1")
+
+    def test_byte_range_row_has_offset_and_length(self, tmp_path: Path) -> None:
+        lock = _make_lock(type_="byte_range")
+        lock.byte_lock = OntapClientLockByteLock(exclusive=True, offset=4096, length=512)
+        ws = self._gather(tmp_path, [lock])
+        assert ws.cell(row=1, column=8).value == "Offset"
+        assert ws.cell(row=1, column=9).value == "Length"
+        assert ws.cell(row=2, column=3).value == "byte_range"
+        assert ws.cell(row=2, column=5).value == "exclusive"
+        assert ws.cell(row=2, column=8).value == 4096
+        assert ws.cell(row=2, column=9).value == 512
+
+    def test_delegation_row_and_empty_inapplicable_columns(self, tmp_path: Path) -> None:
+        lock = _make_lock(type_="delegation")
+        lock.delegation = "read"
+        ws = self._gather(tmp_path, [lock])
+        assert ws.cell(row=2, column=3).value == "delegation"
+        assert ws.cell(row=2, column=5).value == "read"
+        assert ws.cell(row=2, column=8).value is None
+        assert ws.cell(row=2, column=9).value is None
+
+    def test_non_byte_range_offset_is_empty_not_zero(self, tmp_path: Path) -> None:
+        ws = self._gather(tmp_path, [_make_lock()])
+        assert ws.cell(row=2, column=8).value is None
+
+    def test_unknown_type_is_counted_and_named(self, tmp_path: Path) -> None:
+        dropped: list[str] = []
+        with patch("pynetappfoundry.cli.commands.reports.locks.print_error") as pe:
+            self._gather(tmp_path, [_make_lock(type_="mystery"), _make_lock()], dropped)
+        assert len(dropped) == 1
+        assert "mystery" in dropped[0]
+        pe.assert_called_once()
+
+    def test_command_exits_nonzero_when_rows_dropped(self, tmp_path: Path) -> None:
+        from click.testing import CliRunner
+
+        from pynetappfoundry.cli.commands.reports.locks import locks
+
+        cfg = MagicMock()
+        cfg.get_clusters.return_value = {"c1": {"ip": "1.1.1.1"}}
+        cfg.output_dir = tmp_path
+        with (
+            patch("pynetappfoundry.cli.decorators.Config", return_value=cfg),
+            patch("pynetappfoundry.cli.commands.reports.locks.ONTAPAPIClient"),
+            patch("pynetappfoundry.cli.commands.reports.locks.QuerySet") as qs,
+        ):
+            qs.return_value.all.return_value = [_make_lock(), _make_lock(type_="mystery")]
+            result = CliRunner().invoke(locks, ["--all"], obj={})
+        assert result.exit_code != 0
+        assert "1 lock row(s)" in result.output
+        assert "mystery" in result.output
+        assert len(list(tmp_path.glob("locks_*.xlsx"))) == 1
