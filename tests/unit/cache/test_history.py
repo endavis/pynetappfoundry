@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import pytest
 from click.testing import CliRunner
@@ -328,6 +330,62 @@ class TestCacheHistoryDB:
         result = db.get_snapshot_at_date("test-cluster", "2024-01-01")
         assert result is None
 
+    def test_until_date_only_includes_same_utc_day(self, db: CacheHistoryDB) -> None:
+        """A date-only until covers changes recorded that UTC day (#1314)."""
+        db.record_change("test-cluster", None, '{"v": 1}', [])
+        today = datetime.now(UTC).strftime("%Y-%m-%d")
+        records = db.get_change_history(cluster_name="test-cluster", until=today)
+        assert len(records) == 1
+
+    def test_snapshot_date_only_finds_same_utc_day(self, db: CacheHistoryDB) -> None:
+        """A date-only snapshot date finds a snapshot recorded that UTC day (#1314)."""
+        db.record_change("test-cluster", None, '{"v": 1}', [])
+        today = datetime.now(UTC).strftime("%Y-%m-%d")
+        result = db.get_snapshot_at_date("test-cluster", today)
+        assert result is not None
+        assert result["after_json"] == '{"v": 1}'
+
+    def test_snapshot_date_only_prefers_same_day_over_earlier(self, db: CacheHistoryDB) -> None:
+        """An earlier-day snapshot is not returned in place of a same-day one."""
+        self._insert(db, "2026-12-18T09:00:00.000001+00:00", '{"v": 1}')
+        self._insert(db, "2026-12-19T12:15:14.031092+00:00", '{"v": 2}')
+        result = db.get_snapshot_at_date("test-cluster", "2026-12-19")
+        assert result is not None
+        assert result["after_json"] == '{"v": 2}'
+
+    def test_until_with_time_stays_exact(self, db: CacheHistoryDB) -> None:
+        """A time-bearing until is not widened to the end of the day."""
+        self._insert(db, "2026-12-19T12:15:14.031092+00:00", '{"v": 1}')
+        before = db.get_change_history(until="2026-12-19T12:00:00+00:00")
+        assert before == []
+        at = db.get_change_history(until="2026-12-19T12:15:14.031092+00:00")
+        assert len(at) == 1
+        assert db.get_snapshot_at_date("test-cluster", "2026-12-19T12:00:00+00:00") is None
+
+    def test_until_date_only_excludes_next_day(self, db: CacheHistoryDB) -> None:
+        """A date-only until does not reach into the following UTC day."""
+        self._insert(db, "2026-12-20T00:00:00+00:00", '{"v": 1}')
+        assert db.get_change_history(until="2026-12-19") == []
+
+    def test_since_date_only_includes_that_day(self, db: CacheHistoryDB) -> None:
+        """A date-only since means from 00:00 UTC of that day, inclusive."""
+        self._insert(db, "2026-12-19T00:00:00+00:00", '{"v": 1}')
+        self._insert(db, "2026-12-18T23:59:59.999999+00:00", '{"v": 0}')
+        records = db.get_change_history(since="2026-12-19")
+        assert len(records) == 1
+
+    @staticmethod
+    def _insert(db: CacheHistoryDB, changed_at: str, after_json: str) -> None:
+        db.conn.execute(
+            """
+            INSERT INTO cache_changes
+            (cluster_name, changed_at, before_json, after_json, summary_json)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            ("test-cluster", changed_at, None, after_json, "[]"),
+        )
+        db.conn.commit()
+
 
 class TestHistoryIntegration:
     """Integration tests for history tracking during cache operations."""
@@ -525,6 +583,74 @@ class TestHistoryCLI:
         # Should handle empty/missing data gracefully
         data: dict[str, object] = {}
         _display_snapshot_summary(data)
+
+
+class TestSnapshotRestoreCLI:
+    """snapshot --restore behaviour (#1314)."""
+
+    @pytest.fixture
+    def config_dir(self, tmp_path: Path) -> Path:
+        cfg = tmp_path / "config"
+        cfg.mkdir()
+        (cfg / "settings.toml").write_text(
+            '[ontapapi]\n[ontapapi.general]\nbase_api_path = "/api"\n'
+        )
+        return cfg
+
+    def _args(self, config_dir: Path, *extra: str) -> list[str]:
+        return [
+            "-c",
+            str(config_dir),
+            "cache",
+            "cluster",
+            "history",
+            "snapshot",
+            "c1",
+            "--date",
+            "2026-12-19",
+            *extra,
+        ]
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
+    def test_restore_with_json_format_is_usage_error(
+        self, mock_db_class: MagicMock, config_dir: Path
+    ) -> None:
+        from pynetappfoundry.cli.main import nf
+
+        with patch("pynetappfoundry.cache.ClusterMetadataDB") as mock_cache:
+            result = CliRunner().invoke(nf, self._args(config_dir, "--restore", "--format", "json"))
+        assert result.exit_code == 2
+        assert "--restore" in result.output
+        mock_db_class.assert_not_called()
+        mock_cache.assert_not_called()
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
+    def test_restore_prints_full_timestamp(
+        self, mock_db_class: MagicMock, config_dir: Path
+    ) -> None:
+        from pynetappfoundry.cli.main import nf
+
+        stamp = "2026-12-19T12:15:14.031092+00:00"
+        mock_db_class.return_value.get_snapshot_at_date.return_value = {
+            "id": 7,
+            "changed_at": stamp,
+            "after_json": '{"cache_version": 3}',
+        }
+        with (
+            patch(
+                "pynetappfoundry.cli.commands.cache.cluster.history.is_schema_compatible",
+                return_value=True,
+            ),
+            patch("pynetappfoundry.cache.CachedClusterMetadata") as mock_meta,
+            patch("pynetappfoundry.cache.ClusterMetadataDB") as mock_cache,
+        ):
+            result = CliRunner().invoke(
+                nf, self._args(config_dir, "--restore"), catch_exceptions=False
+            )
+        assert result.exit_code == 0
+        assert stamp in result.output
+        mock_meta.model_validate.assert_called_once()
+        mock_cache.return_value.set.assert_called_once()
 
 
 class TestHistoryPreservation:

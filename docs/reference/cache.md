@@ -574,6 +574,10 @@ nf cache cluster history list --since 2024-01-01 --until 2024-06-30
 nf cache cluster history list -n 50 --offset 20
 ```
 
+Stored timestamps are UTC. A date-only `--since` means from 00:00 UTC of that
+day; a date-only `--until` (or snapshot `--date`) includes the whole UTC day,
+through 23:59:59.999999 UTC. A value with a time is compared exactly.
+
 ### View change details
 
 ```bash
@@ -603,6 +607,9 @@ nf cache cluster history snapshot cluster1 -d 2024-06-01T12:00:00 --format json
 # Restore cache to a previous state
 nf cache cluster history snapshot cluster1 -d 2024-01-15 --restore
 ```
+
+`--restore` cannot be combined with `--format json` (usage error, exit 2). The
+restore message prints the snapshot's full timestamp.
 
 ### Query cached data (`nf data find`)
 
