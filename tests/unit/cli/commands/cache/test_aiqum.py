@@ -161,11 +161,18 @@ class TestClear:
         assert result.exit_code == 0
         assert _instances(seeded) == ["aiq2"]
 
-    def test_missing_instance(self, runner: CliRunner, seeded: Path) -> None:
+    def test_unknown_instance_exits_2(self, runner: CliRunner, seeded: Path) -> None:
         result = _run(runner, seeded, "clear", "nope", "-y")
+        assert result.exit_code == 2
+        assert "not in the configuration" in result.output
+        assert _instances(seeded) == ["aiq1", "aiq2"]
+
+    def test_configured_but_uncached_instance_warns(
+        self, runner: CliRunner, config_dir: Path
+    ) -> None:
+        result = _run(runner, config_dir, "clear", "aiq1", "-y")
         assert result.exit_code == 0
         assert "No cached data found" in result.output
-        assert _instances(seeded) == ["aiq1", "aiq2"]
 
     def test_all_force(self, runner: CliRunner, seeded: Path) -> None:
         result = _run(runner, seeded, "clear", "--all", "-y")

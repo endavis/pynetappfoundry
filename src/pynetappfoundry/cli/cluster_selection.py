@@ -175,7 +175,9 @@ def resolve_clusters(
     cached cluster that is no longer configured is accepted, so it can still be
     cleared). Without it (commands that work on configured clusters) names
     are checked against the configuration and ``--all`` means every configured
-    cluster. ``--filter`` always matches against the configuration.
+    cluster. ``--filter`` always matches against the configuration. A command
+    that fetches live must not pass ``cached_names`` for ``--all``: see
+    ``resolve_cached_clusters``.
 
     Args:
         config: Loaded configuration.
@@ -232,6 +234,10 @@ def resolve_cached_clusters(
     clusters with cached data and selected clusters that are configured but not
     cached. A warning names each uncached cluster.
 
+    With ``live`` and ``--all`` the target is every configured cluster, not
+    every cached one, since a live fetch does not need the cache. ``--cluster``
+    with ``live`` still accepts a cached or configured name.
+
     Args:
         config: Loaded configuration.
         selection: The validated selection.
@@ -245,6 +251,8 @@ def resolve_cached_clusters(
     Raises:
         CliError: (exit 2) as ``resolve_clusters`` does.
     """
+    if live and selection.select_all:
+        return CachedSelection(names=tuple(resolve_clusters(config, selection)))
     resolved = list(resolve_clusters(config, selection, cached_names=cached_names))
     if live or selection.select_all:
         return CachedSelection(names=tuple(resolved))

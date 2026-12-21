@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -11,7 +12,7 @@ from click.testing import CliRunner
 
 from pynetappfoundry.cache import CachedClusterMetadata
 from pynetappfoundry.cache.db import all_realtime_attrs
-from pynetappfoundry.cli.commands.cache.cluster.show import _strip_realtime_fields
+from pynetappfoundry.cli.commands.cache.cluster.show import SECTION_CHOICES, _strip_realtime_fields
 from pynetappfoundry.cli.main import nf
 from pynetappfoundry.models.ontap.cloud.metadata.model import CloudMetadata
 
@@ -184,6 +185,115 @@ base_api_path = "/api"
         assert result.exit_code == 0
         assert '"cluster_name"' in result.output
         assert '"AWS"' in result.output
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.show.ClusterMetadataDB")
+    def test_show_json_section_only(
+        self,
+        mock_db_class: MagicMock,
+        runner: CliRunner,
+        mock_config_dir: Path,
+        sample_metadata: CachedClusterMetadata,
+    ) -> None:
+        """--section limits JSON output to that section's data."""
+        mock_db_class.return_value.get.return_value = sample_metadata
+        result = runner.invoke(
+            nf,
+            [
+                "-c",
+                str(mock_config_dir),
+                "cache",
+                "cluster",
+                "show",
+                "test-cluster",
+                "-s",
+                "cloud",
+                "--format",
+                "json",
+            ],
+        )
+        assert result.exit_code == 0
+        data = json.loads(result.stdout)
+        assert isinstance(data, list)
+        assert data[0]["provider"] == "AWS"
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.show.ClusterMetadataDB")
+    def test_show_json_without_section_is_full_dump(
+        self,
+        mock_db_class: MagicMock,
+        runner: CliRunner,
+        mock_config_dir: Path,
+        sample_metadata: CachedClusterMetadata,
+    ) -> None:
+        mock_db_class.return_value.get.return_value = sample_metadata
+        result = runner.invoke(
+            nf,
+            [
+                "-c",
+                str(mock_config_dir),
+                "cache",
+                "cluster",
+                "show",
+                "test-cluster",
+                "--format",
+                "json",
+            ],
+        )
+        assert json.loads(result.stdout)["cluster_name"] == "test-cluster"
+
+    def test_section_choices_are_stored_fields(self) -> None:
+        """Choices are the stored sections: no licenses/ha, but license_packages etc."""
+        assert "licenses" not in SECTION_CHOICES
+        assert "ha" not in SECTION_CHOICES
+        for name in ("license_packages", "mediator", "protocols", "console", "cloud"):
+            assert name in SECTION_CHOICES
+        for name in ("cluster_name", "cached_at", "cache_version"):
+            assert name not in SECTION_CHOICES
+
+    def test_section_choices_match_model_fields(self) -> None:
+        """The literal choices stay in step with the cached model."""
+        metadata = {"cluster_name", "cached_at", "cache_version"}
+        assert set(SECTION_CHOICES) == set(CachedClusterMetadata.model_fields) - metadata
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.show.ClusterMetadataDB")
+    @pytest.mark.parametrize("section", ["licenses", "ha"])
+    def test_removed_section_is_rejected(
+        self,
+        mock_db_class: MagicMock,
+        runner: CliRunner,
+        mock_config_dir: Path,
+        section: str,
+    ) -> None:
+        result = runner.invoke(
+            nf,
+            ["-c", str(mock_config_dir), "cache", "cluster", "show", "c", "-s", section],
+        )
+        assert result.exit_code == 2
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.show.ClusterMetadataDB")
+    def test_show_license_packages_section(
+        self,
+        mock_db_class: MagicMock,
+        runner: CliRunner,
+        mock_config_dir: Path,
+        sample_metadata: CachedClusterMetadata,
+    ) -> None:
+        mock_db_class.return_value.get.return_value = sample_metadata
+        result = runner.invoke(
+            nf,
+            [
+                "-c",
+                str(mock_config_dir),
+                "cache",
+                "cluster",
+                "show",
+                "test-cluster",
+                "-s",
+                "license_packages",
+                "--format",
+                "json",
+            ],
+        )
+        assert result.exit_code == 0
 
     def test_show_config_not_found(self, runner: CliRunner, tmp_path: Path) -> None:
         """Test show with missing config directory."""
