@@ -76,7 +76,6 @@ def _run(
     *,
     mapping: TypeMapping | None = None,
     placeholders: list[str] | None = None,
-    encode: bool = False,
     max_parents: int | None = None,
     fail_on: str | None = None,
     error: Exception | None = None,
@@ -96,7 +95,6 @@ def _run(
         query_parents=query_parents,
         fetch_child=fetch_child,
         log_prefix="Test",
-        encode=encode,
         max_parents=max_parents,
     )
 
@@ -109,20 +107,15 @@ class TestFetchPerParent:
         assert calls == [{"key": "a"}, {"key": "b"}]
         assert [r["key"] for r in out] == ["a", "a-2", "b", "b-2"]
 
-    def test_encode_off_passes_raw_value(self) -> None:
+    def test_always_percent_encodes(self) -> None:
         calls: list[dict[str, str]] = []
-        _run([PerParentParent(key="a,b")], calls)
-        assert calls == [{"key": "a,b"}]
-
-    def test_encode_on_percent_encodes(self) -> None:
-        calls: list[dict[str, str]] = []
-        _run([PerParentParent(key="a,b/c")], calls, encode=True)
-        assert calls == [{"key": "a%2Cb%2Fc"}]
+        _run([PerParentParent(key="a,b/c?d#e%")], calls)
+        assert calls == [{"key": "a%2Cb%2Fc%3Fd%23e%25"}]
 
     def test_encode_failure_raises(self) -> None:
         calls: list[dict[str, str]] = []
         with pytest.raises(ValueError, match=r"\.\."):
-            _run([PerParentParent(key=".."), PerParentParent(key="ok")], calls, encode=True)
+            _run([PerParentParent(key=".."), PerParentParent(key="ok")], calls)
         assert calls == []
 
     def test_no_cap_by_default(self) -> None:

@@ -39,7 +39,6 @@ def fetch_per_parent(
     query_parents: Callable[[TypeMapping, RoutingDecision], Sequence[BaseModel]],
     fetch_child: Callable[[dict[str, str]], list[Any]],
     log_prefix: str,
-    encode: bool = False,
     max_parents: int | None = None,
 ) -> list[Any]:
     """Fetch *mapping* once per parent and return the concatenated raw records.
@@ -49,8 +48,10 @@ def fetch_per_parent(
     :class:`RoutingDecision` covering all its fields.  Each usable parent
     (``SKIP_PARENT`` is logged for one without an identifier) fills the
     placeholders; *fetch_child* is called with that ``path_params`` dict.
-    With *encode*, the values are validated and percent-encoded first, inside
-    the guarded block; an unusable value raises like a failed request.
+    The values are validated and percent-encoded first (#1324), outside the
+    guarded block: an unusable value (empty, ``.`` or ``..``) raises
+    :class:`ValueError` instead of being skipped, so a result is never silently
+    short.  The encoded ``path_params`` are substituted verbatim by the client.
 
     A parent whose child request answers HTTP 404 (it vanished between the
     two requests) is logged as ``CHILD_PARENT_GONE`` and skipped; any other
@@ -86,10 +87,11 @@ def fetch_per_parent(
 
     results: list[Any] = []
     for parent, values in usable:
+        # An unusable value (empty, "." or "..") raises: a result must never be short.
+        path_params = caller_path_params(
+            mapping, placeholders, dict(zip(placeholders, values, strict=True))
+        )
         try:
-            path_params = dict(zip(placeholders, values, strict=True))
-            if encode:
-                path_params = caller_path_params(mapping, placeholders, path_params)
             results.extend(fetch_child(path_params))
         except Exception as e:
             if not is_vanished_parent(e):

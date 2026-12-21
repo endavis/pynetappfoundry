@@ -21,6 +21,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from pynetappfoundry.utils.dict_path import PathNotFoundError, get_nested_value, set_nested_value
+from pynetappfoundry.utils.path_encoding import encode_path_value
 
 logger = logging.getLogger(__name__)
 
@@ -327,6 +328,10 @@ class TypeMapping:
                 keys.add(first_segment)
         return sorted(keys)
 
+    def _encode_parent_value(self, value: str) -> str:
+        """Return *value* validated and percent-encoded for this mapping's path."""
+        return encode_path_value(value, label=f"{self.name}: parent id value")
+
     def build_parameterized_url(self, parent_id: str | tuple[str, ...]) -> str:
         """Build a parameterized endpoint URL by substituting placeholders.
 
@@ -335,18 +340,24 @@ class TypeMapping:
         appends explicit-fetch fields the same way
         :meth:`build_collection_url` does.
 
+        Every value is validated and percent-encoded here, once, with
+        :func:`~pynetappfoundry.utils.path_encoding.encode_path_value` (#1324),
+        so pass raw values: a value such as ``a/b?c`` stays one path segment.
+
         Args:
-            parent_id: The parent identifier value, or one value per placeholder.
+            parent_id: The raw parent identifier value, or one per placeholder.
 
         Returns:
             Fully resolved endpoint URL.
 
         Raises:
-            ValueError: If a tuple's length differs from the placeholder count.
+            ValueError: If a tuple's length differs from the placeholder count,
+                or a value is empty, ``.`` or ``..``.
         """
         parts = self.api_endpoint.split("?", 1)
         if isinstance(parent_id, str):
-            path = re.sub(r"\{[^}]+\}", lambda _m: parent_id, parts[0], count=1)
+            encoded = self._encode_parent_value(parent_id)
+            path = re.sub(r"\{[^}]+\}", lambda _m: encoded, parts[0], count=1)
         else:
             count = len(re.findall(r"\{[^}]+\}", parts[0]))
             if len(parent_id) != count:
@@ -354,7 +365,7 @@ class TypeMapping:
                     f"{self.name}: {len(parent_id)} values for {count} placeholders "
                     f"in {self.api_endpoint}"
                 )
-            values = iter(parent_id)
+            values = iter([self._encode_parent_value(v) for v in parent_id])
             path = re.sub(r"\{[^}]+\}", lambda _m: next(values), parts[0])
 
         if len(parts) == 1:

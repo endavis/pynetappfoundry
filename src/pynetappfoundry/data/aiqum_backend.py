@@ -22,7 +22,6 @@ from __future__ import annotations
 import logging
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, TypeVar
-from urllib.parse import quote
 
 import requests
 from pydantic import BaseModel
@@ -35,6 +34,7 @@ from pynetappfoundry.data._path_params import placeholders as _placeholders
 from pynetappfoundry.data._per_parent import fetch_per_parent
 from pynetappfoundry.data.backends import Backend
 from pynetappfoundry.utils.dict_path import PathNotFoundError, get_nested_value
+from pynetappfoundry.utils.path_encoding import encode_path_value
 
 if TYPE_CHECKING:
     from pynetappfoundry.cache.aiqum_db import AiqumCacheDB
@@ -322,7 +322,6 @@ class AiqumBackend(Backend):
             query_parents=query_parents,
             fetch_child=fetch_child,
             log_prefix=f"AiqumBackend<{mapping.name}>",
-            encode=True,
             max_parents=max_parents,
         )
         return self._parse_records(model_class, mapping, records, decision.live_fields)
@@ -368,7 +367,10 @@ class AiqumBackend(Backend):
         """
         field = str(mapping.identifier_field)
         try:
-            response = client.call_endpoint(item_path, path_params={field: quote(value, safe="")})
+            response = client.call_endpoint(
+                item_path,
+                path_params={field: encode_path_value(value, label=f"{{{field}}}")},
+            )
         except requests.HTTPError as exc:
             if exc.response is not None and exc.response.status_code == 404:
                 logger.debug("AiqumBackend %s: %s answered 404: no record", mapping.name, item_path)

@@ -17,7 +17,6 @@ from __future__ import annotations
 import logging
 import re
 from typing import Any, TypeVar
-from urllib.parse import quote
 
 from pydantic import BaseModel
 
@@ -26,6 +25,7 @@ from pynetappfoundry.cache.field_mapping import TypeMapping, parse_api_record
 from pynetappfoundry.clients.openapi import APIWrapper
 from pynetappfoundry.core.models import RetryConfig
 from pynetappfoundry.utils.dict_path import set_nested_value as _set_nested
+from pynetappfoundry.utils.path_encoding import encode_path_value
 
 logger = logging.getLogger(__name__)
 
@@ -317,23 +317,40 @@ class Mutation:
             raise ValueError(
                 f"Path parameters {sorted(given)} do not match placeholders {sorted(placeholders)}."
             )
-        return {k: quote(str(v), safe="") for k, v in (path_params or {}).items()}
+        return {
+            k: encode_path_value(v, label=f"path parameter {{{k}}}")
+            for k, v in (path_params or {}).items()
+        }
+
+    def _find_item_template(self) -> tuple[str, str] | None:
+        """Return the item path template and its placeholder name, or ``None``.
+
+        Looks for ``<collection>/{<placeholder>}`` in the client's spec paths.
+        ``None`` means the client has no spec dict or the spec declares no such
+        path; nothing is raised for either.
+        """
+        spec = getattr(self._client, "api_spec", None)
+        if not isinstance(spec, dict):
+            return None
+        pattern = re.compile(rf"^{re.escape(self._collection_path())}/\{{([^}}/]+)\}}$")
+        for candidate in spec.get("paths", {}):
+            match = pattern.match(candidate)
+            if match:
+                return candidate, match.group(1)
+        return None
 
     def _item_template(self) -> tuple[str, str]:
         """Return the DII item path template and its placeholder name.
 
-        Looks for ``<collection>/{<placeholder>}`` in the client's spec paths.
-
         Raises:
             ValueError: If the spec declares no such item path.
         """
-        collection = self._collection_path()
-        pattern = re.compile(rf"^{re.escape(collection)}/\{{([^}}/]+)\}}$")
-        for candidate in self._client.api_spec.get("paths", {}):
-            match = pattern.match(candidate)
-            if match:
-                return candidate, match.group(1)
-        raise ValueError(f"The API spec declares no item path under '{collection}'.")
+        found = self._find_item_template()
+        if found is None:
+            raise ValueError(
+                f"The API spec declares no item path under '{self._collection_path()}'."
+            )
+        return found
 
     def _update_method(self) -> str:
         """Return PATCH if the DII item path declares it, else PUT.
@@ -349,18 +366,31 @@ class Mutation:
         raise ValueError(f"The API spec declares neither PATCH nor PUT for '{template}'.")
 
     def _item_call(self, item_id: str, method: str, body: dict[str, Any] | None) -> Any:
-        """Call the item endpoint for *item_id* with *method*."""
-        if self._is_dii():
-            template, placeholder = self._item_template()
+        """Call the item endpoint for *item_id* with *method*.
+
+        *item_id* is validated and percent-encoded once, here (#1324); an empty
+        id, ``.`` or ``..`` raises :class:`ValueError` before any request.  Both
+        APIs go through the spec's item template (``<collection>/{placeholder}``)
+        so body validation runs.  An ONTAP model whose spec declares no item
+        template, or a client with no spec at all, falls back to the literal
+        ``<collection>/<encoded id>`` path (no body validation, as before).
+
+        Raises:
+            ValueError: If *item_id* is empty, ``.`` or ``..``.
+        """
+        encoded = encode_path_value(item_id, label="item id")
+        found = self._item_template() if self._is_dii() else self._find_item_template()
+        if found is None:
             return self._client.call_endpoint(
-                template,
+                f"{self._collection_path()}/{encoded}",
                 method=method,
-                path_params={placeholder: item_id},
                 body=body,
             )
+        template, placeholder = found
         return self._client.call_endpoint(
-            f"{self._collection_path()}/{item_id}",
+            template,
             method=method,
+            path_params={placeholder: encoded},
             body=body,
         )
 

@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import re
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote
+
+from pynetappfoundry.utils.path_encoding import encode_path_value
 
 if TYPE_CHECKING:
     from pynetappfoundry.cache.field_mapping import TypeMapping
@@ -26,9 +27,9 @@ def caller_path_params(
     """Validate and percent-encode caller-supplied *path_params* (#990).
 
     Raises :class:`ValueError` for an unknown key, a missing placeholder, or a
-    value that is empty, ``.`` or ``..``.  Every value is ``str()``-ed and
-    quoted with no safe characters, so the requested path never gains a ``{``,
-    ``}``, ``/``, ``?`` or ``#`` from a value.
+    value that is empty, ``.`` or ``..``.  Each value goes through
+    :func:`~pynetappfoundry.utils.path_encoding.encode_path_value`, the one
+    shared encoder (#1324).
     """
     valid = ", ".join("{" + p + "}" for p in placeholders) or "(none)"
     unknown = [key for key in path_params if key not in placeholders]
@@ -45,11 +46,7 @@ def caller_path_params(
             f"{mapping.name}: path_params is missing value(s) for {names} in {mapping.api_endpoint}"
         )
         raise ValueError(msg)
-    encoded: dict[str, str] = {}
-    for key, value in path_params.items():
-        text = str(value)
-        if text in ("", ".", ".."):
-            msg = f"{mapping.name}: path_params value for {{{key}}} must not be {text!r}"
-            raise ValueError(msg)
-        encoded[key] = quote(text, safe="")
-    return encoded
+    return {
+        key: encode_path_value(value, label=f"{mapping.name}: path_params value for {{{key}}}")
+        for key, value in path_params.items()
+    }

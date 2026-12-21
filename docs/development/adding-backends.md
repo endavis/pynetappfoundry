@@ -494,7 +494,8 @@ Some endpoints require a parent identifier in the URL path (e.g.,
   endpoints with two or more placeholders. Use
   `TypeMapping.effective_parent_id_fields()` to read whichever is set.
 
-`OntapBackend` handles these with `build_parameterized_url()` and
+`OntapBackend` handles these with `build_parameterized_url()` (which validates and
+percent-encodes each parent value once, so pass raw values) and
 grouped-by-parent batch fetching. Your backend must implement equivalent
 logic if your API has nested resource endpoints.
 
@@ -631,7 +632,7 @@ HAL `records` envelope that also caches three collections. **ADR:** [ADR-0026](.
 | Pagination | `AIQUMAPIClient.get_all_records` follows `_links.next.href` |
 | Targeting | `cluster=` is the `[aiqums]` instance name; one client cached per name |
 | Singletons | `response_shape="singleton"` uses `call_endpoint` and wraps the dict as `[response]` |
-| Placeholders | `supports_path_params = True`: caller `path_params` are validated and encoded by the shared `src/pynetappfoundry/data/_path_params.py` (also used by DII). Without `path_params`, a mapping with a `parent_mapping` is fetched once per parent through the shared `src/pynetappfoundry/data/_per_parent.py` `fetch_per_parent` (also used by DII; AIQUM adds `encode=True` and the `max_parent_requests` cap, [#1057](https://github.com/endavis/pynetappfoundry/issues/1057)); one without a parent raises `ValueError` before any client is built |
+| Placeholders | `supports_path_params = True`: caller `path_params` are validated and encoded by the shared `src/pynetappfoundry/data/_path_params.py` (also used by DII). Without `path_params`, a mapping with a `parent_mapping` is fetched once per parent through the shared `src/pynetappfoundry/data/_per_parent.py` `fetch_per_parent` (also used by DII, which validates and encodes every parent value there; AIQUM adds the `max_parent_requests` cap, [#1057](https://github.com/endavis/pynetappfoundry/issues/1057)); one without a parent raises `ValueError` before any client is built |
 
 The models and mappings are generated with `doit models_generate --api=aiqum` and covered by
 `doit models_generate_check`. User-facing usage is in [AIQUM API](../usage/aiqum-api.md#datasource).
