@@ -266,12 +266,14 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
     @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.setup_logger")
     def test_refresh_displays_log_path(
         self,
         mock_setup_logger: MagicMock,
         mock_db_class: MagicMock,
+        mock_history_db_class: MagicMock,
         mock_collector_class: MagicMock,
         mock_cli_class: MagicMock,
         mock_api_class: MagicMock,
@@ -287,14 +289,20 @@ enc = "cGFzc3dvcmQ="
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
 
+        mock_history_db = MagicMock()
+        mock_history_db.get_latest_snapshot.return_value = None
+        mock_history_db_class.return_value = mock_history_db
+
         mock_collector = MagicMock()
-        mock_collector.collect_all.return_value = MagicMock()
+        mock_collector.collect_all.return_value = MagicMock(cluster_name="test-cluster")
         mock_collector_class.return_value = mock_collector
 
         result = runner.invoke(
             nf,
             ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "--all"],
         )
+
+        assert result.exit_code == 0, result.output
 
         # rich wraps the long path, so compare with the whitespace removed
         flat = "".join(result.output.split())
