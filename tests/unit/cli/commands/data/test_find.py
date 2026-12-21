@@ -85,6 +85,7 @@ base_api_path = "/api"
         """Test single cluster query with --where filter returns matching results."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
         mock_resolve.return_value = OntapNodeResponse
 
         mock_builder.__iter__ = MagicMock(return_value=iter(sample_nodes[:2]))
@@ -178,6 +179,7 @@ base_api_path = "/api"
         """Test --fields projects only requested fields."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
         mock_resolve.return_value = OntapNodeResponse
 
         builder = MagicMock()
@@ -221,6 +223,7 @@ base_api_path = "/api"
         """Test --json output is valid JSON."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
         mock_resolve.return_value = OntapNodeResponse
 
         builder = MagicMock()
@@ -268,6 +271,7 @@ base_api_path = "/api"
         """Test --csv output has header and data rows."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
         mock_resolve.return_value = OntapNodeResponse
 
         builder = MagicMock()
@@ -314,6 +318,7 @@ base_api_path = "/api"
         """Test --count outputs match count per cluster."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
         mock_resolve.return_value = OntapNodeResponse
 
         builder = MagicMock()
@@ -354,6 +359,7 @@ base_api_path = "/api"
         """Test exit code 0 when no matches found."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
         mock_resolve.return_value = OntapNodeResponse
 
         builder = MagicMock()
@@ -395,6 +401,7 @@ base_api_path = "/api"
         """Test exit code 1 when matches found."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
         mock_resolve.return_value = OntapNodeResponse
 
         builder = MagicMock()
@@ -467,6 +474,7 @@ base_api_path = "/api"
         """Test multiple --where expressions are AND-joined."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
         mock_resolve.return_value = OntapNodeResponse
 
         builder = MagicMock()
@@ -527,6 +535,7 @@ base_api_path = "/api"
         """Test default fields include name, uuid, and where field paths."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
         mock_resolve.return_value = OntapNodeResponse
 
         builder = MagicMock()
@@ -578,6 +587,7 @@ base_api_path = "/api"
 
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "prod-cluster"}]
         mock_resolve.return_value = OntapNodeResponse
 
         builder = MagicMock()
@@ -621,6 +631,7 @@ base_api_path = "/api"
         """Test --count with zero matches gives exit code 0."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
         mock_resolve.return_value = OntapNodeResponse
 
         builder = MagicMock()
@@ -714,6 +725,7 @@ base_api_path = "/api"
         """Test --live routes through DataSource with source='live'."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
         mock_resolve.return_value = OntapNodeResponse
 
         builder = MagicMock()
@@ -835,6 +847,7 @@ base_api_path = "/api"
         """Test --live combined with --count works correctly."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
         mock_resolve.return_value = OntapNodeResponse
 
         builder = MagicMock()

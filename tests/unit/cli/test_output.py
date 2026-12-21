@@ -301,4 +301,4 @@ class TestCommandStreams:
             )
         assert result.exit_code == 0, result.output
         assert "No cached clusters found" in result.stderr
-        assert result.stdout == ""
+        assert result.stdout == "{}\n"

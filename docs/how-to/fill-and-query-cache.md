@@ -81,6 +81,7 @@ nf cache cluster refresh --all --parallel-clusters 8
 - `-f` selects the matching clusters on its own. Combined with `--all` or `-C`, it stops with `Use only one of --cluster/-C, --filter/-f and --all/-a.` and exits 2.
 - `--parallel-clusters` sets how many clusters are processed at once. The default is 4; `1` makes the run strictly sequential.
 - A filter that matches no configured cluster exits 2 with `Filter ... matches no configured cluster.` An empty filter `{}` and non-string filter values also exit 2.
+- `nf data query|find|compliance` and `nf cache cluster clear` read the cache. A `-C` name that is neither cached nor configured exits 2 with `No cached data found for cluster 'X', and it is not in the configuration.` A configured cluster with no cached data gets the warning `No cached data found for cluster 'X'.`; the cached clusters are still processed, then the run exits 2 (`data find`, `data compliance`) or 1 (`data query`, `cache cluster clear`).
 
 ### 3. Check how fresh it is
 
@@ -303,7 +304,8 @@ nf data query -C cluster1 cluster.version.full
 | `Cluster 'cluster9' not found in configuration.` followed by `Available clusters: ...` | The name is not in the inventory | Use one of the listed names. |
 | `Select clusters with --cluster/-C, --filter/-f or --all/-a.` (exit 2) | `nf cache cluster refresh` with no selector | Name a cluster with `-C`, or add `-f` or `--all`. |
 | `Use only one of --cluster/-C, --filter/-f and --all/-a.` (exit 2) | Two selectors together, such as `-C cluster1 -f ...` | Keep one of them. |
-| `No cached data for cluster 'cluster3', skipping.` then `No results found.` (exit 1) | The cluster has never been refreshed | `nf cache cluster refresh -C cluster3`. |
+| `No cached data found for cluster 'cluster3'.` then `No results found.` (exit 1) | The cluster is configured but has never been refreshed | `nf cache cluster refresh -C cluster3`. |
+| `No cached data found for cluster 'cluster9', and it is not in the configuration.` (exit 2) | The name is mistyped | Use a name from the hint. |
 | `cluster1: Path 'nodes[*].model' not found at 'nodes[0].model': key not found` (exit 0 when another field in the query is found, 1 when none is) | The path does not exist; the field is `model_` | Look the path up with `nf cache schema --flat`. |
 | `cluster1: Path 'volumes["state=online"].size' not found at 'volumes': key not found` (exit 1) | The path starts at the wrong level; volumes are under `storage` | Use `storage.volumes["state=online"].size`. |
 | `Select clusters with --cluster/-C, --filter/-f or --all/-a.` (exit 2) or `Must specify at least one FIELD to query` | The command is missing its target or its field | Give `-C CLUSTER` (or `--all`, or `-f`) and at least one field. |

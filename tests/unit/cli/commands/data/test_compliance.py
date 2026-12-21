@@ -103,6 +103,7 @@ severity = "error"
         """Test compliance check on a single cluster with violations."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "cluster1"}]
         mock_load_rules.return_value = sample_rules
         mock_get_overrides.return_value = {}
         mock_merge.return_value = sample_rules
@@ -180,6 +181,7 @@ severity = "error"
 
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "prod-cluster"}]
         mock_load_rules.return_value = sample_rules
         mock_get_overrides.return_value = {}
         mock_merge.return_value = sample_rules
@@ -220,6 +222,7 @@ severity = "error"
         """Test --check runs only the named rule."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "cluster1"}]
         mock_load_rules.return_value = sample_rules
         mock_get_overrides.return_value = {}
         mock_merge.return_value = sample_rules
@@ -263,6 +266,7 @@ severity = "error"
         """Test --json output is valid JSON."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "cluster1"}]
         mock_load_rules.return_value = sample_rules
         mock_get_overrides.return_value = {}
         mock_merge.return_value = sample_rules
@@ -307,6 +311,7 @@ severity = "error"
         """Test --csv output has header and data rows."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "cluster1"}]
         mock_load_rules.return_value = sample_rules
         mock_get_overrides.return_value = {}
         mock_merge.return_value = sample_rules
@@ -340,6 +345,7 @@ severity = "error"
         """Test exit code 0 when no violations found."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "cluster1"}]
         mock_load_rules.return_value = sample_rules
         mock_get_overrides.return_value = {}
         mock_merge.return_value = sample_rules
@@ -372,6 +378,7 @@ severity = "error"
         """Test exit code 1 when violations found."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "cluster1"}]
         mock_load_rules.return_value = sample_rules
         mock_get_overrides.return_value = {}
         mock_merge.return_value = sample_rules
@@ -405,15 +412,18 @@ severity = "error"
         assert result.exit_code == 2
         assert "not found" in result.output
 
+    @patch("pynetappfoundry.cli.commands.data.compliance.ClusterMetadataDB")
     @patch("pynetappfoundry.cli.commands.data.compliance.load_global_compliance_rules")
     def test_missing_compliance_config(
         self,
         mock_load_rules: MagicMock,
+        mock_db_class: MagicMock,
         runner: CliRunner,
         mock_config_dir: Path,
     ) -> None:
         """Test graceful exit when no compliance rules defined."""
         mock_load_rules.return_value = {}
+        mock_db_class.return_value.list_clusters.return_value = [{"cluster_name": "cluster1"}]
 
         result = runner.invoke(
             nf,
@@ -456,6 +466,7 @@ severity = "error"
         """Test --severity filters results by minimum severity."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "cluster1"}]
         mock_load_rules.return_value = sample_rules
         mock_get_overrides.return_value = {}
         mock_merge.return_value = sample_rules
@@ -524,6 +535,13 @@ class TestComplianceRuleErrors:
         return d
 
     @staticmethod
+    def _db_with_c1() -> MagicMock:
+        """A cache DB mock in which the cluster the tests select with -C is cached."""
+        db = MagicMock()
+        db.list_clusters.return_value = [{"cluster_name": "c1"}]
+        return db
+
+    @staticmethod
     def _rule() -> dict[str, ComplianceRule]:
         return {"r": ComplianceRule(name="r", model="nodes", where="state != 'up'")}
 
@@ -558,7 +576,7 @@ class TestComplianceRuleErrors:
         err = ComplianceRuleError(rule_name="bad", stage="load", message=msg)
         with (
             patch(self.P + "load_global_compliance_rules", self._load_with([err], self._rule())),
-            patch(self.P + "ClusterMetadataDB"),
+            patch(self.P + "ClusterMetadataDB", return_value=self._db_with_c1()),
             patch(self.P + "run_compliance_checks", return_value=[]),
         ):
             result = self._invoke(runner, config_dir)
@@ -573,7 +591,7 @@ class TestComplianceRuleErrors:
         err = ComplianceRuleError(rule_name="bad", stage="load", message="oops [/bold] here")
         with (
             patch(self.P + "load_global_compliance_rules", self._load_with([err], self._rule())),
-            patch(self.P + "ClusterMetadataDB"),
+            patch(self.P + "ClusterMetadataDB", return_value=self._db_with_c1()),
             patch(self.P + "run_compliance_checks", return_value=[]),
         ):
             result = self._invoke(runner, config_dir)
@@ -587,7 +605,7 @@ class TestComplianceRuleErrors:
         )
         with (
             patch(self.P + "load_global_compliance_rules", self._load_with([err], self._rule())),
-            patch(self.P + "ClusterMetadataDB"),
+            patch(self.P + "ClusterMetadataDB", return_value=self._db_with_c1()),
             patch(self.P + "run_compliance_checks", return_value=[]),
         ):
             result = self._invoke(runner, config_dir)
@@ -602,7 +620,7 @@ class TestComplianceRuleErrors:
         err = ComplianceRuleError(rule_name="bad", stage="load", message="boom-reason")
         with (
             patch(self.P + "load_global_compliance_rules", self._load_with([err], self._rule())),
-            patch(self.P + "ClusterMetadataDB"),
+            patch(self.P + "ClusterMetadataDB", return_value=self._db_with_c1()),
             patch(self.P + "run_compliance_checks", return_value=[self._violation()]),
         ):
             result = self._invoke(runner, config_dir, "--format", "json")
@@ -615,7 +633,10 @@ class TestComplianceRuleErrors:
 
     def test_all_rules_invalid_exit_2(self, runner: CliRunner, config_dir: Path) -> None:
         err = ComplianceRuleError(rule_name="bad", stage="load", message="nope")
-        with patch(self.P + "load_global_compliance_rules", self._load_with([err], {})):
+        with (
+            patch(self.P + "load_global_compliance_rules", self._load_with([err], {})),
+            patch(self.P + "ClusterMetadataDB", return_value=self._db_with_c1()),
+        ):
             result = self._invoke(runner, config_dir)
 
         assert result.exit_code == 2
@@ -632,7 +653,7 @@ class TestComplianceRuleErrors:
 
         with (
             patch(self.P + "load_global_compliance_rules", return_value=self._rule()),
-            patch(self.P + "ClusterMetadataDB"),
+            patch(self.P + "ClusterMetadataDB", return_value=self._db_with_c1()),
             patch(self.P + "run_compliance_checks", side_effect=_run),
         ):
             result = self._invoke(runner, config_dir)
@@ -646,7 +667,7 @@ class TestComplianceRuleErrors:
         err = ComplianceRuleError(rule_name="other", stage="load", message="unrelated")
         with (
             patch(self.P + "load_global_compliance_rules", self._load_with([err], self._rule())),
-            patch(self.P + "ClusterMetadataDB"),
+            patch(self.P + "ClusterMetadataDB", return_value=self._db_with_c1()),
             patch(self.P + "run_compliance_checks", return_value=[]),
         ):
             result = self._invoke(runner, config_dir, "-k", "r")

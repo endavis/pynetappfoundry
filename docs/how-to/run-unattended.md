@@ -91,8 +91,8 @@ It exits 0 when there are no errors. A missing age key or a SOPS value that does
 | Exit code | Meaning |
 | :--- | :--- |
 | 0 | Success |
-| 1 | An error. `nf cache cluster refresh --all` exits 1 when any cluster failed. For `nf data find` and `nf data compliance`, 1 means matches or violations were found |
-| 2 | A usage error, such as a bad option or no cluster selector (`-C`, `-f` or `--all`). For `nf data find` and `nf data compliance`, 2 means an error occurred |
+| 1 | An error. `nf cache cluster refresh --all` exits 1 when any cluster failed. For `nf data find` and `nf data compliance`, 1 means matches or violations were found. `nf data query` and `nf cache cluster clear` exit 1 when a selected cluster is configured but not cached |
+| 2 | A usage error, such as a bad option or no cluster selector (`-C`, `-f` or `--all`). For `nf data find` and `nf data compliance`, 2 means an error occurred, including a selected cluster that is configured but not cached or a name that is neither cached nor configured |
 
 Have the scheduler alert on a non-zero exit. See [CLI Reference: Exit Codes](../reference/cli.md#exit-codes).
 

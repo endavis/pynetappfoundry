@@ -236,10 +236,18 @@ warning,prod-cluster2,node_down,1,All nodes must be up
 |------|---------|
 | `0`  | No violations matched (after severity filtering). |
 | `1`  | One or more violations found. |
-| `2`  | Error — bad config, query engine failure, or any invalid or failing rule (reported on stderr). Violations are still printed. |
+| `2`  | Error: bad config, query engine failure, any invalid or failing rule (reported on stderr), an unknown `-k` rule, a `-C` name that is neither cached nor configured, or a selected cluster that is configured but not cached. Violations from the other clusters are still printed. |
 
-A cluster name that is not in the cache matches no records, so it prints
-nothing and exits `0`.
+A `-C` name that is neither cached nor configured exits `2` before any
+output. A cluster that is configured but has no cached data is named in a
+warning and makes the run exit `2`, after the other clusters are checked; run
+`nf cache cluster refresh -C NAME` first. `-k RULE` is checked against the
+rules in effect for the selected clusters (global rules and per-cluster
+overrides), and an unknown name exits `2` and lists the available rules.
+
+With `--format json` or `--format csv` the output is written even when there
+are no violations (`[]`, or the CSV header), and `--output FILE` is rewritten.
+A usage error writes nothing and leaves the file untouched.
 
 Both `1` and `2` should be treated as failures in CI: see
 [CI integration](#ci-integration).

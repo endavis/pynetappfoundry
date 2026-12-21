@@ -3,7 +3,9 @@
 ``--cluster/-C``, ``--filter/-f`` and ``--all/-a`` are declared together by
 ``cluster_selector()`` in ``pynetappfoundry.cli.options``. Exactly one of them
 must be given. ``ClusterSelection.from_params`` enforces that, and
-``resolve_clusters`` turns the selection into clusters.
+``resolve_clusters`` turns the selection into clusters. Commands that read the
+cache call ``resolve_cached_clusters``, which also warns about selected clusters
+that are configured but not cached.
 
 See ADR-0042 (``docs/decisions/0042-one-cluster-selector-for-every-multi-cluster-command.md``).
 """
@@ -17,6 +19,7 @@ from typing import Any
 from rich.markup import escape
 
 from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.utils import print_warning
 from pynetappfoundry.core.config import Config
 
 USAGE_EXIT_CODE = 2
@@ -115,6 +118,20 @@ class ClusterSelection:
         )
 
 
+@dataclass(frozen=True)
+class CachedSelection:
+    """The result of resolving a selection for a command that reads the cache.
+
+    Attributes:
+        names: Clusters to process, in selection order.
+        uncached: Selected clusters that are configured but have no cached data.
+            Empty for ``live`` resolution and for ``--all``.
+    """
+
+    names: tuple[str, ...] = ()
+    uncached: tuple[str, ...] = ()
+
+
 def _unknown_clusters_error(missing: list[str], available: list[str]) -> CliError:
     """Build the error for cluster names missing from the configuration."""
     if len(missing) == 1:
@@ -123,6 +140,25 @@ def _unknown_clusters_error(missing: list[str], available: list[str]) -> CliErro
         quoted = ", ".join(f"'{m}'" for m in missing)
         message = f"Clusters {quoted} not found in configuration."
     hints = [f"Available clusters: {escape(', '.join(available))}"] if available else []
+    return CliError(message, exit_code=USAGE_EXIT_CODE, hints=hints)
+
+
+def _unknown_cached_error(missing: list[str], cached: list[str], configured: list[str]) -> CliError:
+    """Build the error for cluster names that are neither cached nor configured."""
+    if len(missing) == 1:
+        message = (
+            f"No cached data found for cluster '{missing[0]}', and it is not in the configuration."
+        )
+    else:
+        quoted = ", ".join(f"'{m}'" for m in missing)
+        message = (
+            f"No cached data found for clusters {quoted}, and they are not in the configuration."
+        )
+    hints = []
+    if cached:
+        hints.append(f"Cached clusters: {escape(', '.join(cached))}")
+    if configured:
+        hints.append(f"Configured clusters: {escape(', '.join(configured))}")
     return CliError(message, exit_code=USAGE_EXIT_CODE, hints=hints)
 
 
@@ -135,8 +171,9 @@ def resolve_clusters(
     """Turn a selection into clusters.
 
     With ``cached_names`` (commands that read the cache) ``--all`` means every
-    cached cluster and ``--cluster`` names are not checked against the
-    configuration. Without it (commands that work on configured clusters) names
+    cached cluster and a ``--cluster`` name must be cached or configured (a
+    cached cluster that is no longer configured is accepted, so it can still be
+    cleared). Without it (commands that work on configured clusters) names
     are checked against the configuration and ``--all`` means every configured
     cluster. ``--filter`` always matches against the configuration.
 
@@ -152,8 +189,9 @@ def resolve_clusters(
         keep their own message.
 
     Raises:
-        CliError: (exit 2) when a ``--cluster`` name is not configured or a
-            ``--filter`` matches no configured cluster.
+        CliError: (exit 2) when a ``--cluster`` name is not configured (or, with
+            ``cached_names``, neither cached nor configured) or a ``--filter``
+            matches no configured cluster.
     """
     if selection.filter is not None:
         matched = config.get_clusters(selection.filter)
@@ -167,7 +205,11 @@ def resolve_clusters(
     if cached_names is not None:
         if selection.select_all:
             return dict.fromkeys(cached_names)
-        return dict.fromkeys(selection.names)
+        configured_now = config.get_clusters({})
+        unknown = [n for n in selection.names if n not in cached_names and n not in configured_now]
+        if unknown:
+            raise _unknown_cached_error(unknown, cached_names, list(configured_now))
+        return {n: configured_now.get(n) for n in selection.names}
     configured = config.get_clusters({})
     if selection.select_all:
         return configured
@@ -175,3 +217,40 @@ def resolve_clusters(
     if missing:
         raise _unknown_clusters_error(missing, list(configured))
     return {n: configured[n] for n in selection.names}
+
+
+def resolve_cached_clusters(
+    config: Config,
+    selection: ClusterSelection,
+    cached_names: list[str],
+    *,
+    live: bool = False,
+) -> CachedSelection:
+    """Resolve a selection for a command that reads the cache.
+
+    Calls ``resolve_clusters`` with ``cached_names`` and splits the result into
+    clusters with cached data and selected clusters that are configured but not
+    cached. A warning names each uncached cluster.
+
+    Args:
+        config: Loaded configuration.
+        selection: The validated selection.
+        cached_names: Names of the cached clusters.
+        live: Fetch live, so an uncached configured cluster is valid and not
+            reported.
+
+    Returns:
+        The clusters to process and the uncached ones.
+
+    Raises:
+        CliError: (exit 2) as ``resolve_clusters`` does.
+    """
+    resolved = list(resolve_clusters(config, selection, cached_names=cached_names))
+    if live or selection.select_all:
+        return CachedSelection(names=tuple(resolved))
+    cached = set(cached_names)
+    names = tuple(n for n in resolved if n in cached)
+    uncached = tuple(n for n in resolved if n not in cached)
+    for name in uncached:
+        print_warning(f"No cached data found for cluster '{name}'.")
+    return CachedSelection(names=names, uncached=uncached)

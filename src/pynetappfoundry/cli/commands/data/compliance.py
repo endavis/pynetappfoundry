@@ -7,7 +7,13 @@ Exit codes:
 - 0: no violations found
 - 1: violations found
 - 2: error, including any compliance rule that was invalid or failed
-  (reported on stderr with its reason; violations are still printed)
+  (reported on stderr with its reason; violations are still printed), a
+  selected cluster that is configured but not cached (the cached clusters are
+  still checked), a cluster that is neither cached nor configured, and an
+  unknown ``-k`` rule
+
+JSON (``[]``) and CSV (header only) output is written even when there are no
+violations, so ``--output`` is rewritten each run.
 """
 
 from __future__ import annotations
@@ -23,7 +29,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from pynetappfoundry.cache import ClusterMetadataDB
-from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
+from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
 from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.options import cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_text
@@ -34,7 +40,11 @@ from pynetappfoundry.compliance.config import (
     merge_rules,
 )
 from pynetappfoundry.compliance.engine import run_compliance_checks
-from pynetappfoundry.compliance.models import ComplianceResult, ComplianceRuleError
+from pynetappfoundry.compliance.models import (
+    ComplianceResult,
+    ComplianceRule,
+    ComplianceRuleError,
+)
 from pynetappfoundry.core.config import Config
 
 console = Console()
@@ -57,6 +67,31 @@ def _severity_at_least(result_severity: str, min_severity: str) -> bool:
     result_level = _SEVERITY_LEVELS.get(result_severity, 0)
     min_level = _SEVERITY_LEVELS.get(min_severity, 0)
     return result_level >= min_level
+
+
+def _effective_rules(
+    config: Config,
+    name: str,
+    global_rules: dict[str, ComplianceRule],
+    errors: list[ComplianceRuleError],
+) -> dict[str, ComplianceRule]:
+    """Merge the global rules with a cluster's overrides.
+
+    Args:
+        config: Loaded configuration.
+        name: Cluster name.
+        global_rules: Global compliance rules.
+        errors: Collects override and merge errors.
+
+    Returns:
+        The rules in effect for the cluster. A cluster that is not configured
+        gets a copy of the global rules.
+    """
+    cluster_entry = config.data.get("clusters", {}).get(name)
+    if cluster_entry is None:
+        return {k: v.model_copy() for k, v in global_rules.items()}
+    overrides = get_cluster_overrides(cluster_entry, errors=errors, cluster_name=name)
+    return merge_rules(global_rules, overrides, errors=errors, cluster_name=name)
 
 
 def _report_rule_errors(errors: list[ComplianceRuleError]) -> None:
@@ -176,7 +211,8 @@ def compliance(
     violations.
 
     Exit codes: 0 = no violations, 1 = violations found, 2 = error (including
-    invalid or failing rules, reported on stderr).
+    invalid or failing rules, reported on stderr, a selected cluster with no
+    cached data, and an unknown -k rule).
 
     \b
     Examples:
@@ -210,49 +246,64 @@ def compliance(
     # Load global compliance rules
     rule_errors: list[ComplianceRuleError] = []
     global_rules = load_global_compliance_rules(config, errors=rule_errors)
+    # A -k rule whose definition failed to load is known, so keep every error.
+    known_error_names = {e.rule_name for e in rule_errors}
     if check_name is not None:
         rule_errors = [e for e in rule_errors if e.rule_name == check_name]
     _report_rule_errors(rule_errors)
-    # Load errors are reported once; later errors are per cluster.
-    exit_on_empty = 2 if rule_errors else 0
-    if not global_rules:
-        if not rule_errors:
-            print_warning("No compliance rules defined in configuration.")
-        ctx.exit(exit_on_empty)
 
-    # Determine cluster list (same logic as find.py)
     db = ClusterMetadataDB(config=config)
-    cached_names = [c["cluster_name"] for c in db.list_clusters()]
-    resolved = resolve_clusters(config, selection, cached_names=cached_names)
-    if not resolved:
-        print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
+    cached_names = [str(c["cluster_name"]) for c in db.list_clusters()]
+    try:
+        picked = resolve_cached_clusters(config, selection, cached_names)
+    except CliError:
         db.close()
-        ctx.exit(exit_on_empty)
-    target_names = list(resolved)
+        raise
 
-    # Run checks for each cluster
+    # Effective rules per selected cluster, uncached ones included.
+    effective_by_cluster: dict[str, dict[str, ComplianceRule]] = {}
+    for name in (*picked.names, *picked.uncached):
+        cluster_errors: list[ComplianceRuleError] = []
+        effective_by_cluster[name] = _effective_rules(config, name, global_rules, cluster_errors)
+        known_error_names.update(e.rule_name for e in cluster_errors)
+        if check_name is not None:
+            cluster_errors = [e for e in cluster_errors if e.rule_name == check_name]
+        _report_rule_errors(cluster_errors)
+        rule_errors.extend(cluster_errors)
+
+    known_rules: set[str] = set()
+    for rules in effective_by_cluster.values():
+        known_rules.update(rules)
+    if not effective_by_cluster:
+        # No cluster selected (--all, empty cache): check -k against every
+        # configured cluster, without reporting their override errors.
+        known_rules.update(global_rules)
+        for name in config.data.get("clusters", {}):
+            quiet_errors: list[ComplianceRuleError] = []
+            known_rules.update(_effective_rules(config, name, global_rules, quiet_errors))
+            known_error_names.update(e.rule_name for e in quiet_errors)
+
+    if check_name is not None and check_name not in known_rules | known_error_names:
+        db.close()
+        available = ", ".join(sorted(known_rules))
+        raise CliError(
+            f"Compliance rule '{check_name}' is not defined.",
+            exit_code=2,
+            hints=[f"Available rules: {escape(available)}"] if available else [],
+        )
+
+    if not known_rules and not known_error_names:
+        print_warning("No compliance rules defined in configuration.")
+    if not picked.names and not picked.uncached:
+        print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
+
+    # Run checks for each cluster that has cached data
     all_results: list[ComplianceResult] = []
 
-    for name in target_names:
-        cluster_entry = config.data.get("clusters", {}).get(name)
-        if cluster_entry is not None:
-            cluster_errors: list[ComplianceRuleError] = []
-            overrides = get_cluster_overrides(
-                cluster_entry, errors=cluster_errors, cluster_name=name
-            )
-            effective_rules = merge_rules(
-                global_rules, overrides, errors=cluster_errors, cluster_name=name
-            )
-            if check_name is not None:
-                cluster_errors = [e for e in cluster_errors if e.rule_name == check_name]
-            _report_rule_errors(cluster_errors)
-            rule_errors.extend(cluster_errors)
-        else:
-            effective_rules = {k: v.model_copy() for k, v in global_rules.items()}
-
+    for name in picked.names:
         query_errors: list[ComplianceRuleError] = []
         results = run_compliance_checks(
-            db, name, effective_rules, check_filter=check_name, errors=query_errors
+            db, name, effective_by_cluster[name], check_filter=check_name, errors=query_errors
         )
         _report_rule_errors(query_errors)
         rule_errors.extend(query_errors)
@@ -264,17 +315,15 @@ def compliance(
     if min_severity:
         all_results = [r for r in all_results if _severity_at_least(r.severity, min_severity)]
 
-    # Output
-    if not all_results:
-        ctx.exit(2 if rule_errors else 0)
-
+    # Output: JSON and CSV are always written, the table only when there are results.
     if output.format is OutputFormat.JSON:
         write_text(output, _output_json(all_results))
     elif output.format is OutputFormat.CSV:
         write_text(output, _output_csv(all_results))
-    else:
-        table = _output_table(all_results)
-        console.print(table)
+    elif all_results:
+        console.print(_output_table(all_results))
 
-    # Violations are printed above; a rule error still takes precedence.
-    ctx.exit(2 if rule_errors else 1)
+    # Violations are printed above; a rule error or an uncached cluster takes precedence.
+    if rule_errors or picked.uncached:
+        ctx.exit(2)
+    ctx.exit(1 if all_results else 0)

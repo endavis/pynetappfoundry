@@ -68,7 +68,7 @@ base_api_path = "/api"
     ) -> None:
         """Test that -f clears the matching clusters that have cached data."""
         mock_db = MagicMock()
-        mock_db.list_clusters.return_value = [{"cluster_name": "a"}, {"cluster_name": "b"}]
+        mock_db.list_clusters.return_value = [{"cluster_name": "a"}]
         mock_db.get.side_effect = lambda name: (
             CachedClusterMetadata(cluster_name=name, cached_at=datetime.now(UTC))
             if name == "a"
@@ -95,7 +95,7 @@ base_api_path = "/api"
                 ],
             )
 
-        assert result.exit_code == 0
+        assert result.exit_code == 1
         assert "No cached data found for cluster 'b'" in result.output
         mock_db.clear.assert_called_once_with("a")
 
@@ -108,7 +108,7 @@ base_api_path = "/api"
     ) -> None:
         """Test that two -C names show a list and ask once."""
         mock_db = MagicMock()
-        mock_db.list_clusters.return_value = []
+        mock_db.list_clusters.return_value = [{"cluster_name": "a"}, {"cluster_name": "b"}]
         mock_db.get.side_effect = lambda name: CachedClusterMetadata(
             cluster_name=name, cached_at=datetime.now(UTC)
         )
@@ -141,6 +141,7 @@ base_api_path = "/api"
         )
         mock_db.clear.return_value = 1
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -166,6 +167,7 @@ base_api_path = "/api"
         )
         mock_db.clear.return_value = 1
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         # Confirm yes
         result = runner.invoke(
@@ -191,6 +193,7 @@ base_api_path = "/api"
             cached_at=datetime.now(UTC),
         )
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         # Confirm no
         result = runner.invoke(
@@ -220,7 +223,7 @@ base_api_path = "/api"
             ["-c", str(mock_config_dir), "cache", "cluster", "clear", "-C", "nonexistent", "-y"],
         )
 
-        assert result.exit_code == 0
+        assert result.exit_code == 2
         assert "No cached data found" in result.output
 
     @patch("pynetappfoundry.cli.commands.cache.cluster.clear.ClusterMetadataDB")

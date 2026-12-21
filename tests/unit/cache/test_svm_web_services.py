@@ -202,6 +202,7 @@ class TestCli:
         lazy = MagicMock()
         lazy.model_dump.return_value = metadata.model_dump()
         mock_db_class.return_value.get_lazy.return_value = lazy
+        mock_db_class.return_value.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = CliRunner().invoke(
             nf,
@@ -235,6 +236,7 @@ class TestCli:
         lazy = MagicMock()
         lazy.model_dump.return_value = metadata.model_dump()
         mock_db_class.return_value.get_lazy.return_value = lazy
+        mock_db_class.return_value.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = CliRunner().invoke(
             nf,

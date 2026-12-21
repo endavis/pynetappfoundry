@@ -16,7 +16,7 @@ from rich.markup import escape
 
 from pynetappfoundry.cache import ClusterMetadataDB
 from pynetappfoundry.cache._registry import model_registry
-from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
+from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
 from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.options import ALL_HELP, cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_text
@@ -345,6 +345,19 @@ def _fetch_live_groups(
     return data
 
 
+def _write_empty(output: OutputSpec, fields: tuple[str, ...]) -> None:
+    """Write the empty result for JSON or CSV output, rewriting ``--output``.
+
+    Args:
+        output: Output options.
+        fields: Field names, used for the CSV header.
+    """
+    if output.format is OutputFormat.JSON:
+        write_text(output, "{}")
+    elif output.format is OutputFormat.CSV:
+        write_text(output, _output_csv({}, fields))
+
+
 @click.command()
 @click.argument("fields", nargs=-1)
 @cluster_selector(all_help=ALL_HELP)
@@ -398,6 +411,11 @@ def query(
     Wildcard and filter predicate results are labelled with an identifier
     for the array item they came from (name, svm.name, uuid, or the array
     index as a fallback); override with --key.
+
+    Exit codes: 0 = success, 1 = error, no results, or a selected cluster that
+    is configured but not cached (the cached clusters are still printed),
+    2 = usage error such as a cluster that is neither cached nor configured.
+    JSON and CSV output is written even when there are no results.
 
     \b
     Examples:
@@ -476,12 +494,17 @@ def query(
 
     # Determine which clusters to query
     cached_names = [c["cluster_name"] for c in db.list_clusters()]
-    resolved = resolve_clusters(config, selection, cached_names=cached_names)
-    if not resolved:
+    try:
+        picked = resolve_cached_clusters(config, selection, cached_names, live=live)
+    except CliError:
+        db.close()
+        raise
+    target_names = list(picked.names)
+    if not target_names and not picked.uncached:
         print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
         db.close()
+        _write_empty(output, effective_fields)
         ctx.exit(0)
-    target_names = list(resolved)
 
     # Warn if --live requests many field groups
     if live:
@@ -538,9 +561,11 @@ def query(
 
     # Handle errors
     if errors and not results:
+        _write_empty(output, effective_fields)
         raise CliError("\n".join(errors))
 
     if not results:
+        _write_empty(output, effective_fields)
         raise CliError("No results found.")
 
     # Print warnings for any errors that occurred but we still have some results
@@ -595,3 +620,6 @@ def query(
                                 console.print(f"    {line}")
                         else:
                             console.print(f"  [cyan]{escape(field)}[/cyan]: {formatted}")
+
+    if picked.uncached:
+        ctx.exit(1)
