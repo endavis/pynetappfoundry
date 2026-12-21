@@ -33,6 +33,7 @@ def cache_db(tmp_path: Path) -> Iterator[AiqumCacheDB]:
     with (
         AiqumCacheDB(db_path=tmp_path / "aiqum_cache.db") as db,
         patch.object(AiqumBackend, "_cache_db", db),
+        patch.object(AiqumBackend, "_cache_exists", return_value=True),
     ):
         yield db
 
@@ -306,3 +307,15 @@ def test_cache_source_on_collected_instance_with_no_match_is_empty(
         .filter({"svm.name": "none"})
     )
     assert results == []
+
+
+def test_cache_reads_never_create_the_cache_file(tmp_path: Path, client: MagicMock) -> None:
+    config = MagicMock()
+    config.config_dir = tmp_path
+    client.get_all_records.return_value = {"records": [_VOLUMES[0]]}
+    results = list(DataSource(config).query(AiqumVolume, cluster="aiq1"))
+    assert [v.key for v in results] == ["k1"]
+    with pytest.raises(ValueError, match="nf cache aiqum refresh"):
+        list(DataSource(config).query(AiqumVolume, cluster="aiq1", source="cache"))
+    assert not (tmp_path / ".cache" / "aiqum_cache.db").exists()
+    assert not (tmp_path / ".cache").exists()

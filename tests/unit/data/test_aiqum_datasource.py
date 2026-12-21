@@ -27,6 +27,7 @@ def empty_aiqum_cache(tmp_path: Path) -> Iterator[None]:
     with (
         AiqumCacheDB(db_path=tmp_path / "aiqum_cache.db") as db,
         patch.object(AiqumBackend, "_cache_db", db),
+        patch.object(AiqumBackend, "_cache_exists", return_value=True),
     ):
         yield
 

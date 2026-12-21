@@ -393,3 +393,35 @@ def test_agent_scopes(db: OccmCacheDB) -> None:
     assert db.agent_scopes("a1") == [None, "Org1"]
     assert db.agent_scopes("a2") == ["Org2"]
     assert db.agent_scopes("missing") == []
+
+
+def test_failed_organization_keeps_its_previous_inventory(db: OccmCacheDB) -> None:
+    def inventory(*orgs: str) -> ConsoleInventory:
+        return ConsoleInventory(
+            accounts=[
+                AccountInventory(
+                    scope=None,
+                    agents=[
+                        ConsoleAgentInfo(agentId=f"agent-{o}", scope=None, organization_id=o)
+                        for o in orgs
+                    ],
+                )
+            ]
+        )
+
+    db.set(
+        _snapshot(
+            [_agent_snapshot("agent-o1", [_we("p1")]), _agent_snapshot("agent-o2", [_we("p2")])],
+            inventory=inventory("o1", "o2"),
+        )
+    )
+    second = OccmSnapshot(
+        cached_at=datetime.now(UTC),
+        inventory=inventory("o1"),
+        agents=(_agent_snapshot("agent-o1", [_we("p1")]),),
+        failed_organizations=((None, "o2", "ConnectionError"),),
+    )
+    db.set(second)
+
+    assert sorted(a.agent_id for a in db.agents()) == ["agent-o1", "agent-o2"]
+    assert db.is_collected("agent-o2", _MAPPING)

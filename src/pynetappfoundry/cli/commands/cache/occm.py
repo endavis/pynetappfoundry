@@ -138,7 +138,7 @@ def refresh(ctx: click.Context, scope: str | None) -> None:
     for org_scope, org_id, reason in snapshot.failed_organizations:
         print_warning(
             f"Organization '{escape(org_id)}' (scope {escape(org_scope or 'root')}) "
-            f"discovery failed: {escape(reason)}."
+            f"discovery failed: {escape(reason)}; its earlier cached inventory was kept."
         )
 
     problems: list[str] = []
