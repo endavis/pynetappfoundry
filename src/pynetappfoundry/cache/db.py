@@ -368,6 +368,23 @@ class ClusterMetadataDB(SQLiteDB):
         for _name, statement in schema_statements(self._registry):
             self.conn.execute(statement)
 
+    def _clear_envelope(self) -> None:
+        """Delete every ``cluster_metadata`` envelope row.
+
+        Every migration that changes the schema (adds or reshapes a table or
+        column) calls this when it actually changed something, so
+        ``has_entry`` is false and ``get`` returns ``None`` until the cluster
+        is refetched.  Without it the envelope survives, ``has_entry`` stays
+        true and ``get`` rebuilds a model from defaults as if it were cached.
+        The cache is rebuild-tolerant (ADR-0018), so a refetch is the intended
+        recovery (#1330).
+
+        Per-model child rows are left alone, as in v4/v9/v11: ``set`` calls
+        ``_delete_model_data`` before re-inserting, so stale child rows are
+        replaced on the next store and are unreachable without an envelope row.
+        """
+        self.conn.execute("DELETE FROM cluster_metadata")
+
     # ------------------------------------------------------------------
     # Migration v1 → v2
     # ------------------------------------------------------------------
@@ -440,7 +457,7 @@ class ClusterMetadataDB(SQLiteDB):
                 self.conn.execute(generate_uuid_column_index_ddl(spec.table_name))
 
         # Clear envelope so callers detect stale/missing cache
-        self.conn.execute("DELETE FROM cluster_metadata")
+        self._clear_envelope()
 
     # ------------------------------------------------------------------
     # Migration v4 → v5
@@ -453,12 +470,14 @@ class ClusterMetadataDB(SQLiteDB):
         Existing v4 databases lack this column, causing INSERT failures
         on cache refresh.  The column check is idempotent: earlier
         migrations may have recreated the table with the current DDL
-        (which already includes ``vm_name``).
+        (which already includes ``vm_name``).  The envelope is cleared only
+        when the column was added (#1330).
         """
         cursor = self.conn.execute("PRAGMA table_info(cloudmetadata)")
         existing_cols = {row[1] for row in cursor.fetchall()}
         if "vm_name" not in existing_cols:
             self.conn.execute('ALTER TABLE cloudmetadata ADD COLUMN "vm_name" TEXT')
+            self._clear_envelope()
 
     # ------------------------------------------------------------------
     # Migration v5 → v6
@@ -470,7 +489,8 @@ class ClusterMetadataDB(SQLiteDB):
         v6 adds ``CachedClusterMetadata.console: ConsoleInfo`` to support
         cluster-scoped Console SaaS data (ADR-0019).  Existing v5 databases
         have no ``consoleinfo`` table; create it via the same DDL generator
-        used in ``_create_schema``.  Idempotent via ``sqlite_master`` check.
+        used in ``_create_schema``.  Idempotent via ``sqlite_master`` check; the
+        envelope is cleared only when the table was created (#1330).
         """
         from pynetappfoundry.cache._metadata import ConsoleInfo
 
@@ -480,6 +500,7 @@ class ClusterMetadataDB(SQLiteDB):
         if cursor.fetchone() is None:
             self.conn.execute(generate_table_ddl("consoleinfo", ConsoleInfo))
             self.conn.execute(generate_cluster_name_index_ddl("consoleinfo"))
+            self._clear_envelope()
 
     # ------------------------------------------------------------------
     # Migration v6 → v7
@@ -491,7 +512,8 @@ class ClusterMetadataDB(SQLiteDB):
         v7 adds ``StorageInfo.svm_web_services``, collected through the
         private CLI passthrough.  Existing v6 databases have no
         ``ontapsvmwebservice`` table; create it via the same DDL generator
-        used in ``_create_schema``.  Idempotent via ``sqlite_master`` check.
+        used in ``_create_schema``.  Idempotent via ``sqlite_master`` check; the
+        envelope is cleared only when the table was created (#1330).
         """
         from pynetappfoundry.models.ontap.private.cli.vserver.services.web.model import (
             OntapSvmWebService,
@@ -503,6 +525,7 @@ class ClusterMetadataDB(SQLiteDB):
         if cursor.fetchone() is None:
             self.conn.execute(generate_table_ddl("ontapsvmwebservice", OntapSvmWebService))
             self.conn.execute(generate_cluster_name_index_ddl("ontapsvmwebservice"))
+            self._clear_envelope()
 
     # ------------------------------------------------------------------
     # Migration v7 → v8
@@ -514,14 +537,20 @@ class ClusterMetadataDB(SQLiteDB):
         v8 adds ``ConsoleInfo.folder`` and ``ConsoleInfo.project``.
         Existing v7 databases lack these columns.  The column check is
         idempotent: the v6 migration may have created the table with the
-        current DDL, which already includes them.
+        current DDL, which already includes them.  The envelope is cleared only
+        when a column was added (#1330).
         """
         cursor = self.conn.execute("PRAGMA table_info(consoleinfo)")
         existing_cols = {row[1] for row in cursor.fetchall()}
+        changed = False
         if "folder" not in existing_cols:
             self.conn.execute('ALTER TABLE consoleinfo ADD COLUMN "folder" TEXT')
+            changed = True
         if "project" not in existing_cols:
             self.conn.execute('ALTER TABLE consoleinfo ADD COLUMN "project" TEXT')
+            changed = True
+        if changed:
+            self._clear_envelope()
 
     # ------------------------------------------------------------------
     # Migration v8 → v9
@@ -543,7 +572,7 @@ class ClusterMetadataDB(SQLiteDB):
         self.conn.execute("DROP TABLE IF EXISTS ontapexportpolicy")
         self.conn.execute(generate_table_ddl(spec.table_name, spec.model_class))
         self.conn.execute(generate_cluster_name_index_ddl(spec.table_name))
-        self.conn.execute("DELETE FROM cluster_metadata")
+        self._clear_envelope()
 
     # ------------------------------------------------------------------
     # Migration v9 → v10
@@ -555,7 +584,8 @@ class ClusterMetadataDB(SQLiteDB):
         v10 adds ``CachedClusterMetadata.cluster_traits``.  The table is
         created if missing, then filled from the ``is_ha`` / ``is_cloud``
         columns already stored in ``clusterinfo``, so cached clusters keep
-        their values without a refresh.  The envelope is left alone.
+        their values without a refresh.  The envelope is then cleared when the
+        table was created, like every schema-changing step (#1330).
         Idempotent: only clusters without a ``clustertraits`` row are copied.
         """
         from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
@@ -563,7 +593,8 @@ class ClusterMetadataDB(SQLiteDB):
         cursor = self.conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='clustertraits'"
         )
-        if cursor.fetchone() is None:
+        created = cursor.fetchone() is None
+        if created:
             self.conn.execute(generate_table_ddl("clustertraits", ClusterTraits))
             self.conn.execute(generate_cluster_name_index_ddl("clustertraits"))
 
@@ -574,6 +605,8 @@ class ClusterMetadataDB(SQLiteDB):
                 'SELECT cluster_name, "is_ha", "is_cloud" FROM clusterinfo '
                 "WHERE cluster_name NOT IN (SELECT cluster_name FROM clustertraits)"
             )
+        if created:
+            self._clear_envelope()
 
     # ------------------------------------------------------------------
     # Migration v10 → v11
@@ -608,7 +641,7 @@ class ClusterMetadataDB(SQLiteDB):
             self.conn.execute(generate_uuid_column_index_ddl("ontapcluster"))
             changed = True
         if changed:
-            self.conn.execute("DELETE FROM cluster_metadata")
+            self._clear_envelope()
 
     # ------------------------------------------------------------------
     # Migration v11 → v12
@@ -625,6 +658,7 @@ class ClusterMetadataDB(SQLiteDB):
         existing_cols = {row[1] for row in cursor.fetchall()}
         if "connector" not in existing_cols:
             self.conn.execute('ALTER TABLE consoleinfo ADD COLUMN "connector" TEXT')
+            self._clear_envelope()
 
     # ------------------------------------------------------------------
     # Internal: decompose metadata into tables

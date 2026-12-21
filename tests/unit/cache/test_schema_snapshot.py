@@ -13,6 +13,7 @@ Refresh the snapshot after bumping ``SCHEMA_VERSION`` and adding the migration::
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -138,11 +139,17 @@ class TestUpgradeFromHistoricalSchema:
         db.close()
 
 
+def _cluster(name: str = "c") -> CachedClusterMetadata:
+    return CachedClusterMetadata.model_validate(
+        {"cluster_name": name, "cluster_traits": {"is_ha": True}}
+    )
+
+
 class TestEnvelopeAfterUpgrade:
-    """What an envelope row means once models were added by a migration (#1323)."""
+    """Every schema-changing migration clears the envelope (#1323, #1330)."""
 
     def test_v5_upgrade_clears_the_envelope(self, tmp_path: Path) -> None:
-        """v9 clears the envelope, so a v5 cluster has no entry and falls back to live."""
+        """A v5 cluster has no entry after upgrade and falls back to live."""
         old = tmp_path / "old.db"
         _db_from_sql(old, "v5.sql", 5)
         db = ClusterMetadataDB(db_path=old)
@@ -151,53 +158,136 @@ class TestEnvelopeAfterUpgrade:
         assert db.get("old") is None
         db.close()
 
-    def test_v11_upgrade_keeps_the_envelope_and_new_column_is_empty(self, tmp_path: Path) -> None:
-        """v12 only adds consoleinfo.connector; the envelope stays and reads are defaults."""
+    def test_v11_upgrade_clears_the_envelope(self, tmp_path: Path) -> None:
+        """v12 adds consoleinfo.connector, so the v11 cluster has no entry afterwards."""
         old = tmp_path / "old.db"
         _db_from_sql(old, "v11.sql", 11)
         db = ClusterMetadataDB(db_path=old)
 
-        assert db.has_entry("old") is True
-        got = db.get("old")
-        assert got is not None
-        assert got.console.connector is None
+        assert db._get_schema_version() == ClusterMetadataDB.SCHEMA_VERSION
+        assert db.has_entry("old") is False
+        assert db.get("old") is None
         db.close()
 
-    def test_new_table_steps_leave_a_stale_envelope(self, tmp_path: Path) -> None:
-        """Observed (#1330): v6/v7/v10 keep the envelope, so new-model reads are defaults.
-
-        The envelope still says "cached", so ``has_entry`` is True (no live fallback, #1323)
-        while the new tables hold no rows for the cluster: ``get()`` returns the model
-        defaults (``is_ha=False``, an all-None ``ConsoleInfo``, no SVM web services) as if
-        they were the cached answer.  Recorded as behaviour, not endorsed; see the issue.
-        """
-        db = ClusterMetadataDB(db_path=tmp_path / "c.db")
-        db.set(
-            "c",
-            CachedClusterMetadata.model_validate(
-                {"cluster_name": "c", "cluster_traits": {"is_ha": True}}
-            ),
-        )
-        assert db.get("c") is not None
-        for table, step in (
+    @pytest.mark.parametrize(
+        ("table", "step"),
+        [
             ("consoleinfo", "_upgrade_to_v6"),
             ("ontapsvmwebservice", "_upgrade_to_v7"),
             ("clustertraits", "_upgrade_to_v10"),
-        ):
-            db.conn.execute(f"DROP TABLE {table}")
-            getattr(db, step)()
+        ],
+    )
+    def test_new_table_steps_clear_the_envelope(
+        self, tmp_path: Path, table: str, step: str
+    ) -> None:
+        db = ClusterMetadataDB(db_path=tmp_path / "c.db")
+        db.set("c", _cluster())
+        assert db.has_entry("c") is True
+        db.conn.execute(f"DROP TABLE {table}")
+
+        getattr(db, step)()
+
+        assert db.has_entry("c") is False
+        assert db.get("c") is None
+        db.close()
+
+    def test_v12_step_clears_the_envelope(self, tmp_path: Path) -> None:
+        db = ClusterMetadataDB(db_path=tmp_path / "c.db")
+        db.set("c", _cluster())
+        db.conn.execute("ALTER TABLE consoleinfo DROP COLUMN connector")
+
+        db._upgrade_to_v12()
+
+        assert db.has_entry("c") is False
+        db.close()
+
+    def test_noop_step_keeps_the_envelope(self, tmp_path: Path) -> None:
+        """A step whose schema is already current must not clear a valid envelope."""
+        db = ClusterMetadataDB(db_path=tmp_path / "c.db")
+        db.set("c", _cluster())
+
+        for number in _step_numbers():
+            if number in _NOOP_UNSAFE:
+                continue
+            getattr(db, f"_upgrade_to_v{number}")()
 
         assert db.has_entry("c") is True
-        got = db.get("c")
-        assert got is not None
-        assert got.console.model_dump() == {
-            "organization": None,
-            "folder": None,
-            "project": None,
-            "connector": None,
-        }
-        assert got.cluster_traits.is_ha is False
-        assert got.storage.svm_web_services == []
+        db.close()
+
+
+# step number -> SQL that reverts the schema the step owns to its pre-step state.
+_REVERT: dict[int, list[str]] = {
+    5: ["ALTER TABLE cloudmetadata DROP COLUMN vm_name"],
+    6: ["DROP TABLE consoleinfo"],
+    7: ["DROP TABLE ontapsvmwebservice"],
+    8: [
+        "ALTER TABLE consoleinfo DROP COLUMN folder",
+        "ALTER TABLE consoleinfo DROP COLUMN project",
+    ],
+    10: ["DROP TABLE clustertraits"],
+    11: ["DROP TABLE ontapcluster", "CREATE TABLE clusterinfo (cluster_name TEXT)"],
+    12: ["ALTER TABLE consoleinfo DROP COLUMN connector"],
+}
+# step number -> why it has no revert recipe.  A new step must be added to _REVERT or here.
+_EXEMPT: dict[int, str] = {
+    4: "drops and recreates every model table and clears the envelope itself; the steps "
+    "before it rebuild from v1-v3 data and cannot be reverted to a pre-state from a v12 DB",
+    9: "reshapes ontapexportpolicy from the old rule shape; reverting needs the historical "
+    "DDL, covered by the dedicated TestUpgradeToV9 tests in test_db.py",
+}
+# Steps that clear the envelope unconditionally when called on a current DB (excluded from the
+# no-op check): v4 drops every table by design.
+_NOOP_UNSAFE = {4}
+
+
+def _step_numbers() -> list[int]:
+    """Every ``_upgrade_to_vN`` step from 4 up, found by introspection."""
+    numbers = sorted(
+        int(m.group(1))
+        for name in dir(ClusterMetadataDB)
+        if (m := re.fullmatch(r"_upgrade_to_v(\d+)", name))
+    )
+    return [n for n in numbers if n >= 4]
+
+
+class TestEveryStepClearsTheEnvelope:
+    """A schema-changing step must clear the envelope; a new step is picked up automatically."""
+
+    def test_steps_cover_four_through_schema_version(self) -> None:
+        assert _step_numbers() == list(range(4, ClusterMetadataDB.SCHEMA_VERSION + 1))
+
+    def test_every_step_has_a_revert_recipe_or_an_exemption(self) -> None:
+        missing = [n for n in _step_numbers() if n not in _REVERT and n not in _EXEMPT]
+        assert not missing, (
+            f"Migration step(s) {missing} have neither a revert recipe in _REVERT nor a reasoned "
+            "entry in _EXEMPT. Add the revert SQL that restores the pre-step schema so the "
+            "test can prove the step clears the envelope with self._clear_envelope() (#1330)."
+        )
+
+    def test_exemptions_and_recipes_do_not_overlap_or_go_stale(self) -> None:
+        steps = set(_step_numbers())
+        assert not (_REVERT.keys() & _EXEMPT.keys())
+        assert (_REVERT.keys() | _EXEMPT.keys()) <= steps
+        assert all(_EXEMPT.values())
+
+    @pytest.mark.parametrize("number", sorted(_REVERT))
+    def test_step_clears_the_envelope_when_it_changes_the_schema(
+        self, tmp_path: Path, number: int
+    ) -> None:
+        db = ClusterMetadataDB(db_path=tmp_path / "c.db")
+        db.set("c", _cluster())
+        assert db.has_entry("c") is True
+        for sql in _REVERT[number]:
+            db.conn.execute(sql)
+        db.conn.commit()
+
+        getattr(db, f"_upgrade_to_v{number}")()
+
+        assert db.has_entry("c") is False, (
+            f"_upgrade_to_v{number} changed the schema but left the envelope; "
+            "call self._clear_envelope() (#1330)."
+        )
+        assert db.get("c") is None
         db.close()
 
 

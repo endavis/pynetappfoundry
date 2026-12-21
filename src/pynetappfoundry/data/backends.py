@@ -457,9 +457,9 @@ class OntapBackend(Backend):
     def has_cache_entry(self, mapping: TypeMapping, cluster: str) -> bool:
         """Return whether the cluster has an envelope row in the metadata cache.
 
-        A migration that drops or reshapes a model table clears the envelope (v4, v9, v11);
-        one that only adds a table or column (v6, v7, v10, v12) leaves it, so a cluster cached
-        before that model existed reads the model's defaults until it is refreshed.
+        Every migration that changes the schema clears the envelope (``_clear_envelope``,
+        ADR-0018, #1330), so a cluster cached before a model or column existed has no
+        entry after the upgrade and ``source="auto"`` goes live until it is refreshed.
         """
         return bool(self._cache_db.has_entry(cluster))
 
