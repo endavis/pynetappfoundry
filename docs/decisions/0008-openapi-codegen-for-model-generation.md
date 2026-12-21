@@ -90,6 +90,19 @@ Re-running codegen preserves user edits, adds new fields with defaults, and warn
 - **Hand-written $ref resolver**: Simpler but fragile for edge cases (`allOf`, circular refs, deeply nested schemas).
 - **No codegen (continue hand-writing)**: Doesn't scale to 30+ model types with 50+ fields each.
 
+## Alignment with the code ([#1352](https://github.com/endavis/pynetappfoundry/issues/1352), 2026-12)
+
+A check of this record against the code found these statements out of date. The body above is left as written; read it with these corrections.
+
+- **Models are nested, not flat.** Decision item 1 ("flat `CacheModel` subclasses"), Rationale item 4 ("the cache-coupled pipeline's flat-model shape") and the first Alternative ("nested models that don't match the project's flat pattern") predate [ADR-0011](0011-nested-models-to-replace-flat-model-pattern.md). Generated models are nested `OntapModel` classes, one per sub-object (`src/pynetappfoundry/models/ontap/network/ip/interfaces/model.py` has `OntapIpInterfaceIp`, `OntapIpInterfaceLocation` and so on). `_flatten_schema` in `tools/codegen/adapters.py` builds a tree of dot-path fields with `sub_fields`; it no longer produces flat attribute names. The reason not to use `datamodel-code-generator` for this pipeline now is that it emits no `TypeMapping`, no TOML overlay and no expensive-field handling, not the model shape.
+- **No flatten/nest adapter at the cache boundary.** The ADR-0011 text that said codegen "adapters" would flatten for the cache was not built; see the amendment in ADR-0011.
+- **TOML overlay keys are dot paths.** The overlay example uses `[fields.statistics_iops_total]`. Real overlays quote the dot path, for example `[fields."activity_tracking.state"]` in `src/pynetappfoundry/cache/ontap/storage/volumes/volumes.toml`.
+- **"ADR-0011 would also be in play" is settled.** The Console split section says the split should be revisited, "at which point ADR-0011 would also be in play". ADR-0011 is already in effect for ONTAP, DII and AIQUM output; the Console models are plain `datamodel-code-generator` Pydantic modules and are not cache-coupled.
+- **OCCM has no generated cache output.** The spec table and Rationale item 5 list OCCM among the APIs the tool serves. `--api occm` is accepted (`tools/codegen/openapi_codegen.py`), but no OCCM output is committed: `src/pynetappfoundry/models/occm/` does not exist, and the OCCM mappings in `src/pynetappfoundry/cache/occm/_working_environments.py` are hand-written over the generated Console models ([ADR-0027](0027-occm-backend-is-live-only-and-delegates-to-the-typed-console-agent-ops.md) D3).
+- **Counts.** "550 endpoints" is the order of magnitude of the committed result: 548 `mapping.py` files, of which 542 define a `TypeMapping`. The "1100+ schemas" figure was not re-measured.
+
+Still true, checked: `doit spec_convert` exists (`tools/doit/codegen.py`), `_removed_fields` is written by `tools/codegen/generators.py`, and `tests/unit/codegen/test_roundtrip.py` exists.
+
 ## Amendments
 
 ### Model output path change (Issue #402)

@@ -12,7 +12,7 @@ tags:
 
 ## Status
 
-Accepted
+Accepted, amended by [#1352](https://github.com/endavis/pynetappfoundry/issues/1352)
 
 ## Decision
 
@@ -173,6 +173,12 @@ between concurrent callers instead of letting each one fetch; failures are
 shared with the waiting callers but not cached. And the background SSH
 pre-connect is no longer abandoned after a 1 second join: the cloud phase
 waits for it just before its CLI call, which only cloud (CVO) clusters reach.
+
+### Amendment ([#1352](https://github.com/endavis/pynetappfoundry/issues/1352), 2026-12): command names and function names
+
+- **Command.** `nf cache refresh` is now `nf cache cluster refresh` ([ADR-0041](0041-group-cluster-cache-commands-under-nf-cache-cluster.md)). Clusters are selected with exactly one of `--cluster/-C` (repeatable), `--filter/-f` or `--all/-a`, so the positional form `nf cache refresh c1` is `nf cache cluster refresh -C c1`. `--parallel-clusters N` (default 4, minimum 1) is unchanged. The old path fails with "No such command".
+- **`_persist_cluster()`** is now `CacheRefresher._persist()` in `src/pynetappfoundry/cache/refresher.py`; it still runs only on the calling thread. `_collect_cluster()` keeps its name and its no-database-handle rule. `_process_cluster()`, named in Rationale item 5, no longer exists (see the #898 amendment).
+- `N` is clamped by `effective_workers()` (`1` for zero or one cluster, otherwise `min(requested, n_clusters)`).
 
 ## Related Issues
 

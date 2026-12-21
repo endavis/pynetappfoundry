@@ -12,7 +12,7 @@ tags:
 
 ## Status
 
-Accepted
+Accepted, amended by [#1352](https://github.com/endavis/pynetappfoundry/issues/1352)
 
 ## Decision
 
@@ -42,6 +42,25 @@ The storage format evolved from a single JSON blob (schema v1) to per-model SQL
 tables (schema v2) in [ADR-0009](0009-sql-table-storage.md). The SQLite backend
 and manual refresh model remain unchanged; only the internal table structure
 changed to enable SQL-level queries and per-field indexing.
+
+## Amendment ([#1352](https://github.com/endavis/pynetappfoundry/issues/1352), 2026-12): command names and no CLI fallback
+
+Two statements in this record no longer match the code.
+
+- **Command names.** The commands moved: `nf cache query` is `nf data query` ([ADR-0040](0040-split-cluster-data-commands-out-of-nf-cache-into-nf-data.md)), and the cluster cache commands are under `nf cache cluster` ([ADR-0041](0041-group-cluster-cache-commands-under-nf-cache-cluster.md)). Today:
+
+  | In the text above | Now |
+  | :-- | :-- |
+  | `nf cache refresh` | `nf cache cluster refresh` |
+  | `nf cache show` | `nf cache cluster show` |
+  | `nf cache status` | `nf cache cluster status` |
+  | `nf cache clear` | `nf cache cluster clear` |
+  | `nf cache query` | `nf data query` |
+  | `nf cache schema` | unchanged |
+
+  The old paths fail with "No such command"; none shipped in a release.
+- **"REST API first with CLI fallback"** (Rationale item 4) is not how collection works. Since issue #237 ([ADR-0004](0004-declarative-field-mapping-framework.md)), collection is all-or-nothing over the REST API with no CLI fallback; only cloud metadata is CLI-only and optional, and failing it warns without aborting (`src/pynetappfoundry/cache/collector.py` module docstring).
+- The cache path `{config_dir}/.cache/cluster_metadata.db` is unchanged (`ClusterMetadataDB.default_path`).
 
 ## Related Issues
 

@@ -12,7 +12,7 @@ tags:
 
 ## Status
 
-Accepted, amended by [#1055](https://github.com/endavis/pynetappfoundry/issues/1055) and [#1303](https://github.com/endavis/pynetappfoundry/issues/1303)
+Accepted, amended by [#1055](https://github.com/endavis/pynetappfoundry/issues/1055), [#1303](https://github.com/endavis/pynetappfoundry/issues/1303) and [#1352](https://github.com/endavis/pynetappfoundry/issues/1352)
 
 ## Context
 
@@ -51,6 +51,10 @@ Issue [#1049](https://github.com/endavis/pynetappfoundry/issues/1049) adds an AI
 - Per-parent fetching for AIQUM placeholder mappings ([#1057](https://github.com/endavis/pynetappfoundry/issues/1057)) costs one request per parent plus the parent query, bounded by `max_parent_requests`. Filtering the parents (to fetch metrics for a subset without `path_params`) is done with `parent_filters` ([#1061](https://github.com/endavis/pynetappfoundry/issues/1061)).
 - DII tenant wiring is [#1053](https://github.com/endavis/pynetappfoundry/issues/1053).
 - [ADR-0015](0015-dii-backend-live-only-bare-array-envelope-offsetlimit-pagination.md) section 1 contradicted the code for `auto`; [#1052](https://github.com/endavis/pynetappfoundry/issues/1052) corrected it and applied `live_only` to DII.
+
+## Amendment ([#1352](https://github.com/endavis/pynetappfoundry/issues/1352), 2026-12): the file name still says live-only
+
+The file name, `0026-aiqum-backend-is-live-only-and-reads-the-hal-records-envelope.md`, is the title from before [#1055](https://github.com/endavis/pynetappfoundry/issues/1055) gave AIQUM a cache for three collections. The title, the `mkdocs.yml` nav label and the index now say "caches collected collections". The file is not renamed: its path is linked from other ADRs, the documentation and the nav, and ADRs are cited by number, so a rename would break links with no gain. Cite it as ADR-0026. The "live-only" in the path is historical; the live-only rule applies to every mapping except `AIQUM_CACHED_MAPPINGS` (Decision items 1 and 8).
 
 ## Related Issues
 

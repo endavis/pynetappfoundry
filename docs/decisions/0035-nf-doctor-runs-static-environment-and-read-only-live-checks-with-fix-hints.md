@@ -12,7 +12,7 @@ tags:
 
 ## Status
 
-Accepted
+Accepted, amended by [#1352](https://github.com/endavis/pynetappfoundry/issues/1352)
 
 The missing-spec hint now names `nf config download --api <api>`; see [ADR-0044](0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md).
 
@@ -39,6 +39,18 @@ The missing-spec hint now names `nf config download --api <api>`; see [ADR-0044]
 ## Rationale
 
 Reusing `CheckResult` lets doctor share the checks and the rendering conventions of `nf config validate` and lets tests assert on results. Keeping the live probes read-only, and naming the three exceptions (the Console token `POST`, the Digital Advisor refresh with its write-back, and first-use pinning, which writes only the local trust store), makes the command safe to run against production. Splitting offline and live checks lets `--offline` run anywhere, including CI.
+
+## Amendment ([#1352](https://github.com/endavis/pynetappfoundry/issues/1352), 2026-12): "read-only" means no remote change
+
+The title, Decision item 4 ("Live checks are read-only") and the Rationale call the live checks read-only. They change nothing on the remote system, but `nf doctor` does write locally, and it can write a trust record. This record already says so in item 5 and in the Rationale; this amendment puts it in one place and fixes a stale command name.
+
+- **Local writes `nf doctor` can make**, each checked in the code:
+  - **A trust record.** The first TLS contact with an ONTAP or AIQUM host records its SHA-256 fingerprint in the trust store, and with `--ssh` the first SSH contact records the host key (`src/pynetappfoundry/clients/trust.py`: `TlsFingerprintStore` and the host-key store write through `_atomic_write`; `src/pynetappfoundry/doctor/live.py` passes `config.get_trust_store()`). A later change of identity is an error, not a write.
+  - **Digital Advisor tokens.** A rotated access and refresh token is written back to `digitaladvisorapi.toml` (item 10).
+- **Not written:** the caches. They are opened with a `mode=ro` URI (item 3).
+- `nf doctor --help` states the trust-store write. The `--offline` flag makes no network request, so it makes neither write.
+- **Item 12 is stale.** The missing-spec hint is `nf config download --api <api>`, from `spec_download_hint` in `src/pynetappfoundry/core/config_checks.py` ([ADR-0044](0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md)). `nf config download-spec` and `download-schema` no longer exist. The Status line already notes it; read item 12 and issue #1129's line below with it.
+- Read "read-only" in the title as "no remote change", not "writes nothing".
 
 ## Related Issues
 

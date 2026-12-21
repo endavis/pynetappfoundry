@@ -12,7 +12,7 @@ tags:
 
 ## Status
 
-Accepted
+Accepted, amended by [#1352](https://github.com/endavis/pynetappfoundry/issues/1352)
 
 ## Context
 
@@ -44,6 +44,11 @@ This supersedes [ADR-0027](0027-occm-backend-is-live-only-and-delegates-to-the-t
 - `source="cache"` and `source="auto"` read the OCCM cache for the on-prem working environments; `auto` on an agent that has not been collected, or was collected without the mapping, falls back to live once (`OccmBackend.has_cache_entry`, [#1323](https://github.com/endavis/pynetappfoundry/issues/1323)); a collected agent with no matching record returns empty without a live call. `source="cache"` on an agent that was never collected, or collected without the mapping, raises `ValueError` naming `nf cache occm refresh` (`Backend.require_collected`, [#1331](https://github.com/endavis/pynetappfoundry/issues/1331)). A refresh whose mapping fails exits 1 and prints the exception type and failing field names (never values); a discovery failure for one organization is recorded in `OccmSnapshot.failed_organizations`, the other organizations are still collected, and the refresh exits 1 naming it.
 - Cache reads of a stale agent return old data. Age never affects routing; `OccmCacheDB.is_stale` only reports it.
 - Until the follow-up issues land, nothing in the package refreshes the cache outside a call to `refresh_occm_cache()`, and the reports still parse the CLI cloud metadata.
+
+## Amendment ([#1352](https://github.com/endavis/pynetappfoundry/issues/1352), 2026-12): one unmeasured assumption, and stale follow-up wording
+
+- **Unmeasured assumption.** The Rationale says "An agent that lists a working environment manages it". That is an assumption. It has not been measured against live agents whether an agent's working environment lists contain only the environments it manages, or can also list environments that another agent manages (for example every environment of an account or tenant). The working environment to agent mapping (`OccmCacheDB.agents_for_working_environment`, `working_environment_agents`) and every report or command that uses it (`nf cache occm agents`, [ADR-0033](0033-reports-read-cloud-details-from-the-occm-cache-first-with-a-whole-record-cli-fallback.md)) rely on it. If agents list environments they do not manage, the mapping over-reports. The measurement needed is in the pull request that made this amendment.
+- **Stale follow-up wording.** The third Consequence ("Until the follow-up issues land, nothing in the package refreshes the cache outside a call to `refresh_occm_cache()`, and the reports still parse the CLI cloud metadata") is out of date. The CLI is `nf cache occm refresh|status|agents|clear` (#1087) and the reports read the OCCM cache first ([ADR-0033](0033-reports-read-cloud-details-from-the-occm-cache-first-with-a-whole-record-cli-fallback.md), #1086), as the Decision already says for both.
 
 ## Related Issues
 
