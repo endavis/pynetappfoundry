@@ -267,6 +267,47 @@ class TestFlattenSchema:
         name_field = next(f for f in fields if f.api_path == "name")
         assert not name_field.requires_explicit_fetch
 
+    def test_bare_object_pattern_covers_children(self) -> None:
+        """A bare pattern naming an object (``delta``) marks its child fields."""
+        spec: dict = {
+            "components": {
+                "schemas": {
+                    "snap": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string"},
+                            "size": {"type": "integer"},
+                            "delta": {
+                                "type": "object",
+                                "properties": {"size_consumed": {"type": "integer"}},
+                            },
+                            "members": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {"name": {"type": "string"}},
+                                },
+                            },
+                        },
+                    }
+                }
+            }
+        }
+        fields = _flatten_schema(
+            spec, spec["components"]["schemas"]["snap"], "", ["delta", "members", "size"]
+        )
+        by_path = {f.api_path: f for f in fields}
+        assert by_path["delta"].requires_explicit_fetch
+        assert by_path["delta"].sub_fields[0].requires_explicit_fetch
+        assert by_path["members"].sub_fields[0].requires_explicit_fetch
+        assert by_path["size"].requires_explicit_fetch
+        assert not by_path["name"].requires_explicit_fetch
+
+    def test_bare_scalar_pattern_does_not_cover_siblings(self, expensive_spec: dict) -> None:
+        schema = expensive_spec["components"]["schemas"]["volume"]
+        fields = _flatten_schema(expensive_spec, schema, "", ["name"])
+        assert [f.api_path for f in fields if f.requires_explicit_fetch] == ["name"]
+
     def test_enum_values(self, simple_spec: dict) -> None:
         schema = simple_spec["components"]["schemas"]["volume"]
         fields = _flatten_schema(simple_spec, schema, "", [])

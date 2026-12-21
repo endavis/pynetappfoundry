@@ -1,7 +1,8 @@
 """Parse ONTAP expensive field annotations from endpoint descriptions.
 
 ONTAP REST API specs document expensive fields in endpoint descriptions
-using a ``### Expensive properties`` section with bullet-pointed field
+using an ``## Expensive properties`` or ``### Expensive properties`` section
+(any header level) with bullet-pointed field
 patterns (e.g. ``* `analytics.*```).  This module extracts those patterns
 and matches them against schema field names.
 """
@@ -10,8 +11,8 @@ from __future__ import annotations
 
 import re
 
-# Matches the ``### Expensive properties`` header (case-insensitive)
-_EXPENSIVE_HEADER_RE = re.compile(r"###\s+Expensive\s+properties", re.IGNORECASE)
+# Matches an ``Expensive properties`` markdown header of any level (case-insensitive)
+_EXPENSIVE_HEADER_RE = re.compile(r"#{1,6}\s+Expensive\s+properties", re.IGNORECASE)
 
 # Matches a bullet-pointed field pattern like ``* `analytics.*` ``
 _EXPENSIVE_FIELD_RE = re.compile(r"^\s*\*\s*`([^`]+)`", re.MULTILINE)
@@ -35,7 +36,7 @@ def extract_expensive_patterns(description: str) -> list[str]:
     section = description[header_match.end() :]
 
     # Stop at the next markdown header or end of string
-    next_header = re.search(r"\n#{1,3}\s", section)
+    next_header = re.search(r"\n#{1,6}\s", section)
     if next_header:
         section = section[: next_header.start()]
 
@@ -47,6 +48,9 @@ def is_field_expensive(field_path: str, patterns: list[str]) -> bool:
 
     Supports exact matches and wildcard patterns (``analytics.*``
     matches ``analytics``, ``analytics.foo``, ``analytics.foo.bar``).
+    A bare pattern matches only its own path here; whether it also covers
+    child fields depends on the schema (it does when it names an object), so
+    the schema walker propagates the flag to the children of a matched object.
 
     Args:
         field_path: Dot-separated field path (e.g. ``"analytics.scan_progress"``).
