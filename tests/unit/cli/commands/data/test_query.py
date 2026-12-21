@@ -533,8 +533,8 @@ base_api_path = "/api"
             ],
         )
 
-        assert result.exit_code == 0
-        assert "No clusters match the filter" in result.output
+        assert result.exit_code == 2
+        assert "matches no configured cluster" in result.output
 
     def test_invalid_filter_json(
         self,

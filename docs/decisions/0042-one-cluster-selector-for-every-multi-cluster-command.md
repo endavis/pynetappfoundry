@@ -31,6 +31,7 @@ Every command that runs across a set of clusters takes the same selector, declar
 `ClusterSelection.from_params()` in `pynetappfoundry.cli.cluster_selection` enforces one rule, and `resolve_clusters()` turns the selection into clusters:
 
 - Exactly one selector is required. With none, or with two or more, the command exits 2 with a usage error, before any configuration is loaded. Invalid filter JSON also exits 2.
+- A filter must be a non-empty JSON object whose keys and values are strings. An empty object, which would select every cluster, and a non-string value exit 2. A filter that matches no configured cluster exits 2 with a message naming the filter, before any client is built or email sent (issue #1300). A filter always matches against the configuration, including for the commands that read the cache.
 - `-C` replaces the positional `CLUSTER`. Duplicate names are removed and their order is kept.
 - Commands that work on configured clusters check `-C` names against the configuration (an unknown name exits 2 and lists the available clusters). Commands that read the cache (`data query|check|compliance`, `cache cluster clear`) take `--all` to mean every cached cluster and do not check `-C` names against the configuration, so a cluster removed from the configuration can still be cleared.
 - A command that runs across a set of clusters takes the selector. A command that reads one cluster's record keeps a positional `CLUSTER`: `cache cluster show`, `cache cluster inspect`, `cache cluster history list|snapshot`.
@@ -72,6 +73,7 @@ There is no deprecation period. The change is breaking and carries a `BREAKING C
 ## Related Issues
 
 - Issue #1242: one shared cluster selector for every multi-cluster command
+- Issue #1300: a filter that matches nothing, or an empty filter, is a usage error
 - Issues #1243, #1244, #1245, #1246 and #1247: the rest of the CLI usability review
 
 ## Related Documentation

@@ -346,10 +346,7 @@ def find(
     cached_names = [c["cluster_name"] for c in db.list_clusters()]
     resolved = resolve_clusters(config, selection, cached_names=cached_names)
     if not resolved:
-        if selection.select_all:
-            print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
-        else:
-            print_warning("No clusters match the filter criteria.")
+        print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
         db.close()
         ctx.exit(0)
     target_names = list(resolved)

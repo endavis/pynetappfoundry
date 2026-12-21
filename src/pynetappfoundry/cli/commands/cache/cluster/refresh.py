@@ -189,10 +189,7 @@ def refresh(
 
     clusters_to_refresh = list(resolve_clusters(config, selection))
     if not clusters_to_refresh:
-        if selection.filter:
-            print_warning(f"No clusters match filter: {filter_str}")
-        else:
-            print_warning("No clusters configured.")
+        print_warning("No clusters configured.")
         ctx.exit(0)
 
     from pynetappfoundry.cache.refresher import CacheRefresher, effective_workers
