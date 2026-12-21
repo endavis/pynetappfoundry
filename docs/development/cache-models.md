@@ -188,7 +188,10 @@ uv run python tools/scripts/scrub_recording.py raw.json -o tests/fixtures/record
 
 The script replaces names, hostnames, IPv4 and IPv6 addresses, MACs, serials, UUIDs, e-mail
 addresses, WWNs and IQNs with consistent fakes (the same input gives the same fake within a run) and
-keeps keys, nesting, types, nulls and list lengths. It is a plain script like
+keeps keys, nesting, types, nulls and list lengths. A key naming a token, password, secret, API or
+access key, credential, cookie, session or auth has its whole value replaced, as are JWTs, `Bearer`
+values and long high-entropy runs. `--strict` (the default) exits 2 and writes nothing when a long
+opaque string is left, listing key paths and no values. It is a plain script like
 `tools/scripts/fetch_<api>_spec.py`, not a `doit` task. Read its output before committing: free
 text can still hold a private value. The full steps are in `tests/fixtures/recorded/README.md`.
 
