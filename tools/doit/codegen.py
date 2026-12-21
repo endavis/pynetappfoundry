@@ -177,24 +177,30 @@ def task_spec_convert() -> dict[str, Any]:
     }
 
 
-# Environment variable that supplies the password for basic and session auth.
+# Environment variables that supply the secrets; they are never arguments.
 _PASSWORD_ENV = "NF_SPEC_FETCH_PASSWORD"  # nosec B105  # variable name, not a secret
+_API_KEY_ENV = "NF_SPEC_FETCH_API_KEY"  # nosec B105  # variable name, not a secret
+
+
+def _resolve_secret(api: str, label: str, env_var: str) -> str:
+    """Return a secret from the environment or an interactive prompt.
+
+    The value is never a command-line argument, so it stays out of the
+    process list and the shell history.
+    """
+    value = os.environ.get(env_var, "")
+    if value:
+        return value
+    if sys.stdin.isatty():
+        return getpass.getpass(f"{label} for {api}: ")
+    raise ValueError(
+        f"{api} needs a {label.lower()}: set {env_var}, or run from a terminal to be prompted"
+    )
 
 
 def _resolve_password(api: str) -> str:
-    """Return the password from the environment or an interactive prompt.
-
-    The password is never a command-line argument, so it stays out of the
-    process list and the shell history.
-    """
-    password = os.environ.get(_PASSWORD_ENV, "")
-    if password:
-        return password
-    if sys.stdin.isatty():
-        return getpass.getpass(f"Password for {api}: ")
-    raise ValueError(
-        f"{api} needs a password: set {_PASSWORD_ENV}, or run from a terminal to be prompted"
-    )
+    """Return the password from ``NF_SPEC_FETCH_PASSWORD`` or a prompt."""
+    return _resolve_secret(api, "Password", _PASSWORD_ENV)
 
 
 def _fetch_spec(
@@ -208,10 +214,10 @@ def _fetch_spec(
 ) -> None:
     """Fetch a single API spec.
 
-    An empty ``password`` for an API that needs one is resolved from
-    ``NF_SPEC_FETCH_PASSWORD`` or a prompt. Every API is fetched over https
-    with the certificate verified; ``no_verify`` skips the verification and
-    ``insecure_http`` (OCCM only) switches to plain http.
+    An empty ``password`` or ``api_key`` for an API that needs one is
+    resolved from ``NF_SPEC_FETCH_PASSWORD`` / ``NF_SPEC_FETCH_API_KEY`` or a
+    prompt. Every API is fetched over https with the certificate verified;
+    ``no_verify`` skips the verification and ``insecure_http`` (OCCM only) switches to plain http.
     """
     if api not in _FETCH_APIS:
         available = ", ".join(sorted(_FETCH_APIS))
@@ -227,10 +233,10 @@ def _fetch_spec(
         raise ValueError(
             f"{api} requires --username" + (" (email)" if auth_type == "session" else "")
         )
-    if auth_type == "apikey" and not api_key:
-        raise ValueError(f"{api} requires --api-key")
     if not host:
         raise ValueError("--host is required")
+    if auth_type == "apikey" and not api_key:
+        api_key = _resolve_secret(api, "API key", _API_KEY_ENV)
     if auth_type in ("basic", "session") and not password:
         password = _resolve_password(api)
 
@@ -299,13 +305,14 @@ def task_spec_fetch() -> dict[str, Any]:
     """Fetch an API spec from a live endpoint.
 
     Every API is fetched over https with the certificate verified. The
-    password is read from NF_SPEC_FETCH_PASSWORD, or prompted for when stdin
-    is a terminal; it is not a command-line argument.
+    password (ONTAP, AIQUM, OCCM) is read from NF_SPEC_FETCH_PASSWORD and the
+    DII API key from NF_SPEC_FETCH_API_KEY, or prompted for when stdin is a
+    terminal; neither is a command-line argument.
 
     Usage:
         doit spec_fetch --api=ontap --host=10.0.0.1 --username=admin
         doit spec_fetch --api=aiqum --host=aiqum.local --username=admin
-        doit spec_fetch --api=dii --host=tenant.cloudinsights.netapp.com --api-key=TOKEN
+        doit spec_fetch --api=dii --host=tenant.cloudinsights.netapp.com
         doit spec_fetch --api=occm --host=connector.local --username=user@co.com
         doit spec_fetch --api=ontap --host=10.0.0.1 --username=admin --no-verify
     """
@@ -314,14 +321,13 @@ def task_spec_fetch() -> dict[str, Any]:
         api: str,
         host: str,
         username: str,
-        api_key: str,
         no_verify: bool,
         insecure_http: bool,
     ) -> None:
         if not api:
             available = ", ".join(sorted(_FETCH_APIS))
             raise ValueError(f"--api is required. Available: {available}")
-        _fetch_spec(api, host, username, "", api_key, no_verify, insecure_http)
+        _fetch_spec(api, host, username, "", "", no_verify, insecure_http)
 
     return {
         "actions": [run_fetch],
@@ -351,14 +357,6 @@ def task_spec_fetch() -> dict[str, Any]:
                 "type": str,
                 "default": "",
                 "help": "Username for basic/session auth (email for OCCM).",
-            },
-            {
-                "name": "api_key",
-                "short": "k",
-                "long": "api-key",
-                "type": str,
-                "default": "",
-                "help": "API key for DII auth.",
             },
             {
                 "name": "no_verify",

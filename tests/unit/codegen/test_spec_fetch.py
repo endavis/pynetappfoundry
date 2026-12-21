@@ -14,11 +14,13 @@ from tools.doit import codegen as doit_codegen
 from tools.scripts import fetch_occm_spec
 
 _ENV = doit_codegen._PASSWORD_ENV
+_KEY_ENV = doit_codegen._API_KEY_ENV
 
 
 @pytest.fixture(autouse=True)
 def _isolate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv(_ENV, raising=False)
+    monkeypatch.delenv(_KEY_ENV, raising=False)
     monkeypatch.setattr(doit_codegen, "_SPEC_DIR", tmp_path / "apis")
 
 
@@ -106,4 +108,33 @@ def test_ontap_fetch_uses_resolved_password(monkeypatch: pytest.MonkeyPatch) -> 
 def test_password_not_a_task_param() -> None:
     names = {p["name"] for p in doit_codegen.task_spec_fetch()["params"]}
     assert "password" not in names
+    assert "api_key" not in names
     assert "insecure_http" in names
+
+
+def test_dii_api_key_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tools.scripts import fetch_dii_spec
+
+    seen: dict[str, Any] = {}
+
+    def fake_fetch(host: str, api_key: str, no_verify: bool) -> dict[str, Any]:
+        seen.update(api_key=api_key, no_verify=no_verify)
+        return {"paths": {}}
+
+    monkeypatch.setattr(fetch_dii_spec, "fetch_spec", fake_fetch)
+    monkeypatch.setattr(fetch_dii_spec, "_sanitize_spec", lambda s: s)
+    monkeypatch.setenv(_KEY_ENV, "tok")
+    doit_codegen._fetch_spec("dii", "h", "", "", "", no_verify=False)
+    assert seen == {"api_key": "tok", "no_verify": False}
+
+
+def test_api_key_prompt_when_tty(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(doit_codegen.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(doit_codegen.getpass, "getpass", lambda prompt: "typed-key")
+    assert doit_codegen._resolve_secret("dii", "API key", _KEY_ENV) == "typed-key"
+
+
+def test_api_key_missing_without_tty_raises(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(doit_codegen.sys.stdin, "isatty", lambda: False)
+    with pytest.raises(ValueError, match=_KEY_ENV):
+        doit_codegen._fetch_spec("dii", "h", "", "", "", no_verify=False)
