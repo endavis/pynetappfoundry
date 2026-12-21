@@ -35,9 +35,11 @@ ONTAPSNAPSHOT_MAPPING = TypeMapping(
             cache_attr="delta.size_consumed",
             cache_strategy="realtime",
             default=0,
+            requires_explicit_fetch=True,
         ),
         FieldMapping(
             cache_attr="delta.time_elapsed",
+            requires_explicit_fetch=True,
         ),
         FieldMapping(
             cache_attr="expiry_time",

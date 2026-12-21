@@ -38,6 +38,15 @@ class TestExtractExpensivePatterns:
         desc = "### expensive properties\n* `foo`\n"
         assert extract_expensive_patterns(desc) == ["foo"]
 
+    def test_level_two_header(self) -> None:
+        """A ``##`` header, as in the consistency-group endpoints, is recognised."""
+        desc = "## Expensive properties\n* `volumes`\n* `luns`\n"
+        assert extract_expensive_patterns(desc) == ["volumes", "luns"]
+
+    def test_level_two_section_stops_at_next_header(self) -> None:
+        desc = "## Expensive properties\n* `a`\n#### Deeper\n* `b`\n"
+        assert extract_expensive_patterns(desc) == ["a"]
+
     def test_stops_at_next_header(self) -> None:
         """Patterns after the next markdown header are excluded."""
         desc = (

@@ -127,6 +127,7 @@ def _flatten_schema(
     visited: set[str] | None = None,
     depth: int = 0,
     max_depth: int = 5,
+    inherited_expensive: bool = False,
 ) -> list[ParsedField]:
     """Recursively parse an OpenAPI schema into a tree of dot-path fields.
 
@@ -142,6 +143,10 @@ def _flatten_schema(
         visited: Set of ``$ref`` strings already visited (cycle guard).
         depth: Current recursion depth.
         max_depth: Maximum recursion depth to prevent unbounded nesting.
+        inherited_expensive: True when an enclosing object (or array of
+            objects) matched an expensive pattern, so every child is expensive
+            too.  A bare pattern such as ``delta`` covers ``delta.size_consumed``
+            this way, but only when it names an object.
 
     Returns:
         List of :class:`ParsedField` instances (tree structure).
@@ -201,7 +206,7 @@ def _flatten_schema(
         description = resolved_prop.get("description", "")
         introduced = resolved_prop.get("x-ntap-introduced", "")
         enum_values = resolved_prop.get("enum", [])
-        is_expensive = is_field_expensive(api_path, expensive_patterns)
+        is_expensive = inherited_expensive or is_field_expensive(api_path, expensive_patterns)
 
         if prop_type == "object" and "properties" in resolved_prop:
             # Nested object — recurse
@@ -213,6 +218,7 @@ def _flatten_schema(
                 visited,
                 depth + 1,
                 max_depth,
+                is_expensive,
             )
             fields.append(
                 ParsedField(
@@ -242,6 +248,7 @@ def _flatten_schema(
                     visited,
                     depth + 1,
                     max_depth,
+                    is_expensive,
                 )
                 py_type = "list[dict[str, Any]]"
                 fields.append(

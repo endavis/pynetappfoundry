@@ -40,6 +40,7 @@ ONTAPCONSISTENCYGROUPSNAPSHOTRESPONSE_MAPPING = TypeMapping(
         FieldMapping(
             cache_attr="is_partial",
             default=False,
+            requires_explicit_fetch=True,
         ),
         FieldMapping(
             cache_attr="luns",

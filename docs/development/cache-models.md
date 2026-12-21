@@ -311,8 +311,11 @@ ONTAP REST API specs document expensive fields in endpoint descriptions:
 * `is_svm_root`
 ```
 
-The codegen parses these patterns via regex and sets
-`requires_explicit_fetch=True` on matching fields. At runtime,
+The header may be any level (`##` or `###`). The codegen parses these
+patterns via regex and sets `requires_explicit_fetch=True` on matching
+fields. A bare pattern that names an object or an array of objects (such
+as `delta` or `volumes`) also marks every field beneath it; a bare scalar
+marks only itself. At runtime,
 `build_collection_url()` dynamically appends these fields to the query
 string (e.g., `?fields=*` becomes `?fields=*,statistics,autosize`).
 The `api_endpoint` itself stores only `?fields=*`.

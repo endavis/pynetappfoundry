@@ -81,6 +81,7 @@ ONTAPCONSISTENCYGROUPRESPONSE_MAPPING = TypeMapping(
             cache_attr="luns",
             item_model=OntapConsistencyGroupResponseLun,
             default=[],
+            requires_explicit_fetch=True,
         ),
         FieldMapping(
             cache_attr="metric.available_space",
@@ -176,6 +177,7 @@ ONTAPCONSISTENCYGROUPRESPONSE_MAPPING = TypeMapping(
             cache_attr="namespaces",
             item_model=OntapConsistencyGroupResponseNamespace,
             default=[],
+            requires_explicit_fetch=True,
         ),
         FieldMapping(
             cache_attr="parent_consistency_group.name",
@@ -345,6 +347,7 @@ ONTAPCONSISTENCYGROUPRESPONSE_MAPPING = TypeMapping(
             cache_attr="volumes",
             item_model=OntapConsistencyGroupResponseVolume,
             default=[],
+            requires_explicit_fetch=True,
         ),
     ),
 )

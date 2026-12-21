@@ -33,6 +33,7 @@ ONTAPFABRIC_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="zoneset.name",
+            requires_explicit_fetch=True,
         ),
     ),
 )
