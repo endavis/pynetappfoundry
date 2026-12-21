@@ -430,6 +430,16 @@ def task_mapping_index() -> dict[str, Any]:
     }
 
 
+_OCCM_API = "occm"
+# Scratch output for ``--api=occm``; models land in ``tmp/codegen/occm/models``.
+_OCCM_SCRATCH_DIR = Path("tmp/codegen/occm/cache")
+
+
+def _output_dir_for(api_name: str) -> Path:
+    """Cache output directory for *api_name*: scratch for occm, committed tree otherwise."""
+    return _OCCM_SCRATCH_DIR if api_name == _OCCM_API else _CACHE_OUTPUT_DIR
+
+
 def _generate_models(
     api_list: list[str],
     dry_run: bool = False,
@@ -458,7 +468,7 @@ def _generate_models(
         written.extend(
             run(
                 spec=spec_path,
-                output=_CACHE_OUTPUT_DIR,
+                output=_output_dir_for(api_name),
                 api_type=api_name,
                 endpoint_filter=endpoint_filter,
                 dry_run=dry_run,
@@ -478,8 +488,9 @@ def _generate_models(
         # are actually unused in context.
         paths: list[str] = []
         for api_name in api_list:
-            cache_api_dir = _CACHE_OUTPUT_DIR / api_name
-            models_api_dir = _CACHE_OUTPUT_DIR.parent / "models" / api_name
+            out_dir = _output_dir_for(api_name)
+            cache_api_dir = out_dir / api_name
+            models_api_dir = out_dir.parent / "models" / api_name
             if cache_api_dir.exists():
                 paths.append(str(cache_api_dir))
             if models_api_dir.exists():
@@ -495,13 +506,20 @@ def _generate_models(
                 check=False,
             )
         # New or removed mappings change the lazy registry's index (#903).
-        _write_mapping_index()
+        # Scratch output (occm) is not indexed.
+        if any(api_name in _GENERATED_APIS for api_name in api_list):
+            _write_mapping_index()
+        if _OCCM_API in api_list:
+            print(
+                f"\nNOTE: occm output is exploratory, written under {_OCCM_SCRATCH_DIR.parent}. "
+                "The committed OCCM mappings are hand-written (ADR-0027 D7, #1384)."
+            )
 
     return written
 
 
-# APIs whose committed models the drift check regenerates (#901).  Explicit,
-# because a bare ``models_generate`` also covers occm.
+# APIs a bare ``models_generate`` writes and the drift check regenerates (#901).
+# occm is excluded: its committed mappings are hand-written (ADR-0027 D7, #1384).
 _GENERATED_APIS: tuple[str, ...] = ("aiqum", "dii", "ontap")
 
 
@@ -589,12 +607,15 @@ def task_models_generate() -> dict[str, Any]:
 
     Usage:
         doit models_generate --api=ontap   # Generate from ONTAP spec
-        doit models_generate               # Generate from all specs
+        doit models_generate               # Generate ontap, aiqum, dii
+        doit models_generate --api=occm    # Exploratory, writes to tmp/codegen/occm
+
+    Bare runs skip occm: its committed mappings are hand-written (#1384).
         doit models_generate --dry-run     # Preview without writing
     """
 
     def run_generate(api: str, dry_run: bool, endpoints: str) -> None:
-        api_list = [api] if api else sorted(_SPECS)
+        api_list = [api] if api else list(_GENERATED_APIS)
         _generate_models(api_list, dry_run=dry_run, endpoints=endpoints)
 
     return {
@@ -608,7 +629,9 @@ def task_models_generate() -> dict[str, Any]:
                 "long": "api",
                 "type": str,
                 "default": "",
-                "help": "Generate for a single API (ontap, aiqum, dii, occm). Omit for all.",
+                "help": "Generate for a single API (ontap, aiqum, dii, occm). "
+                "Omit for ontap, aiqum, dii; occm only explicitly, "
+                "writes to tmp/codegen/occm.",
             },
             {
                 "name": "dry_run",

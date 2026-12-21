@@ -577,6 +577,13 @@ Issue: #955
 
 Issue: #901
 
+### Bare `models_generate` scope (Issue #1384)
+
+A bare `doit models_generate` also generated occm, writing path-derived packages that duplicated the
+mapping names of the hand-written OCCM mappings (ADR-0027 D7). A bare run now generates only
+`ontap`, `aiqum` and `dii`. `--api=occm` is explicit and exploratory: it writes under
+`tmp/codegen/occm/` and does not refresh the mapping index.
+
 ### cvo list responses (Issue #1021)
 
 Amendment to the Console pipeline. The Console agent docs type every `cvo` response body as one object, so the spec typed list responses wrongly.
