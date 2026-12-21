@@ -63,6 +63,8 @@ The AIQUM cache ([ADR-0026](0026-aiqum-backend-is-live-only-and-reads-the-hal-re
 
 - The "Cache Schema Pitfalls" section in `AGENTS.md` remains the operational checklist for contributors adding fields to cached models. This ADR provides its policy basis.
 
+- A snapshot test enforces the version bump: `tests/unit/cache/test_schema_snapshot.py` compares the DDL a fresh database runs with `tests/fixtures/cache_schema/schema_snapshot.json` and fails when the schema changed without a `SCHEMA_VERSION` bump and migration. Upgrades from historical v5 and v11 DDL (`tests/fixtures/cache_schema/`) are tested too (#1330).
+
 ## Related Issues
 
 - Issue #620: doc: ADR codifying cache-schema versioning and backward-compat policy (this ADR)
@@ -70,6 +72,7 @@ The AIQUM cache ([ADR-0026](0026-aiqum-backend-is-live-only-and-reads-the-hal-re
 - Issue #111: feat: add base SQLiteDB class with version-based migrations (the migration mechanism)
 - Issue #32: feat: add cluster metadata cache for ONTAP clusters (the original cache decision)
 - Issue #1301: fix: make SQLiteDB schema creation and upgrades atomic (explicit transactions, damaged-file error)
+- Issue #1330: chore: fail a test when the cache schema changes without a version bump (snapshot guard)
 - Issue #956: bug: OntapExportPolicy reshaped to a policy record (v8 → v9 drop-and-recreate precedent)
 
 ## Related Documentation

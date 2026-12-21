@@ -145,6 +145,7 @@ The contract behind these rules is in [ADR-0018](docs/decisions/0018-cache-schem
   3. Make the migration idempotent (check `PRAGMA table_info` first) since earlier migration chains may recreate tables with the current DDL
   4. Add a test for the migration in `tests/unit/cache/test_db.py`
   5. Update any existing migration tests that assert the schema version number
+- **Snapshot guard**: `tests/unit/cache/test_schema_snapshot.py` fails when generated DDL differs from `tests/fixtures/cache_schema/schema_snapshot.json` or its version is not `SCHEMA_VERSION`; after the bump and migration, refresh with `uv run python tests/unit/cache/test_schema_snapshot.py --refresh`
 - **Table names**: Table names are the lowercased model class name (e.g., `CloudMetadata` → `cloudmetadata`)
 - **DDL is auto-generated**: `db_schema.py:generate_table_ddl()` generates CREATE TABLE from Pydantic model fields — new databases get the column automatically, but existing databases need the migration
 

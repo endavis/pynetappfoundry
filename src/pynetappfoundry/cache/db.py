@@ -27,6 +27,7 @@ from pydantic import BaseModel
 from pynetappfoundry.cache._json import json_default
 from pynetappfoundry.cache.db_schema import (
     ENVELOPE_DDL,
+    TableSpec,
     _ensure_registry,
     _is_json_column,
     generate_cluster_name_index_ddl,
@@ -281,6 +282,22 @@ def _query_registry_subset(
 # ---------------------------------------------------------------------------
 
 
+def schema_statements(registry: dict[str, TableSpec]) -> list[tuple[str, str]]:
+    """Return the ``(name, DDL)`` statements ``_create_schema`` runs, in order.
+
+    Shared with the schema-snapshot guard (``tests/unit/cache/test_schema_snapshot.py``)
+    so the snapshot is built from exactly what a fresh database executes.
+    """
+    statements: list[tuple[str, str]] = [("cluster_metadata", ENVELOPE_DDL)]
+    for spec in registry.values():
+        name = spec.table_name
+        statements.append((name, generate_table_ddl(name, spec.model_class)))
+        statements.append((f"{name}.cluster_name_index", generate_cluster_name_index_ddl(name)))
+        if spec.has_uuid:
+            statements.append((f"{name}.uuid_index", generate_uuid_column_index_ddl(name)))
+    return statements
+
+
 class ClusterMetadataDB(SQLiteDB):
     """SQLite database for caching cluster metadata.
 
@@ -348,16 +365,8 @@ class ClusterMetadataDB(SQLiteDB):
 
     def _create_schema(self) -> None:
         """Create all tables for a fresh database at the current ``SCHEMA_VERSION``."""
-        # Envelope table
-        self.conn.execute(ENVELOPE_DDL)
-
-        # Per-model tables
-        for spec in self._registry.values():
-            ddl = generate_table_ddl(spec.table_name, spec.model_class)
-            self.conn.execute(ddl)
-            self.conn.execute(generate_cluster_name_index_ddl(spec.table_name))
-            if spec.has_uuid:
-                self.conn.execute(generate_uuid_column_index_ddl(spec.table_name))
+        for _name, statement in schema_statements(self._registry):
+            self.conn.execute(statement)
 
     # ------------------------------------------------------------------
     # Migration v1 → v2
