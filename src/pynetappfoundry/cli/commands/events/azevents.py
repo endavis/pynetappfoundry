@@ -291,7 +291,8 @@ class ClusterData:
             # Check if any scheduled events exist
             scheduled: list[OntapEmsEventResponse] = (
                 QuerySet(OntapEmsEventResponse, client, config=self.config)
-                .filter(**{"message.name": ",".join(self.SCHEDULED_EVENTS)})
+                # "|" is ONTAP's "any of" operator; "," would match no single name.
+                .filter(**{"message.name": "|".join(self.SCHEDULED_EVENTS)})
                 .order_by("time")
                 .all()
             )

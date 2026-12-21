@@ -185,7 +185,7 @@ class TestGetClusterEvents:
             event_names=("vsa.mlx.nic.detach", "vsa.mlx.nic.attach"),
         )
 
-        assert sent["message.name"] == "vsa.mlx.nic.detach,vsa.mlx.nic.attach"
+        assert sent["message.name"] == "vsa.mlx.nic.detach|vsa.mlx.nic.attach"
 
     def test_no_event_names_filter_by_default(
         self,
