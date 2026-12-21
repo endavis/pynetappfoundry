@@ -5,10 +5,11 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import re
 import threading
 import time
 import warnings
-from typing import Any
+from typing import Any, NamedTuple
 
 import paramiko
 from netapp_ontap import HostConnection
@@ -138,6 +139,38 @@ class CLITimeoutError(CLICommandError):
         super().__init__(message)
 
 
+_CONFIRMATION_PROMPT = re.compile(r"\{[a-zA-Z]\|[a-zA-Z]\}\s*:?\s*$")
+
+
+def _ends_with_confirmation_prompt(raw: bytes) -> bool:
+    """Return True if the output ends in an ONTAP confirmation prompt such as ``{y|n}:``."""
+    tail = raw[-200:].decode("utf-8", errors="replace")
+    last_line = tail.rsplit("\n", 1)[-1]
+    return bool(_CONFIRMATION_PROMPT.search(last_line))
+
+
+_LEADING_NOISE = re.compile(r"^[\x00-\x20\x7f]+")
+
+
+def _strip_leading_noise(line: str) -> str:
+    """Drop leading control characters (such as a bell) and whitespace."""
+    return _LEADING_NOISE.sub("", line)
+
+
+class CommandResult(NamedTuple):
+    """Outcome of a successful command: its output lines and its standard error lines."""
+
+    output: list[str]
+    stderr: list[str]
+
+
+def _stderr_suffix(stderr_lines: list[str]) -> str:
+    """Format standard error for a failure message."""
+    if not stderr_lines:
+        return ""
+    return "; stderr: " + " | ".join(stderr_lines)
+
+
 class ONTAPCLI:
     """Class to run commands through the ONTAP CLI."""
 
@@ -247,21 +280,17 @@ class ONTAPCLI:
         self,
         cmd: str,
         arguments: str = "",
-        respondto: str = " {y|n}:",
-        response: str = "y\n",
     ) -> dict[str, dict[str, str]]:
         """Run and parse a command.
 
         Args:
             cmd: The command to run.
             arguments: Arguments to the command.
-            respondto: Prompt pattern to respond to.
-            response: Response string to send.
 
         Returns:
             Parsed command output as dictionary.
         """
-        output = self.run_command(cmd, arguments, respondto, response)
+        output = self.run_command(cmd, arguments)
 
         primary_key: str | None = None
         if cmd in CMD_KEYS:
@@ -273,23 +302,19 @@ class ONTAPCLI:
         self,
         cmd: str,
         arguments: str = "",
-        respondto: str = " {y|n}:",
-        response: str = "y\n",
     ) -> tuple[list[dict[str, str]], dict[str, str]]:
         """Parse a show command with separators.
 
         Args:
             cmd: The command to run.
             arguments: Arguments to the command.
-            respondto: Prompt pattern to respond to.
-            response: Response string to send.
 
         Returns:
             Tuple of (data list, descriptions dict).
         """
         cmd = f'set d -confirmations off;set -showallfields true;set -showseparator ",";{cmd}'
 
-        output = self.run_command(cmd, arguments, respondto, response)
+        output = self.run_command(cmd, arguments)
 
         if not output:
             logging.info(f"{self.log_prefix} {cmd} returned no output")
@@ -301,24 +326,50 @@ class ONTAPCLI:
         self,
         cmd: str,
         arguments: str = "",
-        respondto: str = " {y|n}:",
-        response: str = "y\n",
         timeout: float | None = None,
     ) -> list[str]:
-        """Run a command through the CLI and return the output.
+        """Run a command through the CLI and return the output lines.
+
+        See :meth:`run_command_with_stderr` for the failure rules; this returns only
+        the output lines.
 
         Args:
             cmd: The command to run.
             arguments: Arguments to the command.
-            respondto: Prompt pattern to respond to.
-            response: Response string to send.
             timeout: Command timeout in seconds. Uses instance default if not specified.
 
         Returns:
             List of output lines.
+        """
+        return self.run_command_with_stderr(cmd, arguments, timeout).output
+
+    def run_command_with_stderr(
+        self,
+        cmd: str,
+        arguments: str = "",
+        timeout: float | None = None,
+    ) -> CommandResult:
+        """Run a command through the CLI and return its output and standard error.
+
+        The outcome is decided by the SSH exit status, not by the output text. A
+        non-zero or missing exit status is a failure. Because how ONTAP sets the
+        status is unmeasured, a line starting with ``Error:`` on standard output
+        or standard error is also a failure. Standard error is logged and included
+        in the failure message. A command that stops to ask for confirmation
+        (``{y|n}:``) is never answered: it fails with a message saying so.
+
+        Args:
+            cmd: The command to run.
+            arguments: Arguments to the command.
+            timeout: Command timeout in seconds. Uses instance default if not specified.
+
+        Returns:
+            The output lines and the (non-empty) standard error lines of a command
+            that succeeded.
 
         Raises:
-            CLICommandError: If the command returns an error.
+            CLICommandError: If the command fails, reports an error line, has no
+                exit status, or waits for confirmation.
             CLITimeoutError: If the command times out.
         """
         output: list[str] = []
@@ -344,61 +395,118 @@ class ONTAPCLI:
             # Use recv_ready() instead of select() because select doesn't work
             # reliably with paramiko channels (may return ready when no data available)
             raw_output = b""
+            raw_stderr = b""
             start_time = time.monotonic()
+
+            def _timed_out() -> CLITimeoutError:
+                channel.close()
+                return CLITimeoutError(
+                    f"Command '{cmd}' timed out after {effective_timeout} seconds",
+                    timeout=effective_timeout,
+                )
 
             while True:
                 # Check total elapsed time
                 elapsed = time.monotonic() - start_time
                 if elapsed >= effective_timeout:
-                    channel.close()
-                    raise CLITimeoutError(
-                        f"Command '{cmd}' timed out after {effective_timeout} seconds",
-                        timeout=effective_timeout,
-                    )
+                    raise _timed_out()
 
                 # Check if data is available to read (non-blocking)
+                if channel.recv_stderr_ready():
+                    raw_stderr += channel.recv_stderr(4096)
                 if channel.recv_ready():
                     chunk = channel.recv(4096)
                     if not chunk:
                         break
                     raw_output += chunk
+                    if _ends_with_confirmation_prompt(raw_output):
+                        raise self._confirmation_error(cmd)
                 elif channel.exit_status_ready():
                     # Command completed, drain any remaining output
                     while channel.recv_ready():
                         chunk = channel.recv(4096)
-                        if chunk:
-                            raw_output += chunk
-                        else:
+                        if not chunk:
                             break
+                        raw_output += chunk
+                    while channel.recv_stderr_ready():
+                        chunk = channel.recv_stderr(4096)
+                        if not chunk:
+                            break
+                        raw_stderr += chunk
                     break
                 else:
                     # No data ready and command not finished, wait briefly
                     time.sleep(0.1)
 
+            # Output ended; the exit status can arrive a moment later.
+            while not channel.exit_status_ready():
+                if time.monotonic() - start_time >= effective_timeout:
+                    raise _timed_out()
+                time.sleep(0.1)
+            while channel.recv_stderr_ready():
+                chunk = channel.recv_stderr(4096)
+                if not chunk:
+                    break
+                raw_stderr += chunk
+
+            status = channel.recv_exit_status()
+
             decoded_output = raw_output.decode("utf-8", errors="replace")
+            decoded_stderr = raw_stderr.decode("utf-8", errors="replace")
+            stderr_lines = [
+                _strip_leading_noise(ln).rstrip()
+                for ln in decoded_stderr.splitlines()
+                if _strip_leading_noise(ln).strip()
+            ]
+            for ln in stderr_lines:
+                logging.warning(f"{self.log_prefix} stderr: {ln}")
+
+            if _ends_with_confirmation_prompt(raw_output):
+                raise self._confirmation_error(cmd)
 
             for line in decoded_output.splitlines():
                 line = line.rstrip()
                 logging.info(f"{self.log_prefix} {line}")
+                # An error line is detected first, so no filter below can hide it.
+                if _strip_leading_noise(line).startswith("Error:"):
+                    raise CLICommandError(_strip_leading_noise(line))
+
                 if not line or line == "\x07":
                     continue
 
                 if any(line_to_skip in line for line_to_skip in self.lines_to_skip):
                     continue
 
-                if "Error:" in line:
-                    raise CLICommandError(line)
+                output.append(line)
 
-                if respondto in line:
-                    logging.info(f"{self.log_prefix} found {respondto} and sending {response}")
-                    channel.send(response.encode())
-                else:
-                    output.append(line)
+            for ln in stderr_lines:
+                if ln.startswith("Error:"):
+                    raise CLICommandError(ln)
+
+            if not isinstance(status, int) or status < 0:
+                raise CLICommandError(
+                    f"Command '{cmd}' did not report an exit status; "
+                    "the connection closed before the command finished"
+                    + _stderr_suffix(stderr_lines)
+                )
+            if status != 0:
+                raise CLICommandError(
+                    f"Command '{cmd}' failed with exit status {status}"
+                    + _stderr_suffix(stderr_lines)
+                )
 
         finally:
             channel.close()
 
-        return output
+        return CommandResult(output, stderr_lines)
+
+    def _confirmation_error(self, cmd: str) -> CLICommandError:
+        """Build the error for a command that waits for confirmation."""
+        logging.error(f"{self.log_prefix} '{cmd}' is waiting for confirmation; not answering")
+        return CLICommandError(
+            f"Command '{cmd}' is waiting for confirmation ({{y|n}}); "
+            "it was not answered and the command was not completed"
+        )
 
     def disconnect(self) -> None:
         """Disconnect the SSH session."""

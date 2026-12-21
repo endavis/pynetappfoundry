@@ -30,15 +30,19 @@ def exec_command(
 
     Example: nf cluster exec -C cluster1 "vol show"
     """
+    succeeded: list[str] = []
     failed: list[str] = []
     for name, details in clusters.items():
         print_info(f"Running command on {name}...")
-        if not _run_cluster_command(name, details, config, command):
+        if _run_cluster_command(name, details, config, command):
+            succeeded.append(name)
+        else:
             failed.append(name)
 
     if failed:
         raise click.ClickException(
-            f"Command failed on {len(failed)} cluster(s): {', '.join(failed)}"
+            f"Command failed on {len(failed)} cluster(s): {', '.join(failed)}. "
+            f"Succeeded on {len(succeeded)} cluster(s): {', '.join(succeeded) or 'none'}"
         )
 
 
@@ -50,12 +54,15 @@ def _run_cluster_command(
 ) -> bool:
     """Run command on a single cluster.
 
+    Credentials are resolved inside the ``try`` so a cluster without them fails
+    on its own, and the connection is always closed.
+
     Returns:
         True on success, False if the command failed.
     """
-    user, password = config.get_user("clusters", name)
-
+    cli: ONTAPCLI | None = None
     try:
+        user, password = config.get_user("clusters", name)
         cli = ONTAPCLI(
             name=name,
             host_or_ip=details["ip"],
@@ -64,14 +71,21 @@ def _run_cluster_command(
             trust_store=config.get_trust_store(),
         )
 
-        output = cli.run_command(command)
-        cli.disconnect()
+        result = cli.run_command_with_stderr(command)
 
         console.print(f"\n[bold]{escape(name)}:[/bold]")
-        for line in output:
+        for line in result.output:
             console.print(f"  {escape(line)}")
+        for line in result.stderr:
+            console.print(f"  [yellow]stderr:[/yellow] {escape(line)}")
         return True
 
     except Exception as e:
         print_exception(f"Could not run command on {name}: {e}", e)
         return False
+    finally:
+        if cli is not None:
+            try:
+                cli.disconnect()
+            except Exception as e:
+                print_exception(f"Could not disconnect from {name}: {e}", e)
