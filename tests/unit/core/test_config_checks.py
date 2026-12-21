@@ -599,3 +599,13 @@ def test_configured_apis_includes_digitaladvisor_only_with_general(tmp_path: Pat
 def test_spec_files_emit_no_row_for_digitaladvisor(tmp_path: Path) -> None:
     config = _config(tmp_path, {"digitaladvisorapi.toml": "[general]\n"})
     assert check_spec_files(config) == []
+
+
+def test_invalid_licensing_is_an_error_row(tmp_path: Path) -> None:
+    config = _config(tmp_path, {"settings.toml": '[licensing]\nmailfrom = "a@x.test"\n'})
+
+    row = _by_subject(check_settings(config))["settings.licensing"]
+
+    assert row.status is CheckStatus.ERROR
+    assert row.label == "Licensing: Invalid"
+    assert "mailto" in row.errors[0]
