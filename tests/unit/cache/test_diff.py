@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import pytest
@@ -23,11 +24,13 @@ from pynetappfoundry.cache.diff import (
 from pynetappfoundry.models.ontap.cluster.mediators.model import OntapMediatorResponse
 from pynetappfoundry.models.ontap.cluster.model import OntapCluster, OntapClusterVersion
 from pynetappfoundry.models.ontap.cluster.nodes.model import OntapNodeResponse
+from pynetappfoundry.models.ontap.protocols.cifs.shares.model import OntapCifsShare
 from pynetappfoundry.models.ontap.protocols.nfs.export_policies.model import OntapExportPolicy
 from pynetappfoundry.models.ontap.snapmirror.relationships.model import (
     OntapSnapmirrorRelationship,
 )
 from pynetappfoundry.models.ontap.storage.aggregates.model import OntapAggregate
+from pynetappfoundry.models.ontap.storage.qtrees.model import OntapQtree
 
 # ---------------------------------------------------------------------------
 # Constants — valid UUID strings for OntapUUID-validated fields
@@ -536,15 +539,16 @@ class TestEntityConfigsIntegrity:
     def test_all_key_fields_exist_on_model(self) -> None:
         """Each config's key_field resolves on model_class (supports dotted paths)."""
         for category, config in _get_entity_configs().items():
-            parts = config.key_field.split(".")
-            current_model: Any = config.model_class
-            for i, part in enumerate(parts):
-                assert part in current_model.model_fields, (
-                    f"{category}: key_field '{config.key_field}' part '{part}' not in "
-                    f"{current_model.__name__}.model_fields"
-                )
-                if i < len(parts) - 1:
-                    current_model = current_model.model_fields[part].annotation
+            for key_field in (*config.key_fields, *config.fallback_key_fields):
+                parts = key_field.split(".")
+                current_model: Any = config.model_class
+                for i, part in enumerate(parts):
+                    assert part in current_model.model_fields, (
+                        f"{category}: key field '{key_field}' part '{part}' not in "
+                        f"{current_model.__name__}.model_fields"
+                    )
+                    if i < len(parts) - 1:
+                        current_model = current_model.model_fields[part].annotation
 
     def test_all_display_fields_exist_or_are_templates(self) -> None:
         """Each config's display_field is a valid field name or contains '{'."""
@@ -641,11 +645,11 @@ class TestBuildEntityConfigs:
         assert config.display_field == "{svm.name}"
 
     def test_override_cifs_shares(self) -> None:
-        """OntapCifsShare override: key_field='name'."""
+        """OntapCifsShare override: key is svm.name + name (names repeat across SVMs)."""
         configs = _build_entity_configs()
         config = configs["protocols.cifs_shares"]
-        assert config.key_field == "name"
-        assert config.display_field == "name"
+        assert config.key_fields == ("svm.name", "name")
+        assert config.display_field == "{svm.name}/{name}"
 
     def test_override_license_packages(self) -> None:
         """OntapLicensePackageResponse override: key_field='name'."""
@@ -655,11 +659,11 @@ class TestBuildEntityConfigs:
         assert config.display_field == "name"
 
     def test_override_qtrees(self) -> None:
-        """OntapQtree override: key_field='name'."""
+        """OntapQtree override: key is svm.name + volume.name + name."""
         configs = _build_entity_configs()
         config = configs["storage.qtrees"]
-        assert config.key_field == "name"
-        assert config.display_field == "name"
+        assert config.key_fields == ("svm.name", "volume.name", "name")
+        assert config.display_field == "{svm.name}/{volume.name}/{name}"
 
     def test_singletons_excluded(self) -> None:
         """Singleton fields (cluster, mediator) are not in configs."""
@@ -690,3 +694,146 @@ class TestBuildEntityConfigs:
         # OntapTopMetricsSvmUser has a TypeMapping but no uuid/name field
         categories_models = {cfg.model_class.__name__ for cfg in configs.values()}
         assert "OntapTopMetricsSvmUser" not in categories_models
+
+
+# ---------------------------------------------------------------------------
+# TestCompositeKeys (#1315)
+# ---------------------------------------------------------------------------
+
+
+def _share(svm: str, name: str, **kw: Any) -> OntapCifsShare:
+    return OntapCifsShare.model_validate({"name": name, "svm": {"name": svm}, **kw})
+
+
+def _qtree(svm: str, volume: str, name: str, **kw: Any) -> OntapQtree:
+    return OntapQtree.model_validate(
+        {"name": name, "svm": {"name": svm}, "volume": {"name": volume}, **kw}
+    )
+
+
+class TestCompositeKeys:
+    """Names that repeat across SVMs or volumes must not collide."""
+
+    def test_same_named_share_removed_from_one_svm(self) -> None:
+        before = _make_metadata(
+            protocols={"cifs_shares": [_share("svm1", "data"), _share("svm2", "data")]}
+        )
+        after = _make_metadata(protocols={"cifs_shares": [_share("svm1", "data")]})
+        changes = [
+            c for c in compute_diff(before, after) if c["category"] == "protocols.cifs_shares"
+        ]
+        assert changes == [
+            {"category": "protocols.cifs_shares", "type": "removed", "entity": "svm2/data"}
+        ]
+
+    def test_same_named_share_added_on_second_svm(self) -> None:
+        before = _make_metadata(protocols={"cifs_shares": [_share("svm1", "data")]})
+        after = _make_metadata(
+            protocols={"cifs_shares": [_share("svm1", "data"), _share("svm2", "data")]}
+        )
+        changes = [
+            c for c in compute_diff(before, after) if c["category"] == "protocols.cifs_shares"
+        ]
+        assert [(c["type"], c["entity"]) for c in changes] == [("added", "svm2/data")]
+
+    def test_same_named_share_modified_only_on_one_svm(self) -> None:
+        before = _make_metadata(
+            protocols={
+                "cifs_shares": [
+                    _share("svm1", "data", path="/a"),
+                    _share("svm2", "data", path="/b"),
+                ]
+            }
+        )
+        after = _make_metadata(
+            protocols={
+                "cifs_shares": [
+                    _share("svm1", "data", path="/a"),
+                    _share("svm2", "data", path="/c"),
+                ]
+            }
+        )
+        changes = [
+            c for c in compute_diff(before, after) if c["category"] == "protocols.cifs_shares"
+        ]
+        assert [(c["type"], c["entity"], c["field"], c["old"], c["new"]) for c in changes] == [
+            ("modified", "svm2/data", "path", "/b", "/c")
+        ]
+
+    def test_same_named_qtrees_in_different_volumes(self) -> None:
+        before = _make_metadata(
+            storage={
+                "qtrees": [
+                    _qtree("s", "vol1", "q1"),
+                    _qtree("s", "vol2", "q1"),
+                    _qtree("s", "vol2", ""),
+                ]
+            }
+        )
+        after = _make_metadata(
+            storage={"qtrees": [_qtree("s", "vol1", "q1"), _qtree("s", "vol2", "")]}
+        )
+        changes = [c for c in compute_diff(before, after) if c["category"] == "storage.qtrees"]
+        assert [(c["type"], c["entity"]) for c in changes] == [("removed", "s/vol2/q1")]
+
+
+class TestBlankAndDuplicateKeys:
+    """Blank keys never collapse; duplicate keys warn instead of aborting."""
+
+    @pytest.fixture
+    def node_config(self) -> EntityConfig:
+        return EntityConfig(key_field="uuid", model_class=OntapNodeResponse, display_field="name")
+
+    def test_entities_without_uuid_do_not_collapse(self, node_config: EntityConfig) -> None:
+        """Three uuid-less nodes keyed on uuid: removing one is reported."""
+        before = [_node("", "a"), _node("", "b"), _node("", "c")]
+        after = [_node("", "a"), _node("", "c")]
+        changes = _diff_entity_list("nodes", before, after, node_config)
+        assert [(c["type"], c["entity"]) for c in changes] == [("removed", "b")]
+
+    def test_blank_key_falls_back_to_name_when_configured(self, node_config: EntityConfig) -> None:
+        config = EntityConfig(
+            key_field="uuid",
+            model_class=OntapNodeResponse,
+            display_field="name",
+            fallback_key_fields=("name",),
+        )
+        changes = _diff_entity_list(
+            "nodes", [_node("", "a", state="up")], [_node("", "a", state="down")], config
+        )
+        assert [(c["type"], c["field"], c["old"], c["new"]) for c in changes] == [
+            ("modified", "state", "up", "down")
+        ]
+
+    def test_default_configs_fall_back_for_uuid_models(self) -> None:
+        configs = _get_entity_configs()
+        assert configs["nodes"].fallback_key_fields == ("name",)
+        assert configs["storage.volumes"].fallback_key_fields == ("svm.name", "name")
+
+    def test_fully_blank_entities_matched_by_content(self, node_config: EntityConfig) -> None:
+        changes = _diff_entity_list(
+            "nodes", [_node("", "")], [_node("", ""), _node("", "")], node_config
+        )
+        assert [c["type"] for c in changes] == ["added"]
+
+    def test_duplicate_key_logs_and_still_records_added(
+        self, node_config: EntityConfig, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.WARNING, logger="pynetappfoundry.cache.diff"):
+            changes = _diff_entity_list(
+                "nodes", [_node(UUID1, "a")], [_node(UUID1, "a"), _node(UUID1, "a2")], node_config
+            )
+        assert [c["type"] for c in changes if c["type"] != "modified"] == ["added"]
+        assert any("shared by several entities" in r.getMessage() for r in caplog.records)
+
+    def test_duplicate_key_removed_is_recorded(self, node_config: EntityConfig) -> None:
+        changes = _diff_entity_list(
+            "nodes", [_node(UUID1, "a"), _node(UUID1, "a")], [_node(UUID1, "a")], node_config
+        )
+        assert [c["type"] for c in changes] == ["removed"]
+
+    def test_duplicate_key_does_not_raise_in_compute_diff(self) -> None:
+        before = _make_metadata(nodes=[_node(UUID1, "a"), _node(UUID1, "b")])
+        after = _make_metadata(nodes=[_node(UUID1, "a")])
+        changes = compute_diff(before, after)
+        assert [c["type"] for c in changes if c["category"] == "nodes"] == ["removed"]
