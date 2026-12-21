@@ -364,6 +364,13 @@ class ClusterData:
 
                     case "vsa.scheduledEvent.update":
                         print_debug(f"Found vsa.scheduledEvent.update: {emsevent.model_dump()}")
+                        status_field = AzEventsDB.status_column(status)
+                        if status_field is None:
+                            print_warning(
+                                f"{self.name}: Ignoring az event update with unknown "
+                                f"status {status!r}"
+                            )
+                            continue
                         # Handle out-of-order events (update before scheduled)
                         if azevent_id != azevent_dict["event_id"]:
                             print_warning(
@@ -401,7 +408,6 @@ class ClusterData:
                             # Check if this event already exists in azmaints
                             if azevent_id and azevent_id in self.azmaints:
                                 # Update existing event with status and any timing data
-                                status_field = f"az_maint_{status}"
                                 self.azmaints[azevent_id][status_field] = event_time
                                 # Merge preserved timing data (don't overwrite existing)
                                 for k, v in timing_data.items():
@@ -418,14 +424,14 @@ class ClusterData:
                                     "node": node,
                                     "type": event_type,
                                     "cluster": self.name,
-                                    f"az_maint_{status}": event_time,
+                                    status_field: event_time,
                                 }
                                 # Merge preserved timing data
                                 azevent_dict.update(timing_data)
                                 self.current_azevent = azevent_id or ""
                         else:
                             # Normal case - IDs match
-                            azevent_dict[f"az_maint_{status}"] = event_time
+                            azevent_dict[status_field] = event_time
 
                         # For non-HA CVO, complete on az_maint_complete
                         if status == "complete" and self.cluster_type == "CVO":
@@ -555,6 +561,8 @@ class ClusterData:
     def process_data(self) -> None:
         """Process collected maintenance events and save to database."""
         for azevent in self.azmaints.values():
+            if not azevent.get("cluster"):
+                azevent["cluster"] = self.name
             print_info(
                 f"Cluster {self.name} adding {azevent['event_id']} "
                 f"for node {azevent.get('node', 'Unknown')}"
@@ -566,7 +574,7 @@ class ClusterData:
                 print_error(f"{self.name}: Event without id: {azevent}")
                 self._save_emsevents(db_name)
             else:
-                azevent_from_db = self.db.get_event_by_id(azevent["event_id"])
+                azevent_from_db = self.db.get_event_by_id(azevent["event_id"], self.name)
                 if azevent_from_db is None:
                     continue
 
