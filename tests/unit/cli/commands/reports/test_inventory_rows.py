@@ -256,9 +256,36 @@ class TestRowVariants:
     def test_type_is_blank_without_cluster_info(self) -> None:
         assert _by_header(_row({}, traits=ClusterTraits(is_cloud=True)))["Type"] == ""
 
-    def test_type_defaults_to_on_prem_without_traits(self) -> None:
+    def test_type_is_unknown_without_traits_or_node_model(self) -> None:
         row = _by_header(_row({}, cluster_info=OntapCluster(name="cl1")))
-        assert row["Type"] == "OnTap Select"
+        assert row["Type"] == "Unknown"
+
+    def test_type_comes_from_the_node_model(self) -> None:
+        node = _node("n1", "S1", "")
+        node.model_ = "AFF-A400"
+        row = _by_header(_row({}, cluster_info=OntapCluster(name="cl1"), nodes=[node]))
+        assert row["Type"] == "On-prem AFF"
+
+    def test_every_node_is_written(self) -> None:
+        nodes = [_node(f"n{i}", f"S{i}", f"10.0.0.{i}") for i in range(1, 5)]
+        row = _row({}, nodes=nodes)
+        assert len(row) == len(_HEADERS) + 6
+        assert row[len(_HEADERS) :] == ["n3", "10.0.0.3", "S3", "n4", "10.0.0.4", "S4"]
+
+    def test_saved_sheet_has_headers_for_extra_nodes(self, tmp_path: Path) -> None:
+        nodes = [_node(f"n{i}", f"S{i}", f"10.0.0.{i}") for i in range(1, 4)]
+        report = InventoryReport(_config(), {})
+        report.rows = [_row({}, nodes=nodes), _row({})]
+        path = tmp_path / "inv.xlsx"
+        report.save(path)
+        ws = openpyxl.load_workbook(path)["NetApps"]
+        n = len(_HEADERS)
+        assert [ws.cell(row=1, column=n + i).value for i in (1, 2, 3)] == [
+            "Node-3 Name",
+            "Node3 IP",
+            "Node 3 Serial",
+        ]
+        assert ws.cell(row=2, column=n + 1).value == "n3"
 
     def test_azure_config_fills_subscription_and_resource_group(self) -> None:
         entry = {"azure": {"location": "loc", "resource_group": "rg-cfg"}}
@@ -316,7 +343,8 @@ class TestRowVariants:
     def test_vm_names_skip_nodes_without_a_vm_name(self) -> None:
         meta = [CloudMetadata(node="n1", vm_name="vm-1"), CloudMetadata(node="n2")]
         nodes = [_node("n1", "S1", ""), _node("n2", "S2", ""), _node("n3", "S3", "")]
-        assert _by_header(_row({}, nodes=nodes, cloud_meta=meta))["VM Names"] == "vm-1"
+        row = _row({}, nodes=nodes, cloud_meta=meta)
+        assert _by_header(row[: len(_HEADERS)])["VM Names"] == "vm-1"
 
 
 class TestInitialState:

@@ -121,7 +121,7 @@ def _analyze_cluster_savings(
         table.add_row(
             escape(package or "Unknown"),
             license_type,
-            str(used or "N/A"),
-            str(entitled or "N/A"),
+            "N/A" if used is None else str(used),
+            "N/A" if entitled is None else str(entitled),
         )
     console.print(table)

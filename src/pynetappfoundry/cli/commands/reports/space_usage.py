@@ -26,6 +26,31 @@ from pynetappfoundry.query import QuerySet
 from pynetappfoundry.utils.size import approximate_size_specific
 
 
+def _criterion(value: object) -> str:
+    """Return *value* as a quoted SUMIFS criterion that matches it literally.
+
+    ``*``, ``?`` and ``~`` are wildcard characters in a criterion and get a ``~`` escape.
+    A value that starts with ``=``, ``<`` or ``>`` would read as a comparison operator, so
+    it is prefixed with ``=``. Quotes are doubled for the formula string literal.
+    """
+    text = str(value)
+    escaped = text.replace("~", "~~").replace("*", "~*").replace("?", "~?")
+    if text[:1] in ("=", "<", ">"):
+        escaped = f"={escaped}"
+    return '"' + escaped.replace('"', '""') + '"'
+
+
+_PROVIDER_LABELS = {"azure": "Azure", "aws": "AWS", "gcp": "GCP", "": "On-prem"}
+_PERCENT_FORMULA = (
+    '=IF(OR([@[Used TiB]]="",[@[Provisioned (Licensing) TiB]]=0),"",'
+    "[@[Used TiB]]/[@[Provisioned (Licensing) TiB]] * 100)"
+)
+# Percent of the summed values, not the average of per-row percentages (rows differ in size).
+_WEIGHTED_PERCENT_TOTAL = (
+    "=IFERROR(SUBTOTAL(109,[Used TiB])/SUBTOTAL(109,[Provisioned (Licensing) TiB]) * 100,0)"
+)
+
+
 class SpaceUsageReport:
     """Builds space usage Excel report matching sysadmin script layout."""
 
@@ -134,8 +159,10 @@ class SpaceUsageReport:
                         f"{approximate_size_specific(vol_size, 'TiB', withsuffix=False):.7f}"
                     )
 
+                    used_tib: float | None
                     if volume.state == "offline":
-                        used_tib = 0.0
+                        # Used space is unknown while offline: leave it blank, not zero.
+                        used_tib = None
                     else:
                         used_bytes = volume.space.used
                         size_val = approximate_size_specific(used_bytes, "TiB", withsuffix=False)
@@ -149,7 +176,10 @@ class SpaceUsageReport:
                     ] = True
 
                     # Calculate percent used
-                    if size_tib > 0:
+                    percent_used: float | None
+                    if used_tib is None:
+                        percent_used = None
+                    elif size_tib > 0:
                         percent_used = float(f"{(used_tib / size_tib) * 100:.3f}")
                     else:
                         percent_used = 0.0
@@ -184,7 +214,7 @@ class SpaceUsageReport:
         provision_col_header = "Provisioned (Licensing) TiB"
         used_col_header = "Used TiB"
         percentused_header = "% Used"
-        percentused_formula = f"=[@[{used_col_header}]]/[@[{provision_col_header}]] * 100"
+        percentused_formula = _PERCENT_FORMULA
 
         columns: list[dict[str, Any]] = [
             {"header": "Division", "total_string": ""},
@@ -205,7 +235,7 @@ class SpaceUsageReport:
             {
                 "header": percentused_header,
                 "formula": percentused_formula,
-                "total_function": "average",
+                "total_function": _WEIGHTED_PERCENT_TOTAL,
                 "format": self.cell_format_number,
             },
         ]
@@ -263,7 +293,7 @@ class SpaceUsageReport:
         used_col_header = "Used TiB"
         numbers_format = [provision_col_header, used_col_header, "% Used"]
 
-        percentused_formula = f"=[@[{used_col_header}]]/[@[{provision_col_header}]] * 100"
+        percentused_formula = _PERCENT_FORMULA
         columns: list[dict[str, Any]] = [
             {"header": "Division", "total_string": ""},
             {"header": "BU", "total_string": ""},
@@ -279,7 +309,7 @@ class SpaceUsageReport:
             {
                 "header": "% Used",
                 "formula": percentused_formula,
-                "total_function": "average",
+                "total_function": _WEIGHTED_PERCENT_TOTAL,
                 "format": self.cell_format_number,
             },
         ]
@@ -309,15 +339,15 @@ class SpaceUsageReport:
                                                 region
                                             ][cluster_type][data_type]:
                                                 func_filter = (
-                                                    f'Volumes!$A$2:$A${volume_last_row},"{div}",'
-                                                    f'Volumes!$B$2:$B${volume_last_row},"{bu}",'
-                                                    f'Volumes!$D$2:$D${volume_last_row},"{app}",'
-                                                    f'Volumes!$E$2:$E${volume_last_row},"{env}",'
-                                                    f'Volumes!$F$2:$F${volume_last_row},"{subapp}",'
-                                                    f'Volumes!$G$2:$G${volume_last_row},"{cloud}",'
-                                                    f'Volumes!$H$2:$H${volume_last_row},"{region}",'
-                                                    f'Volumes!$I$2:$I${volume_last_row},"{cluster_type}",'
-                                                    f'Volumes!$J$2:$J${volume_last_row},"{data_type}")'
+                                                    f"Volumes!$A$2:$A${volume_last_row},{_criterion(div)},"
+                                                    f"Volumes!$B$2:$B${volume_last_row},{_criterion(bu)},"
+                                                    f"Volumes!$D$2:$D${volume_last_row},{_criterion(app)},"
+                                                    f"Volumes!$E$2:$E${volume_last_row},{_criterion(env)},"
+                                                    f"Volumes!$F$2:$F${volume_last_row},{_criterion(subapp)},"
+                                                    f"Volumes!$G$2:$G${volume_last_row},{_criterion(cloud)},"
+                                                    f"Volumes!$H$2:$H${volume_last_row},{_criterion(region)},"
+                                                    f"Volumes!$I$2:$I${volume_last_row},{_criterion(cluster_type)},"
+                                                    f"Volumes!$J$2:$J${volume_last_row},{_criterion(data_type)})"
                                                 )
                                                 usage_data.append(
                                                     [
@@ -380,258 +410,70 @@ class SpaceUsageReport:
             },
         )  # pyright: ignore[reportCallIssue]
 
+    def _totals_providers(self) -> list[str]:
+        """Return the lower-cased cloud values to total: Azure and AWS first, then the rest.
+
+        Every cloud present in the collected volumes gets a block (GCP, on-prem as ``""``,
+        and any other value), so no volume is left out of the totals.
+        """
+        seen = {str(row[6]).lower() for row in self.volume_data}
+        extra = sorted(seen - {"azure", "aws"})
+        return ["azure", "aws", *extra]
+
     def build_totals_sheet(self) -> None:
-        """Build the Totals worksheet with SUMIFS formulas."""
-        # Headers
-        self.totals_ws.write("A1", "Type")  # pyright: ignore[reportArgumentType]
-        self.totals_ws.set_column(0, 0, 17)
-        self.totals_ws.write(  # pyright: ignore[reportArgumentType]
-            "B1", "Total Provisioned (Licensing) (TiB)"
-        )
-        self.totals_ws.set_column(1, 1, 31.5)
-        self.totals_ws.write("C1", "Used (TiB)")  # pyright: ignore[reportArgumentType]
-        self.totals_ws.set_column(2, 2, 14)
-        self.totals_ws.write("D1", "Percent Used")  # pyright: ignore[reportArgumentType]
-        self.totals_ws.set_column(3, 3, 13)
+        """Build the Totals worksheet with SUMIFS formulas, one block per cloud."""
+        ws = self.totals_ws
+        ws.write("A1", "Type")  # pyright: ignore[reportArgumentType]
+        ws.set_column(0, 0, 17)
+        ws.write("B1", "Total Provisioned (Licensing) (TiB)")  # pyright: ignore[reportArgumentType]
+        ws.set_column(1, 1, 31.5)
+        ws.write("C1", "Used (TiB)")  # pyright: ignore[reportArgumentType]
+        ws.set_column(2, 2, 14)
+        ws.write("D1", "Percent Used")  # pyright: ignore[reportArgumentType]
+        ws.set_column(3, 3, 13)
 
-        # Azure CVO RW
-        self.totals_ws.write("A2", "Azure CVO RW")  # pyright: ignore[reportArgumentType]
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "B2",
-            formula=(
-                "=SUMIFS(usage_table[Provisioned (Licensing) TiB],"
-                'usage_table[Cloud],"azure",usage_table[Cluster Type],'
-                '"CVO",usage_table[Data Type],"RW")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "C2",
-            formula=(
-                '=SUMIFS(usage_table[Used TiB],usage_table[Cloud],"azure",'
-                'usage_table[Cluster Type],"CVO",usage_table[Data Type],"RW")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "D2",
-            formula="=IFERROR($C$2/$B$2, 0)",
-            cell_format=self.cell_format_percentage,
-        )
-
-        # Azure CVO DP
-        self.totals_ws.write("A3", "Azure CVO DP")  # pyright: ignore[reportArgumentType]
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "B3",
-            formula=(
-                "=SUMIFS(usage_table[Provisioned (Licensing) TiB],"
-                'usage_table[Cloud],"azure",usage_table[Cluster Type],'
-                '"CVO",usage_table[Data Type],"DP")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "C3",
-            formula=(
-                "=SUMIFS(usage_table[Used TiB],usage_table[Cloud],"
-                '"azure",usage_table[Cluster Type],"CVO",'
-                'usage_table[Data Type],"DP")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "D3",
-            formula="=IFERROR($C$3/$B$3, 0)",
-            cell_format=self.cell_format_percentage,
-        )
-
-        # Azure CVO HA RW
-        self.totals_ws.write(  # pyright: ignore[reportArgumentType]
-            "A4", "Azure CVO HA RW"
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "B4",
-            formula=(
-                "=SUMIFS(usage_table[Provisioned (Licensing) TiB],"
-                'usage_table[Cloud],"azure",usage_table[Cluster Type],"CVO HA",'
-                'usage_table[Data Type],"RW")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "C4",
-            formula=(
-                "=SUMIFS(usage_table[Used TiB],usage_table[Cloud],"
-                '"azure",usage_table[Cluster Type],"CVO HA",'
-                'usage_table[Data Type],"RW")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "D4",
-            formula="=IFERROR($C$4/$B$4, 0)",
-            cell_format=self.cell_format_percentage,
-        )
-
-        # Azure CVO HA DP
-        self.totals_ws.write(  # pyright: ignore[reportArgumentType]
-            "A5", "Azure CVO HA DP"
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "B5",
-            formula=(
-                "=SUMIFS(usage_table[Provisioned (Licensing) TiB],"
-                'usage_table[Cloud],"azure",usage_table[Cluster Type],'
-                '"CVO HA",usage_table[Data Type],"DP")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "C5",
-            formula=(
-                "=SUMIFS(usage_table[Used TiB],usage_table[Cloud],"
-                '"azure",usage_table[Cluster Type],"CVO HA",'
-                'usage_table[Data Type],"DP")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "D5",
-            formula="=IFERROR($C$5/$B$5, 0)",
-            cell_format=self.cell_format_percentage,
-        )
-
-        # Azure Totals
-        self.totals_ws.write("A6", "Azure Totals")  # pyright: ignore[reportArgumentType]
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "B6", formula="=SUM($B2:$B5)", cell_format=self.cell_format_number
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "C6", formula="=SUM($C2:$C5)", cell_format=self.cell_format_number
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "D6",
-            formula="=IFERROR($C$6/$B$6, 0)",
-            cell_format=self.cell_format_percentage,
-        )
-
-        # AWS CVO RW
-        self.totals_ws.write("A8", "AWS CVO RW")  # pyright: ignore[reportArgumentType]
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "B8",
-            formula=(
-                "=SUMIFS(usage_table[Provisioned (Licensing) TiB],"
-                'usage_table[Cloud],"aws",usage_table[Cluster Type],"CVO",'
-                'usage_table[Data Type],"RW")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "C8",
-            formula=(
-                '=SUMIFS(usage_table[Used TiB],usage_table[Cloud],"aws",'
-                'usage_table[Cluster Type],"CVO",usage_table[Data Type],"RW")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "D8",
-            formula="=IFERROR($C$8/$B$8, 0)",
-            cell_format=self.cell_format_percentage,
-        )
-
-        # AWS CVO DP
-        self.totals_ws.write("A9", "AWS CVO DP")  # pyright: ignore[reportArgumentType]
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "B9",
-            formula=(
-                "=SUMIFS(usage_table[Provisioned (Licensing) TiB],"
-                'usage_table[Cloud],"aws",usage_table[Cluster Type],"CVO",'
-                'usage_table[Data Type],"DP")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "C9",
-            formula=(
-                "=SUMIFS(usage_table[Used TiB],usage_table[Cloud],"
-                '"aws",usage_table[Cluster Type],"CVO",usage_table[Data Type],"DP")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "D9",
-            formula="=IFERROR($C$9/$B$9, 0)",
-            cell_format=self.cell_format_percentage,
-        )
-
-        # AWS CVO HA RW
-        self.totals_ws.write(  # pyright: ignore[reportArgumentType, reportCallIssue]
-            "A10", "AWS CVO HA RW"
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "B10",
-            formula=(
-                "=SUMIFS(usage_table[Provisioned (Licensing) TiB],"
-                'usage_table[Cloud],"aws",usage_table[Cluster Type],'
-                '"CVO HA",usage_table[Data Type],"RW")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "C10",
-            formula=(
-                "=SUMIFS(usage_table[Used TiB],usage_table[Cloud],"
-                '"aws",usage_table[Cluster Type],"CVO HA",usage_table[Data Type],"RW")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "D10",
-            formula="=IFERROR($C$10/$B$10, 0)",
-            cell_format=self.cell_format_percentage,
-        )
-
-        # AWS CVO HA DP
-        self.totals_ws.write(  # pyright: ignore[reportArgumentType, reportCallIssue]
-            "A11", "AWS CVO HA DP"
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "B11",
-            formula=(
-                "=SUMIFS(usage_table[Provisioned (Licensing) TiB],"
-                'usage_table[Cloud],"aws",usage_table[Cluster Type],'
-                '"CVO HA",usage_table[Data Type],"DP")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "C11",
-            formula=(
-                "=SUMIFS(usage_table[Used TiB],usage_table[Cloud],"
-                '"aws",usage_table[Cluster Type],"CVO HA",usage_table[Data Type],"DP")'
-            ),
-            cell_format=self.cell_format_number,
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "D11",
-            formula="=IFERROR($C$11/$B$11, 0)",
-            cell_format=self.cell_format_percentage,
-        )
-
-        # AWS Totals
-        self.totals_ws.write("A12", "AWS Totals")  # pyright: ignore[reportArgumentType]
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "B12", formula="=SUM($B8:$B11)", cell_format=self.cell_format_number
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "C12", formula="=SUM($C8:$C11)", cell_format=self.cell_format_number
-        )
-        self.totals_ws.write_formula(  # pyright: ignore[reportCallIssue]
-            "D12",
-            formula="=IFERROR($C$12/$B$12, 0)",
-            cell_format=self.cell_format_percentage,
-        )
+        row = 2  # 1-based worksheet row of the next line
+        for provider in self._totals_providers():
+            label = _PROVIDER_LABELS.get(provider, provider.upper() if provider else "On-prem")
+            first = row
+            for cluster_type in ("CVO", "CVO HA"):
+                for data_type in ("RW", "DP"):
+                    crit = (
+                        f"usage_table[Cloud],{_criterion(provider)},"
+                        f"usage_table[Cluster Type],{_criterion(cluster_type)},"
+                        f"usage_table[Data Type],{_criterion(data_type)})"
+                    )
+                    ws.write(f"A{row}", f"{label} {cluster_type} {data_type}")  # pyright: ignore[reportArgumentType]
+                    ws.write_formula(  # pyright: ignore[reportCallIssue]
+                        f"B{row}",
+                        formula=f"=SUMIFS(usage_table[Provisioned (Licensing) TiB],{crit}",
+                        cell_format=self.cell_format_number,
+                    )
+                    ws.write_formula(  # pyright: ignore[reportCallIssue]
+                        f"C{row}",
+                        formula=f"=SUMIFS(usage_table[Used TiB],{crit}",
+                        cell_format=self.cell_format_number,
+                    )
+                    ws.write_formula(  # pyright: ignore[reportCallIssue]
+                        f"D{row}",
+                        formula=f"=IFERROR($C${row}/$B${row}, 0)",
+                        cell_format=self.cell_format_percentage,
+                    )
+                    row += 1
+            last = row - 1
+            ws.write(f"A{row}", f"{label} Totals")  # pyright: ignore[reportArgumentType]
+            ws.write_formula(  # pyright: ignore[reportCallIssue]
+                f"B{row}", formula=f"=SUM($B{first}:$B{last})", cell_format=self.cell_format_number
+            )
+            ws.write_formula(  # pyright: ignore[reportCallIssue]
+                f"C{row}", formula=f"=SUM($C{first}:$C{last})", cell_format=self.cell_format_number
+            )
+            ws.write_formula(  # pyright: ignore[reportCallIssue]
+                f"D{row}",
+                formula=f"=IFERROR($C${row}/$B${row}, 0)",
+                cell_format=self.cell_format_percentage,
+            )
+            row += 2  # a blank spacer row between blocks
 
     def generate(self) -> None:
         """Generate the complete report."""

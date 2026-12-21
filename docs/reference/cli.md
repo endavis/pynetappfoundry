@@ -221,6 +221,15 @@ All `reports` subcommands take the [cluster selector](#cluster-selection):
 `inventory` and `html` read AWS cloud provider details from the OCCM cache first and fall back to
 the ONTAP CLI path per cluster (Azure and GCP always use the CLI path); see [Report Cloud Details](../usage/report-cloud-details.md).
 
+`inventory` writes every node: the first two in the fixed `Node-1`/`Node-2` columns, further nodes in
+`Node-3 Name`, `Node3 IP` and `Node 3 Serial` columns added after the last fixed column. `Type` is
+`CVO` or `CVO HA` for cloud clusters, `ONTAP Select` or `On-prem FAS`/`AFF`/`ASA` when the node model
+says so, and `Unknown` otherwise.
+
+`space-usage` totals every provider found (Azure and AWS first, then GCP, on-prem and any other).
+An offline volume's used space is unknown and left blank, not counted as zero, and the `% Used` totals
+are summed used over summed provisioned, not an average of per-volume percentages.
+
 ### events
 
 Event management commands.

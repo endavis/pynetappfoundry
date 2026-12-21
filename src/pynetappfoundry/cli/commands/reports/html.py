@@ -1205,10 +1205,11 @@ class ClusterData:
         if not svm.cifs.name:
             return
 
-        # Find matching CIFS service by name
+        # A server name is unique only within its SVM, so match on (SVM, server name);
+        # this report is per cluster.
         cifs: OntapCifsService | None = None
         for cs in self.cifs_services:
-            if cs.name == svm.cifs.name:
+            if cs.name == svm.cifs.name and cs.svm.name == svm.name:
                 cifs = cs
                 break
 

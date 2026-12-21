@@ -179,11 +179,45 @@ def _short_version(ontap_version: str) -> str:
     return match.group(1) if match else ontap_version
 
 
-def _cloud_type(traits: ClusterTraits) -> str:
-    """Derive the cluster type string."""
-    if not traits.is_cloud:
-        return "OnTap Select"
-    return "CVO HA" if traits.is_ha else "CVO"
+_ONPREM_PLATFORM = re.compile(r"^(FAS|AFF|ASA)", re.IGNORECASE)
+
+
+def _cloud_type(traits: ClusterTraits, nodes: list[OntapNodeResponse] | None = None) -> str:
+    """Derive the system type from the traits and the node models.
+
+    Cloud clusters are ``CVO`` or ``CVO HA``. Otherwise the type comes from what the nodes
+    report: a model naming ONTAP Select, or an on-prem FAS, AFF or ASA platform. Anything
+    else is ``Unknown``, never a guess.
+    """
+    if traits.is_cloud:
+        return "CVO HA" if traits.is_ha else "CVO"
+    for node in nodes or []:
+        model = (node.model_ or "").strip()
+        if "select" in model.lower():
+            return "ONTAP Select"
+        match = _ONPREM_PLATFORM.match(model)
+        if match:
+            return f"On-prem {match.group(1).upper()}"
+    return "Unknown"
+
+
+def _extra_node_cells(nodes: list[OntapNodeResponse]) -> list[str]:
+    """Return name, IP and serial cells for every node after the second.
+
+    They follow the fixed columns; ``save`` adds a header for each (``Node-3 Name`` ...).
+    """
+    cells: list[str] = []
+    for node in nodes[2:]:
+        cells.extend([node.name or "NA", _node_mgmt_ip(node) or "NA", node.serial_number or "NA"])
+    return cells
+
+
+def _extra_node_headers(count: int) -> list[str]:
+    """Headers for *count* nodes after the second, matching ``_extra_node_cells``."""
+    headers: list[str] = []
+    for num in range(3, 3 + count):
+        headers.extend([f"Node-{num} Name", f"Node{num} IP", f"Node {num} Serial"])
+    return headers
 
 
 def _console_cells(console: ConsoleWorkingEnvironmentLinks | None) -> list[Any]:
@@ -273,7 +307,7 @@ class InventoryReport:
             first_cloud.provider if first_cloud else (cloud_cfg.title() if cloud_cfg else "")
         )
 
-        ctype = _cloud_type(traits or ClusterTraits()) if cluster_info else ""
+        ctype = _cloud_type(traits or ClusterTraits(), nodes) if cluster_info else ""
 
         lic_exp = _license_expiration(licenses)
 
@@ -385,6 +419,7 @@ class InventoryReport:
             *_console_cells(
                 console
             ),  # Console Working Environment, Volumes, Aggregates, System Mgr
+            *_extra_node_cells(nodes),  # Nodes 3 onward, after the fixed columns
         ]
 
     def build(self) -> None:
@@ -440,11 +475,14 @@ class InventoryReport:
         link_fmt = wb.add_format(link_props)
         link_wrap = wb.add_format({**link_props, "text_wrap": True})
 
-        sheet.append(_HEADERS, header_fmt)
+        extra_nodes = max((len(r) - len(_HEADERS) for r in self.rows), default=0) // 3
+        headers = [*_HEADERS, *_extra_node_headers(extra_nodes)]
+        widths = [*_COL_WIDTHS, *([25] * (len(headers) - len(_COL_WIDTHS)))]
+        sheet.append(headers, header_fmt)
         ws.set_row(0, 30)
         ws.freeze_panes(1, 0)
-        ws.autofilter(0, 0, 0, len(_HEADERS) - 1)
-        for col, width in enumerate(_COL_WIDTHS):
+        ws.autofilter(0, 0, 0, len(headers) - 1)
+        for col, width in enumerate(widths):
             ws.set_column(col, col, width)
 
         for row_idx, row_data in enumerate(self.rows, start=1):

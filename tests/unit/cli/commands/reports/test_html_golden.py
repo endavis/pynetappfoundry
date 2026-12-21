@@ -34,6 +34,7 @@ from pynetappfoundry.models.ontap.protocols.cifs.services.model import (
     OntapCifsService,
     OntapCifsServiceAdDomain,
     OntapCifsServiceSecurity,
+    OntapCifsServiceSvm,
 )
 from pynetappfoundry.models.ontap.svm.svms.model import (
     OntapSvm,
@@ -217,6 +218,7 @@ def _cifs_services(*, security: OntapCifsServiceSecurity) -> list[OntapCifsServi
         OntapCifsService(name="CIFS-OTHER", enabled=False),
         OntapCifsService(
             name="CIFS-B",
+            svm=OntapCifsServiceSvm(name="svm-b"),
             enabled=True,
             ad_domain=OntapCifsServiceAdDomain(
                 fqdn="ad.corp.example.com",
@@ -654,3 +656,26 @@ def test_cloud_info_azure_vm_name_falls_back_to_instance_id(golden_config: Magic
     cluster.name = ""
     cluster._format_netapp_cloud_info()
     assert_matches_golden("cloud_info_azure_instance_id_fallback", _pretty(builder))
+
+
+def test_smb_server_matches_on_svm_and_server_name(golden_config: MagicMock) -> None:
+    """Two SVMs may reuse one CIFS server name; each gets its own service (#1340)."""
+    cluster, builder = _make_cluster(golden_config)
+    cluster.cifs_services = [
+        OntapCifsService(
+            name="CIFS-SHARED",
+            svm=OntapCifsServiceSvm(name="svm-a"),
+            ad_domain=OntapCifsServiceAdDomain(fqdn="a.example.com"),
+        ),
+        OntapCifsService(
+            name="CIFS-SHARED",
+            svm=OntapCifsServiceSvm(name="svm-b"),
+            ad_domain=OntapCifsServiceAdDomain(fqdn="b.example.com"),
+        ),
+    ]
+    cluster._format_netapp_vserver_smb_server_info(
+        OntapSvm(name="svm-b", cifs=OntapSvmCifs(name="CIFS-SHARED"))
+    )
+    html = builder.doc.getvalue()
+    assert "b.example.com" in html
+    assert "a.example.com" not in html

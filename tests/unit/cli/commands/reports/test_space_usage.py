@@ -10,7 +10,7 @@ import openpyxl
 import pytest
 from openpyxl.workbook import Workbook
 
-from pynetappfoundry.cli.commands.reports.space_usage import SpaceUsageReport
+from pynetappfoundry.cli.commands.reports.space_usage import SpaceUsageReport, _criterion
 from pynetappfoundry.models.ontap.cluster.nodes.model import (
     OntapNodeResponse,
     OntapNodeResponseHa,
@@ -156,14 +156,14 @@ class TestGatherData:
 
     @patch("pynetappfoundry.cli.commands.reports.space_usage.QuerySet")
     @patch("pynetappfoundry.cli.commands.reports.space_usage.ONTAPAPIClient")
-    def test_offline_volume_zero_used(
+    def test_offline_volume_used_is_missing(
         self,
         mock_client_cls: MagicMock,
         mock_qs_cls: MagicMock,
         mock_config: MagicMock,
         sample_clusters: dict[str, dict[str, Any]],
     ) -> None:
-        """Test offline volume has used_tib=0."""
+        """An offline volume's used space is unknown, so it is None, not 0."""
         mock_qs_cls.side_effect = _mock_queryset(
             [_make_node()],
             [_make_volume(state="offline", space_used=999999)],
@@ -172,7 +172,8 @@ class TestGatherData:
         report = SpaceUsageReport(mock_config, sample_clusters)
         report.gather_data()
 
-        assert report.volume_data[0][14] == 0.0  # used_tib
+        assert report.volume_data[0][14] is None  # used_tib
+        assert report.volume_data[0][15] is None  # percent used
 
     @patch("pynetappfoundry.cli.commands.reports.space_usage.print_error")
     @patch("pynetappfoundry.cli.commands.reports.space_usage.ONTAPAPIClient")
@@ -196,6 +197,13 @@ class TestGatherData:
 _MOD = "pynetappfoundry.cli.commands.reports.space_usage"
 _TIB = 1099511627776
 _TOL = 0.0001
+_PERCENT_ROW = (
+    '=IF(OR([[#This Row],[Used TiB]]="",[[#This Row],[Provisioned (Licensing) TiB]]=0),"",'
+    "[[#This Row],[Used TiB]]/[[#This Row],[Provisioned (Licensing) TiB]] * 100)"
+)
+_WEIGHTED_TOTAL = (
+    "=IFERROR(SUBTOTAL(109,[Used TiB])/SUBTOTAL(109,[Provisioned (Licensing) TiB]) * 100,0)"
+)
 
 
 @pytest.fixture
@@ -418,8 +426,8 @@ class TestVolumesSheet:
         # Row 5 is the table's totals row, not data: text columns carry no total.
         for col in "ABCDEFGHIJKLM":
             assert ws[f"{col}5"].value is None
-        # The average total of the % Used column.
-        assert ws["P5"].value == "=SUBTOTAL(101,[% Used])"
+        # The % Used total is summed used over summed provisioned, not an average of rows.
+        assert ws["P5"].value == _WEIGHTED_TOTAL
 
     def test_percent_used_header(self, ws: Any) -> None:
         """The Volumes header is '% Used', matching the Usage Breakdown sheet (#1158)."""
@@ -441,10 +449,7 @@ class TestVolumesSheet:
     def test_percent_used_column_is_calculated(self, ws: Any) -> None:
         """The table's calculated column overwrites the percent value written per row."""
         for row in (2, 3, 4):
-            assert (
-                ws[f"P{row}"].value
-                == "=[[#This Row],[Used TiB]]/[[#This Row],[Provisioned (Licensing) TiB]] * 100"
-            )
+            assert ws[f"P{row}"].value == _PERCENT_ROW
 
     def test_conditional_format_flags_high_usage(self, ws: Any) -> None:
         assert _cf_rules(ws) == [("P2:P4", "cellIs", "greaterThanOrEqual", ["90"])]
@@ -570,17 +575,14 @@ class TestUsageSheet:
         by_name = {c.name: c.totalsRowFunction for c in table.tableColumns}
         assert by_name["Provisioned (Licensing) TiB"] == "sum"
         assert by_name["Used TiB"] == "sum"
-        assert by_name["% Used"] == "average"
+        assert by_name["% Used"] == "custom"
         assert ws["J5"].value == "=SUBTOTAL(109,[Provisioned (Licensing) TiB])"
         assert ws["K5"].value == "=SUBTOTAL(109,[Used TiB])"
-        assert ws["L5"].value == "=SUBTOTAL(101,[% Used])"
+        assert ws["L5"].value == _WEIGHTED_TOTAL
 
     def test_percent_used_column_is_calculated(self, ws: Any) -> None:
         for row in (2, 3, 4):
-            assert (
-                ws[f"L{row}"].value
-                == "=[[#This Row],[Used TiB]]/[[#This Row],[Provisioned (Licensing) TiB]] * 100"
-            )
+            assert ws[f"L{row}"].value == _PERCENT_ROW
 
     def test_conditional_format_is_on_percent_used_column(self, ws: Any) -> None:
         # Data rows only (three here), not the table's totals row (#1158).
@@ -698,3 +700,83 @@ class TestTotalsSheet:
         for col in "ABCD":
             assert ws[f"{col}7"].value is None
         assert ws.max_row == 12
+
+
+class TestCriterion:
+    """_criterion() quotes a SUMIFS criterion so it matches the value literally."""
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("plain", '"plain"'),
+            ("", '""'),
+            ("a*b", '"a~*b"'),
+            ("a?b", '"a~?b"'),
+            ("a~b", '"a~~b"'),
+            ("=x", '"==x"'),
+            (">5", '"=>5"'),
+            ("<5", '"=<5"'),
+            ('say "hi"', '"say ""hi"""'),
+        ],
+    )
+    def test_escapes(self, value: str, expected: str) -> None:
+        assert _criterion(value) == expected
+
+
+class TestOtherProviders:
+    """Totals cover every provider found, not only Azure and AWS."""
+
+    def test_gcp_and_on_prem_blocks(
+        self, mock_config: MagicMock, two_clusters: dict[str, dict[str, Any]]
+    ) -> None:
+        clusters = {
+            **two_clusters,
+            "g1": {"div": "D", "bu": "B", "app": "A", "env": "E", "cloud": "gcp", "region": "r"},
+            "p1": {"div": "D", "bu": "B", "app": "A", "env": "E", "cloud": "", "region": ""},
+        }
+        per_cluster = [
+            *_default_per_cluster(),
+            ([_make_node()], [_make_volume()]),
+            ([_make_node()], [_make_volume()]),
+        ]
+        with (
+            patch(f"{_MOD}.QuerySet") as mock_qs_cls,
+            patch(f"{_MOD}.ONTAPAPIClient"),
+        ):
+            wb, _ = _generate(mock_qs_cls, mock_config, clusters, per_cluster)
+        ws = wb["Totals"]
+        labels = [ws[f"A{r}"].value for r in range(1, ws.max_row + 1)]
+        assert "GCP Totals" in labels
+        assert "On-prem Totals" in labels
+        gcp_row = labels.index("GCP CVO RW") + 1
+        assert 'usage_table[Cloud],"gcp"' in ws[f"B{gcp_row}"].value
+        onprem_row = labels.index("On-prem CVO RW") + 1
+        assert 'usage_table[Cloud],""' in ws[f"B{onprem_row}"].value
+
+
+class TestUsageCriteriaEscaped:
+    def test_wildcards_in_values_are_escaped(
+        self, mock_config: MagicMock, sample_clusters: dict[str, dict[str, Any]]
+    ) -> None:
+        sample_clusters["cluster1"]["app"] = "a*b?"
+        with (
+            patch(f"{_MOD}.QuerySet") as mock_qs_cls,
+            patch(f"{_MOD}.ONTAPAPIClient"),
+        ):
+            wb, _ = _generate(
+                mock_qs_cls, mock_config, sample_clusters, [([_make_node()], [_make_volume()])]
+            )
+        assert '"a~*b~?"' in wb["Usage Breakdown"]["J2"].value
+
+
+class TestOfflineVolumeSheet:
+    def test_offline_used_cell_is_blank_not_zero(
+        self, mock_config: MagicMock, sample_clusters: dict[str, dict[str, Any]]
+    ) -> None:
+        per_cluster = [([_make_node()], [_make_volume(state="offline", space_used=999999)])]
+        with (
+            patch(f"{_MOD}.QuerySet") as mock_qs_cls,
+            patch(f"{_MOD}.ONTAPAPIClient"),
+        ):
+            wb, _ = _generate(mock_qs_cls, mock_config, sample_clusters, per_cluster)
+        assert wb["Volumes"]["O2"].value is None
