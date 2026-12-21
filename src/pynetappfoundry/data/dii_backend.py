@@ -260,7 +260,8 @@ class DiiBackend(Backend):
         endpoint's placeholders through ``path_params`` on the endpoint
         template, so spec-driven pagination still applies.  A parent without
         an identifier is skipped (``SKIP_PARENT``); a parent whose request
-        fails is logged as ``CHILD_FETCH_FAILED`` and skipped.  *filters* go to
+        answers 404 (it vanished) is logged as ``CHILD_PARENT_GONE`` and
+        skipped; any other failure raises.  *filters* go to
         the child requests only.
         """
         query_params: dict[str, Any] = dict(filters) if filters else {}

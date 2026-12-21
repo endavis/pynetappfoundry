@@ -25,7 +25,7 @@ from pynetappfoundry.cache._collector_runner import (
     run_tasks,
 )
 from pynetappfoundry.cache._metadata import RelationshipsInfo
-from pynetappfoundry.cache.fetchers import _resolve_parent_ids
+from pynetappfoundry.cache.fetchers import _resolve_parent_ids, is_vanished_parent
 from pynetappfoundry.cache.fetchers import fetch as _fetch
 from pynetappfoundry.cache.field_mapping import TypeMapping
 from pynetappfoundry.cache.field_mapping import (
@@ -247,13 +247,13 @@ class ApiPhasesMixin(_CollectorState):
                 )
                 aggregated.extend(children)
             except Exception as e:
-                parent_name = getattr(parent, "name", repr(parent))
+                if not is_vanished_parent(e):
+                    raise
                 logger.warning(
-                    "%s CHILD_FETCH_FAILED: %s for parent %s - %s: %s",
+                    "%s CHILD_PARENT_GONE: %s for parent %s - %s",
                     self._log_prefix,
                     mapping.name,
-                    parent_name,
-                    type(e).__name__,
+                    getattr(parent, "name", repr(parent)),
                     e,
                 )
 

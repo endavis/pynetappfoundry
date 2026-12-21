@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 from pydantic import BaseModel
 
 from pynetappfoundry.cache._registry import model_registry
@@ -26,6 +27,13 @@ from pynetappfoundry.cache.ontap.storage.snapshot_policies.mapping import (
 )
 from pynetappfoundry.models.ontap.cluster.nodes.model import OntapNodeResponse
 from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
+
+
+def _http_error(status: int, message: str = "boom") -> requests.HTTPError:
+    """Build an HTTPError carrying a response with *status*."""
+    response = MagicMock()
+    response.status_code = status
+    return requests.HTTPError(message, response=response)
 
 
 class TestCollectorMappingEndpoints:
@@ -616,10 +624,10 @@ class TestCollectParameterized:
         assert result == []
         assert any("SKIP_PARENT" in r.message for r in caplog.records)
 
-    def test_failed_child_fetch_continues(
+    def test_404_child_fetch_is_skipped_and_others_returned(
         self, collector: MetadataCollector, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """API error on one parent → warns, continues, returns partial results."""
+        """A 404 on one parent (it vanished) → warns, continues, returns the rest."""
         parents = [
             _ParentModel(name="p1", uuid="uuid-1"),
             _ParentModel(name="p2", uuid="uuid-2"),
@@ -627,7 +635,7 @@ class TestCollectParameterized:
 
         def side_effect(url: str, **kw: Any) -> dict[str, Any]:
             if "uuid-1" in url:
-                raise ConnectionError("timeout")
+                raise _http_error(404)
             return {"records": [{"name": "c1", "parent": {"uuid": "uuid-2"}}]}
 
         with (
@@ -636,7 +644,36 @@ class TestCollectParameterized:
         ):
             result = collector._collect_parameterized(_CHILD_MAPPING, parents)
         assert len(result) == 1
-        assert any("CHILD_FETCH_FAILED" in r.message for r in caplog.records)
+        assert any("CHILD_PARENT_GONE" in r.message for r in caplog.records)
+
+    @pytest.mark.parametrize("status", [401, 500])
+    def test_non_404_child_failure_on_second_parent_raises(
+        self, collector: MetadataCollector, status: int
+    ) -> None:
+        """A non-404 failure on the second parent raises instead of a short result."""
+        parents = [
+            _ParentModel(name="p1", uuid="uuid-1"),
+            _ParentModel(name="p2", uuid="uuid-2"),
+        ]
+
+        def side_effect(url: str, **kw: Any) -> dict[str, Any]:
+            if "uuid-2" in url:
+                raise _http_error(status)
+            return {"records": [{"name": "c1", "parent": {"uuid": "uuid-1"}}]}
+
+        with (
+            patch.object(collector, "_cached_api_call", side_effect=side_effect),
+            pytest.raises(requests.HTTPError),
+        ):
+            collector._collect_parameterized(_CHILD_MAPPING, parents)
+
+    def test_non_http_child_failure_raises(self, collector: MetadataCollector) -> None:
+        parents = [_ParentModel(name="p1", uuid="uuid-1")]
+        with (
+            patch.object(collector, "_cached_api_call", side_effect=ConnectionError("timeout")),
+            pytest.raises(ConnectionError),
+        ):
+            collector._collect_parameterized(_CHILD_MAPPING, parents)
 
     def test_skipped_parent_does_not_stop_later_parents(
         self, collector: MetadataCollector, caplog: pytest.LogCaptureFixture
@@ -663,32 +700,31 @@ class TestCollectParameterized:
             f"[collector] SKIP_PARENT: Child - parent {parent!r} has no 'uuid'"
         ]
 
-    def test_child_fetch_failure_message(
+    def test_child_fetch_gone_message(
         self, collector: MetadataCollector, caplog: pytest.LogCaptureFixture
     ) -> None:
         parents = [_ParentModel(name="p1", uuid="uuid-1"), _ParentModel(name="p2", uuid="uuid-2")]
 
         def side_effect(url: str, **kw: Any) -> dict[str, Any]:
             if "uuid-1" in url:
-                raise ConnectionError("timeout")
+                raise _http_error(404, "gone")
             return {"records": [{"name": "c2", "parent": {"uuid": "uuid-2"}}]}
 
         with patch.object(collector, "_cached_api_call", side_effect=side_effect):
             result = collector._collect_parameterized(_CHILD_MAPPING, parents)
         assert [r.name for r in result] == ["c2"]  # type: ignore[attr-defined]
         assert _log_messages(caplog, logging.WARNING, _COLLECTOR_LOGGER) == [
-            "[collector] CHILD_FETCH_FAILED: Child for parent p1 - ConnectionError: timeout"
+            "[collector] CHILD_PARENT_GONE: Child for parent p1 - gone"
         ]
 
-    def test_nameless_parent_fetch_failure_is_reported_by_repr(
+    def test_nameless_parent_gone_is_reported_by_repr(
         self, collector: MetadataCollector, caplog: pytest.LogCaptureFixture
     ) -> None:
         parent = _NamelessParent(uuid="uuid-1")
-        with patch.object(collector, "_cached_api_call", side_effect=ConnectionError("timeout")):
+        with patch.object(collector, "_cached_api_call", side_effect=_http_error(404, "gone")):
             assert collector._collect_parameterized(_CHILD_MAPPING, [parent]) == []
         assert _log_messages(caplog, logging.WARNING, _COLLECTOR_LOGGER) == [
-            f"[collector] CHILD_FETCH_FAILED: Child for parent {parent!r} "
-            "- ConnectionError: timeout"
+            f"[collector] CHILD_PARENT_GONE: Child for parent {parent!r} - gone"
         ]
 
     def test_log_prefix_reaches_the_response_parser(

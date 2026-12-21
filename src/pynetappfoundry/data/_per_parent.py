@@ -14,7 +14,11 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from pynetappfoundry.cache._registry import model_registry
-from pynetappfoundry.cache.fetchers import iter_parent_ids, validate_parent_chain
+from pynetappfoundry.cache.fetchers import (
+    is_vanished_parent,
+    iter_parent_ids,
+    validate_parent_chain,
+)
 from pynetappfoundry.data._path_params import caller_path_params
 from pynetappfoundry.data._routing import RoutingDecision
 
@@ -46,10 +50,12 @@ def fetch_per_parent(
     (``SKIP_PARENT`` is logged for one without an identifier) fills the
     placeholders; *fetch_child* is called with that ``path_params`` dict.
     With *encode*, the values are validated and percent-encoded first, inside
-    the guarded block, so an unusable value is skipped like a failed request.
+    the guarded block; an unusable value raises like a failed request.
 
-    A parent whose child request fails is logged as ``CHILD_FETCH_FAILED`` and
-    skipped.  A positive *max_parents* smaller than the number of usable
+    A parent whose child request answers HTTP 404 (it vanished between the
+    two requests) is logged as ``CHILD_PARENT_GONE`` and skipped; any other
+    failure propagates and fails the mapping (#1302).  A positive *max_parents*
+    smaller than the number of usable
     parents raises :class:`ValueError` before any child request; ``None`` or
     ``0`` means unlimited.
     """
@@ -86,13 +92,13 @@ def fetch_per_parent(
                 path_params = caller_path_params(mapping, placeholders, path_params)
             results.extend(fetch_child(path_params))
         except Exception as e:
+            if not is_vanished_parent(e):
+                raise
             logger.warning(
-                "%s CHILD_FETCH_FAILED: %s for parent %s - %s: %s",
+                "%s CHILD_PARENT_GONE: %s for parent %s - %s",
                 log_prefix,
                 mapping.name,
                 getattr(parent, "name", repr(parent)),
-                type(e).__name__,
                 e,
             )
-            continue
     return results

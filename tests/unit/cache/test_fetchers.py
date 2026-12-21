@@ -1282,3 +1282,111 @@ class TestPinnedParentIds:
             fields=(FieldMapping(cache_attr="name"),),
         )
         assert pinned_parent_ids(mapping, {"x": "1"}) is None
+
+
+_FAILURE_CHILD_MAPPING = TypeMapping(
+    name="FailureChild",
+    model_class=_ChildParam,
+    api_endpoint="/parents/{parent.uuid}/children?fields=*",
+    fields=(FieldMapping(cache_attr="name"),),
+    parent_mapping="ParentParam",
+    parent_id_field="uuid",
+)
+
+
+def _status_error(status: int, message: str = "boom") -> requests.HTTPError:
+    """Build an HTTPError carrying a response with *status*."""
+    response = MagicMock()
+    response.status_code = status
+    return requests.HTTPError(message, response=response)
+
+
+class TestIsVanishedParent:
+    """Only an HTTP 404 means the parent vanished between the two requests (#1302)."""
+
+    def test_404_is_vanished(self) -> None:
+        from pynetappfoundry.cache.fetchers import is_vanished_parent
+
+        assert is_vanished_parent(_status_error(404)) is True
+
+    @pytest.mark.parametrize("status", [400, 401, 403, 429, 500, 503])
+    def test_other_status_is_not_vanished(self, status: int) -> None:
+        from pynetappfoundry.cache.fetchers import is_vanished_parent
+
+        assert is_vanished_parent(_status_error(status)) is False
+
+    def test_http_error_without_response_is_not_vanished(self) -> None:
+        from pynetappfoundry.cache.fetchers import is_vanished_parent
+
+        assert is_vanished_parent(requests.HTTPError("no response")) is False
+
+    def test_non_http_error_is_not_vanished(self) -> None:
+        from pynetappfoundry.cache.fetchers import is_vanished_parent
+
+        assert is_vanished_parent(ConnectionError("timeout")) is False
+        assert is_vanished_parent(RuntimeError("404")) is False
+
+
+class TestFetchParameterizedFailures:
+    """A failed per-parent child request raises unless it is a 404 (#1302)."""
+
+    _PARENTS = (
+        _ParentParam(name="p1", uuid="uuid-1"),
+        _ParentParam(name="p2", uuid="uuid-2"),
+    )
+
+    def _client(self, outcomes: dict[str, Any]) -> MagicMock:
+        def _get(url: str, **_kw: Any) -> Any:
+            value = outcomes[url]
+            if isinstance(value, Exception):
+                raise value
+            return value
+
+        client = MagicMock()
+        client.get_all_records = MagicMock(side_effect=_get)
+        return client
+
+    @pytest.mark.parametrize("status", [401, 500])
+    def test_second_parent_http_failure_raises(self, status: int) -> None:
+        from pynetappfoundry.cache.fetchers import _fetch_parameterized
+
+        client = self._client(
+            {
+                "/parents/uuid-1/children?fields=*": {"records": [{"name": "c1"}]},
+                "/parents/uuid-2/children?fields=*": _status_error(status),
+            }
+        )
+        with pytest.raises(requests.HTTPError):
+            _fetch_parameterized(_FAILURE_CHILD_MAPPING, list(self._PARENTS), client, "[t]")
+
+    def test_non_http_failure_raises(self) -> None:
+        from pynetappfoundry.cache.fetchers import _fetch_parameterized
+
+        client = self._client(
+            {
+                "/parents/uuid-1/children?fields=*": ConnectionError("timeout"),
+                "/parents/uuid-2/children?fields=*": {"records": [{"name": "c2"}]},
+            }
+        )
+        with pytest.raises(ConnectionError):
+            _fetch_parameterized(_FAILURE_CHILD_MAPPING, list(self._PARENTS), client, "[t]")
+
+    def test_404_is_skipped_with_child_parent_gone(self, caplog: pytest.LogCaptureFixture) -> None:
+        import logging
+
+        from pynetappfoundry.cache.fetchers import _fetch_parameterized
+
+        client = self._client(
+            {
+                "/parents/uuid-1/children?fields=*": _status_error(404, "gone"),
+                "/parents/uuid-2/children?fields=*": {"records": [{"name": "c2"}]},
+            }
+        )
+        with caplog.at_level(logging.WARNING):
+            result = _fetch_parameterized(
+                _FAILURE_CHILD_MAPPING, list(self._PARENTS), client, "[t]"
+            )
+        assert [c.name for c in result] == ["c2"]  # type: ignore[attr-defined]
+        assert [r.message for r in caplog.records if "CHILD_" in r.message] == [
+            "[t] CHILD_PARENT_GONE: FailureChild for parent p1 - gone"
+        ]

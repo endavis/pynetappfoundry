@@ -82,6 +82,21 @@ def _noop_log_missing(
     return None
 
 
+def is_vanished_parent(error: BaseException) -> bool:
+    """Return True when *error* is an HTTP 404 on a per-parent child request.
+
+    A 404 means the parent disappeared between the parent request and the
+    child request, so it has no children. This is the only per-parent failure
+    that is benign; every other one (authentication, timeout, 5xx, rate limit,
+    validation) must fail the mapping instead of yielding a short result (#1302).
+    """
+    return (
+        isinstance(error, requests.HTTPError)
+        and error.response is not None
+        and error.response.status_code == 404
+    )
+
+
 def _resolve_parent_ids(
     mapping: TypeMapping, parent: BaseModel
 ) -> tuple[tuple[str, ...] | None, str | None]:
@@ -313,9 +328,9 @@ def _fetch_parameterized(
     """Fetch child records from a parameterized endpoint by iterating parents.
 
     For each parent object, substitutes the parent's identifier into the
-    URL placeholder, fetches child records, and aggregates them. API
-    failures on individual parents are logged as warnings and skipped
-    (matching the original collector semantics).
+    URL placeholder, fetches child records, and aggregates them. A
+    parent that answers HTTP 404 (it vanished between the two requests) is
+    logged and skipped; every other failure propagates and fails the mapping.
 
     Args:
         mapping: Child TypeMapping (must have parent_mapping and
@@ -350,13 +365,13 @@ def _fetch_parameterized(
                 children = _parse_api_response(mapping, response, log_prefix, _noop_log_missing)
                 aggregated.extend(children)
         except Exception as e:
-            parent_name = getattr(parent, "name", repr(parent))
+            if not is_vanished_parent(e):
+                raise
             logger.warning(
-                "%s CHILD_FETCH_FAILED: %s for parent %s - %s: %s",
+                "%s CHILD_PARENT_GONE: %s for parent %s - %s",
                 log_prefix,
                 mapping.name,
-                parent_name,
-                type(e).__name__,
+                getattr(parent, "name", repr(parent)),
                 e,
             )
 

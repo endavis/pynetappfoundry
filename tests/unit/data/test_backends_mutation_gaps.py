@@ -190,15 +190,6 @@ class TestLogHelpers:
             _log_missing_fields({"a": 1, "b": 2}, ["a", "b"], "Thing", "rec-1")
         assert _messages(caplog, logging.DEBUG) == []
 
-    def test_log_child_failure_message(
-        self, fake_child_mapping: TypeMapping, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        with caplog.at_level(logging.WARNING, logger=BACKENDS_LOGGER):
-            OntapBackend._log_child_failure(PREFIX, fake_child_mapping, "p1", RuntimeError("boom"))
-        assert _messages(caplog, logging.WARNING) == [
-            f"{PREFIX} CHILD_FETCH_FAILED: FakeChild for parent p1 - RuntimeError: boom"
-        ]
-
 
 # --------------------------------------------------------------------------- #
 # small methods
@@ -529,27 +520,33 @@ class TestCountLiveChildren:
         backend, _ = _backend(router, mock_config)
         assert backend._count_live(singleton_child_mapping, "c1", {"uuid": "c3"}) == 0
 
-    def test_unpinned_404_is_a_failure_and_the_next_parent_still_counts(
+    def test_unpinned_404_counts_zero_quietly_and_the_next_parent_still_counts(
         self, fake_child_mapping: TypeMapping, mock_config: Any, caplog: pytest.LogCaptureFixture
     ) -> None:
         router = _Router([_PARENTS, ("/p-1/", _http_error(404)), ("/p-2/", {"num_records": 3})])
         backend, _ = _backend(router, mock_config)
-        with caplog.at_level(logging.WARNING, logger=BACKENDS_LOGGER):
+        with caplog.at_level(logging.DEBUG, logger=BACKENDS_LOGGER):
             assert backend._count_live(fake_child_mapping, "c1", {}) == 3
-        assert _messages(caplog, logging.WARNING) == [
-            f"{PREFIX} CHILD_FETCH_FAILED: FakeChild for parent p1 - HTTPError: status 404"
-        ]
+        assert _messages(caplog, logging.WARNING) == []
+        assert _messages(caplog, logging.DEBUG) == [f"{PREFIX} target p1 answered 404: no records"]
 
-    def test_pinned_500_is_a_failure_labelled_with_the_pinned_value(
-        self, fake_child_mapping: TypeMapping, mock_config: Any, caplog: pytest.LogCaptureFixture
+    @pytest.mark.parametrize("status", [401, 500])
+    def test_unpinned_http_failure_on_the_second_parent_raises(
+        self, fake_child_mapping: TypeMapping, mock_config: Any, status: int
     ) -> None:
-        router = _Router([("/p-1/", _http_error(500)), ("/p-2/", {"num_records": 3})])
+        router = _Router([_PARENTS, ("/p-1/", {"num_records": 3}), ("/p-2/", _http_error(status))])
         backend, _ = _backend(router, mock_config)
-        with caplog.at_level(logging.WARNING, logger=BACKENDS_LOGGER):
-            assert backend._count_live(fake_child_mapping, "c1", {"volume.uuid": "p-1|p-2"}) == 3
-        assert _messages(caplog, logging.WARNING) == [
-            f"{PREFIX} CHILD_FETCH_FAILED: FakeChild for parent p-1 - HTTPError: status 500"
-        ]
+        with pytest.raises(requests.HTTPError):
+            backend._count_live(fake_child_mapping, "c1", {})
+
+    @pytest.mark.parametrize("status", [401, 500])
+    def test_pinned_http_failure_raises(
+        self, fake_child_mapping: TypeMapping, mock_config: Any, status: int
+    ) -> None:
+        router = _Router([("/p-1/", _http_error(status)), ("/p-2/", {"num_records": 3})])
+        backend, _ = _backend(router, mock_config)
+        with pytest.raises(requests.HTTPError):
+            backend._count_live(fake_child_mapping, "c1", {"volume.uuid": "p-1|p-2"})
 
     def test_pinned_404_counts_zero_quietly_and_continues(
         self, fake_child_mapping: TypeMapping, mock_config: Any, caplog: pytest.LogCaptureFixture
@@ -559,20 +556,13 @@ class TestCountLiveChildren:
         with caplog.at_level(logging.DEBUG, logger=BACKENDS_LOGGER):
             assert backend._count_live(fake_child_mapping, "c1", {"volume.uuid": "p-1|p-2"}) == 3
         assert _messages(caplog, logging.WARNING) == []
-        assert _messages(caplog, logging.DEBUG) == [
-            f"{PREFIX} pinned target p-1 answered 404: no records"
-        ]
+        assert _messages(caplog, logging.DEBUG) == [f"{PREFIX} target p-1 answered 404: no records"]
 
-    def test_generic_error_is_logged_and_the_next_parent_counts(
-        self, fake_child_mapping: TypeMapping, mock_config: Any, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_generic_error_raises(self, fake_child_mapping: TypeMapping, mock_config: Any) -> None:
         router = _Router([_PARENTS, ("/p-1/", RuntimeError("boom")), ("/p-2/", {"num_records": 1})])
         backend, _ = _backend(router, mock_config)
-        with caplog.at_level(logging.WARNING, logger=BACKENDS_LOGGER):
-            assert backend._count_live(fake_child_mapping, "c1", {}) == 1
-        assert _messages(caplog, logging.WARNING) == [
-            f"{PREFIX} CHILD_FETCH_FAILED: FakeChild for parent p1 - RuntimeError: boom"
-        ]
+        with pytest.raises(RuntimeError, match="boom"):
+            backend._count_live(fake_child_mapping, "c1", {})
 
     def test_unpinned_skip_parent_warning_carries_the_prefix(
         self, fake_child_mapping: TypeMapping, mock_config: Any, caplog: pytest.LogCaptureFixture
@@ -702,28 +692,31 @@ class TestFetchLiveFilteredChildren:
         parse_logs = _messages(caplog, logging.DEBUG, "pynetappfoundry.cache.field_mapping")
         assert f"{PREFIX} API response: 1 fakechilds" in parse_logs
 
-    def test_http_error_is_logged_and_the_next_parent_is_still_fetched(
+    @pytest.mark.parametrize("status", [401, 500])
+    def test_http_error_on_the_second_parent_raises(
+        self, fake_child_mapping: TypeMapping, mock_config: Any, status: int
+    ) -> None:
+        router = _Router(
+            [_PARENTS, ("/p-1/", {"records": [_c("c1")]}), ("/p-2/", _http_error(status))]
+        )
+        backend, _ = _backend(router, mock_config)
+        with pytest.raises(requests.HTTPError):
+            self._fetch(backend, fake_child_mapping, {"uuid": "x"})
+
+    def test_unpinned_404_is_skipped_quietly_and_the_next_parent_is_fetched(
         self, fake_child_mapping: TypeMapping, mock_config: Any, caplog: pytest.LogCaptureFixture
     ) -> None:
         router = _Router(
-            [_PARENTS, ("/p-1/", _http_error(500)), ("/p-2/", {"records": [_c("c2")]})]
+            [_PARENTS, ("/p-1/", _http_error(404)), ("/p-2/", {"records": [_c("c2")]})]
         )
         backend, _ = _backend(router, mock_config)
-        with caplog.at_level(logging.WARNING, logger=BACKENDS_LOGGER):
+        with caplog.at_level(logging.DEBUG, logger=BACKENDS_LOGGER):
             found = self._fetch(backend, fake_child_mapping, {"uuid": "x"})
         assert [r.uuid for r in found] == ["c2"]
-        assert _messages(caplog, logging.WARNING) == [
-            f"{PREFIX} CHILD_FETCH_FAILED: FakeChild for parent p1 - HTTPError: status 500"
+        assert _messages(caplog, logging.WARNING) == []
+        assert [m for m in _messages(caplog, logging.DEBUG) if "answered 404" in m] == [
+            f"{PREFIX} target p1 answered 404: no records"
         ]
-
-    def test_unpinned_404_is_a_failure(
-        self, fake_child_mapping: TypeMapping, mock_config: Any, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        router = _Router([_PARENTS, ("/p-1/", _http_error(404))])
-        backend, _ = _backend(router, mock_config)
-        with caplog.at_level(logging.WARNING, logger=BACKENDS_LOGGER):
-            assert self._fetch(backend, fake_child_mapping, {"uuid": "x"}) == []
-        assert len(_messages(caplog, logging.WARNING)) == 1
 
     def test_pinned_404_is_quiet_with_the_target_in_the_debug_line(
         self, fake_child_mapping: TypeMapping, mock_config: Any, caplog: pytest.LogCaptureFixture
@@ -734,34 +727,26 @@ class TestFetchLiveFilteredChildren:
             found = self._fetch(backend, fake_child_mapping, {"volume.uuid": "p-1|p-2"})
         assert [r.uuid for r in found] == ["c2"]
         assert _messages(caplog, logging.WARNING) == []
-        assert [m for m in _messages(caplog, logging.DEBUG) if "pinned target" in m] == [
-            f"{PREFIX} pinned target p-1 answered 404: no records"
+        assert [m for m in _messages(caplog, logging.DEBUG) if "answered 404" in m] == [
+            f"{PREFIX} target p-1 answered 404: no records"
         ]
 
-    def test_pinned_500_is_logged_with_the_target_label(
-        self, fake_child_mapping: TypeMapping, mock_config: Any, caplog: pytest.LogCaptureFixture
+    @pytest.mark.parametrize("status", [401, 500])
+    def test_pinned_http_failure_raises(
+        self, fake_child_mapping: TypeMapping, mock_config: Any, status: int
     ) -> None:
-        router = _Router([("/p-1/", _http_error(500))])
+        router = _Router([("/p-1/", _http_error(status))])
         backend, _ = _backend(router, mock_config)
-        with caplog.at_level(logging.WARNING, logger=BACKENDS_LOGGER):
-            assert self._fetch(backend, fake_child_mapping, {"volume.uuid": "p-1"}) == []
-        assert _messages(caplog, logging.WARNING) == [
-            f"{PREFIX} CHILD_FETCH_FAILED: FakeChild for parent p-1 - HTTPError: status 500"
-        ]
+        with pytest.raises(requests.HTTPError):
+            self._fetch(backend, fake_child_mapping, {"volume.uuid": "p-1"})
 
-    def test_generic_error_is_logged_with_prefix_label_and_error(
-        self, fake_child_mapping: TypeMapping, mock_config: Any, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_generic_error_raises(self, fake_child_mapping: TypeMapping, mock_config: Any) -> None:
         router = _Router(
             [_PARENTS, ("/p-1/", RuntimeError("boom")), ("/p-2/", {"records": [_c("c2")]})]
         )
         backend, _ = _backend(router, mock_config)
-        with caplog.at_level(logging.WARNING, logger=BACKENDS_LOGGER):
-            found = self._fetch(backend, fake_child_mapping, {"uuid": "x"})
-        assert [r.uuid for r in found] == ["c2"]
-        assert _messages(caplog, logging.WARNING) == [
-            f"{PREFIX} CHILD_FETCH_FAILED: FakeChild for parent p1 - RuntimeError: boom"
-        ]
+        with pytest.raises(RuntimeError, match="boom"):
+            self._fetch(backend, fake_child_mapping, {"uuid": "x"})
 
     def test_unpinned_skip_parent_warning_carries_the_prefix(
         self, fake_child_mapping: TypeMapping, mock_config: Any, caplog: pytest.LogCaptureFixture
@@ -797,7 +782,7 @@ class TestFetchLiveFilteredChildren:
         assert all(parse_qs(urlparse(u).query)["fields"] == ["*"] for u in info_urls)
         assert _messages(caplog, logging.WARNING) == []
 
-    def test_singleton_transform_failure_is_logged_with_the_prefix(
+    def test_singleton_transform_failure_is_logged_with_the_prefix_and_raises(
         self,
         singleton_child_mapping: TypeMapping,
         mock_config: Any,
@@ -809,8 +794,8 @@ class TestFetchLiveFilteredChildren:
         )
         router = _Router([_PARENTS, ("/p-1/info", _c("c1")), ("/p-2/info", {})])
         backend, _ = _backend(router, mock_config)
-        with caplog.at_level(logging.ERROR):
-            assert self._fetch(backend, mapping, {}) == []
+        with caplog.at_level(logging.ERROR), pytest.raises(RuntimeError, match="bad transform"):
+            self._fetch(backend, mapping, {})
         errors = _messages(caplog, logging.ERROR, "pynetappfoundry.cache.field_mapping")
         assert errors == [
             f"{PREFIX} TRANSFORM_FAILURE: FakeChild 'c1' - transform error for field 'uuid'"

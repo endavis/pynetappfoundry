@@ -28,6 +28,7 @@ from pynetappfoundry.cache.fetchers import (
     _path_placeholders,
     call_singleton_endpoint,
     fetch_parents,
+    is_vanished_parent,
     iter_parent_urls,
     pinned_parent_ids,
 )
@@ -356,9 +357,9 @@ class OntapBackend(Backend):
         """Count a parent-keyed mapping's records by summing the counts per parent.
 
         When *filters* pin every path placeholder to literal values, the
-        parent fetch is skipped (see :meth:`_child_targets`). A failing parent
-        is logged as ``CHILD_FETCH_FAILED`` and skipped; a 404 on a pinned
-        target counts as zero.
+        parent fetch is skipped (see :meth:`_child_targets`). A 404 on a
+        target (a parent that vanished, or a pinned value that does not
+        exist) counts as zero; any other failure raises.
         """
         client = self._get_api_client(cluster)
         prefix = f"OntapBackend<{mapping.name}>"
@@ -380,25 +381,10 @@ class OntapBackend(Backend):
                 if isinstance(response, dict):
                     total += int(response.get("num_records", 0))
             except requests.HTTPError as e:
-                if narrowed and e.response is not None and e.response.status_code == 404:
-                    logger.debug("%s pinned target %s answered 404: no records", prefix, label)
-                    continue
-                self._log_child_failure(prefix, mapping, label, e)
-            except Exception as e:
-                self._log_child_failure(prefix, mapping, label, e)
+                if not is_vanished_parent(e):
+                    raise
+                logger.debug("%s target %s answered 404: no records", prefix, label)
         return total
-
-    @staticmethod
-    def _log_child_failure(prefix: str, mapping: TypeMapping, label: str, error: Exception) -> None:
-        """Log a failed per-parent request as ``CHILD_FETCH_FAILED``."""
-        logger.warning(
-            "%s CHILD_FETCH_FAILED: %s for parent %s - %s: %s",
-            prefix,
-            mapping.name,
-            label,
-            type(error).__name__,
-            error,
-        )
 
     @staticmethod
     def _child_targets(
@@ -634,10 +620,10 @@ class OntapBackend(Backend):
         then sends one filtered request per parent. When *filters* pin every
         path placeholder to literal values the parent fetch is skipped and the
         URLs are built from those values (:meth:`_child_targets`); a 404 on
-        such a target means no records. ``order_by`` and
+        such a target means no records, as it does for a fetched parent. ``order_by`` and
         ``max_records`` apply per parent; ``max_records`` is also a running
-        total, so no further parent is requested once it is reached. A parent
-        whose request fails is logged as ``CHILD_FETCH_FAILED`` and skipped.
+        total, so no further parent is requested once it is reached. Any
+        other failed request raises.
         """
         prefix = f"OntapBackend<{mapping.name}>"
         max_records_raw = filters.get("max_records")
@@ -675,13 +661,9 @@ class OntapBackend(Backend):
                         response = client.get_all_records(url)
                     parsed = parse_api_response(mapping, response, prefix, _log_missing_fields)
             except requests.HTTPError as e:
-                if narrowed and e.response is not None and e.response.status_code == 404:
-                    logger.debug("%s pinned target %s answered 404: no records", prefix, label)
-                else:
-                    self._log_child_failure(prefix, mapping, label, e)
-                continue
-            except Exception as e:
-                self._log_child_failure(prefix, mapping, label, e)
+                if not is_vanished_parent(e):
+                    raise
+                logger.debug("%s target %s answered 404: no records", prefix, label)
                 continue
             results.extend(r for r in parsed if isinstance(r, model_class))
         return results if limit is None else results[:limit]
