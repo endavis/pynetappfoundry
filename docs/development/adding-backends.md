@@ -396,10 +396,15 @@ merge strategy.
 
 ### Cache-miss fallback
 
-Under `source="auto"`, if the cache query returns no results,
+Under `source="auto"`, if the cache query returns no results and
+`Backend.has_cache_entry(mapping, cluster)` is `False`,
 `QueryBuilder.__iter__()` automatically retries with `source="live"`,
 excluding derived fields (which only exist in the cache). This fallback
-is skipped when `.where()` expressions are present.
+is skipped when `.where()` expressions are present. A backend with a cache
+overrides `has_cache_entry` (it must not create or write the cache): an empty result
+from a cluster that has an entry is the answer and makes no live request (#1323). The
+default returns `False`, so a backend without the override keeps the fallback on any
+empty result.
 
 ---
 

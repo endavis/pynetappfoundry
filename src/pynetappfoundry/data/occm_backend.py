@@ -212,6 +212,16 @@ class OccmBackend(Backend):
                 return False
         return True
 
+    def has_cache_entry(self, mapping: TypeMapping, cluster: str) -> bool:
+        """Return whether *mapping* has been collected for the agent named by *cluster*.
+
+        An agent that was never collected, or collected before *mapping* was added,
+        has no entry.  An agent with no records of *mapping* does (#1323).
+        """
+        if mapping.name not in OCCM_CACHED_MAPPINGS or not self._cache_exists():
+            return False
+        return self._cache_db.is_collected(self._resolve_agent_id(cluster), mapping.name)
+
     def _query_cache(
         self,
         model_class: type[T],

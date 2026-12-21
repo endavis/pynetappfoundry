@@ -103,10 +103,30 @@ def test_get_cache_hit_makes_no_live_call(collected: AiqumCacheDB, client: Magic
     client.get_all_records.assert_not_called()
 
 
-def test_get_cache_miss_takes_live_item_route(collected: AiqumCacheDB, client: MagicMock) -> None:
+def test_get_of_a_key_missing_from_a_collected_instance_makes_no_live_call(
+    collected: AiqumCacheDB, client: MagicMock
+) -> None:
+    assert DataSource(MagicMock()).get(AiqumVolume, cluster="aiq1", id="k7") is None
+    client.call_endpoint.assert_not_called()
+    client.get_all_records.assert_not_called()
+    client.cls.assert_not_called()
+
+
+def test_filter_matching_nothing_on_a_collected_instance_makes_no_live_call(
+    collected: AiqumCacheDB, client: MagicMock
+) -> None:
+    builder = DataSource(MagicMock()).query(AiqumVolume, cluster="aiq1")
+    assert list(builder.filter({"svm.name": "nope"})) == []
+    client.get_all_records.assert_not_called()
+    client.cls.assert_not_called()
+
+
+def test_get_on_an_uncollected_instance_takes_live_item_route(
+    cache_db: AiqumCacheDB, client: MagicMock
+) -> None:
     client.api_spec = {"paths": {"/datacenter/storage/volumes/{key}": {"get": {}}}}
     client.call_endpoint.return_value = {"key": "k7", "name": "vol7"}
-    vol = DataSource(MagicMock()).get(AiqumVolume, cluster="aiq1", id="k7")
+    vol = DataSource(MagicMock()).get(AiqumVolume, cluster="aiq9", id="k7")
     assert vol is not None
     assert vol.name == "vol7"
     client.call_endpoint.assert_called_once_with(
@@ -242,3 +262,28 @@ class TestBackendRejections:
         backend = AiqumBackend(config)
         assert backend._cache_db.db_path == tmp_path / ".cache" / "aiqum_cache.db"
         backend._cache_db.close()
+
+
+def test_collected_instance_with_no_records_makes_no_live_call(
+    cache_db: AiqumCacheDB, client: MagicMock
+) -> None:
+    cache_db.set(
+        "aiq1",
+        AiqumSnapshot(instance="aiq1", cached_at=datetime.now(UTC), records={"AiqumVolume": []}),
+    )
+    assert list(DataSource(MagicMock()).query(AiqumVolume, cluster="aiq1")) == []
+    client.get_all_records.assert_not_called()
+
+
+def test_instance_collected_without_the_mapping_falls_back_to_live(
+    cache_db: AiqumCacheDB, client: MagicMock
+) -> None:
+    """An instance cached before this mapping was collected has no entry for it."""
+    cache_db.set(
+        "aiq1",
+        AiqumSnapshot(instance="aiq1", cached_at=datetime.now(UTC), records={"AiqumOther": []}),
+    )
+    client.get_all_records.return_value = {"records": [_VOLUMES[0]]}
+    results = list(DataSource(MagicMock()).query(AiqumVolume, cluster="aiq1"))
+    assert [v.key for v in results] == ["k1"]
+    client.get_all_records.assert_called_once()
