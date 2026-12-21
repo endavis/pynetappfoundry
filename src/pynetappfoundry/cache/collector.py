@@ -118,6 +118,11 @@ class MetadataCollector(ApiPhasesMixin, CloudPhaseMixin):
         # subsequent fetch() calls.
         self._results_cache: dict[str, Any] = {}
 
+        # Dotted field paths (e.g. ``storage.svm_web_services``) whose fetch was
+        # refused by the role (HTTP 401/403); collected as empty, and the
+        # refresher keeps the previous rows for them.
+        self.restricted_fields: list[str] = []
+
         # Phase results memoized by collect_group(), keyed by phase value, so
         # a dependency (e.g. nodes for cluster and cloud) is collected once.
         self._group_results: dict[str, Any] = {}
@@ -228,6 +233,7 @@ class MetadataCollector(ApiPhasesMixin, CloudPhaseMixin):
         # Clear cache from any previous run
         self._clear_cache()
         self._results_cache = {}
+        self.restricted_fields = []
 
         if self.parallel:
             results = self._collect_all_parallel(cluster_name)

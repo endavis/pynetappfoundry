@@ -8,6 +8,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 from pydantic import BaseModel
 
 from pynetappfoundry.cache._collector_runner import CollectionError
@@ -250,29 +251,80 @@ class TestStorageComposite:
             svm_web_services=web,  # type: ignore[arg-type]
         )
 
-    def test_cloud_targets_failure_is_tolerated(self, caplog: pytest.LogCaptureFixture) -> None:
+    @staticmethod
+    def _http_error(status: int) -> requests.HTTPError:
+        response = requests.Response()
+        response.status_code = status
+        return requests.HTTPError(f"HTTP {status}", response=response)
+
+    @pytest.mark.parametrize(
+        ("model", "field"),
+        [(OntapCloudTarget, "cloud_targets"), (OntapSvmWebService, "svm_web_services")],
+    )
+    def test_endpoint_not_available_is_empty(
+        self, model: type[BaseModel], field: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
         collector = _collector(api_client=MagicMock())
-        _, fake = _fake_fetch(self._classes(), {OntapCloudTarget: RuntimeError("boom")})
+        _, fake = _fake_fetch(self._classes(), {model: self._http_error(404)})
         caplog.set_level(logging.DEBUG, logger=LOGGER)
         with patch.object(collector, "_fetch_model", side_effect=fake):
             result = collector._collect_storage_via_api()
-        assert result.cloud_targets == []
-        assert len(result.svm_web_services) == len(self._classes())
-        assert _messages(caplog, logging.DEBUG) == [
-            "[collector] Cloud targets endpoint not available: boom"
-        ]
+        assert getattr(result, field) == []
+        assert collector.restricted_fields == []
+        assert len(result.aggregates) == 1
 
-    def test_svm_web_services_failure_is_tolerated(self, caplog: pytest.LogCaptureFixture) -> None:
+    @pytest.mark.parametrize("status", [401, 403])
+    def test_permission_error_is_flagged_restricted(
+        self, status: int, caplog: pytest.LogCaptureFixture
+    ) -> None:
         collector = _collector(api_client=MagicMock())
-        _, fake = _fake_fetch(self._classes(), {OntapSvmWebService: RuntimeError("denied")})
-        caplog.set_level(logging.DEBUG, logger=LOGGER)
+        _, fake = _fake_fetch(self._classes(), {OntapSvmWebService: self._http_error(status)})
+        caplog.set_level(logging.WARNING, logger=LOGGER)
         with patch.object(collector, "_fetch_model", side_effect=fake):
             result = collector._collect_storage_via_api()
         assert result.svm_web_services == []
-        assert len(result.cloud_targets) == self._classes().index(OntapCloudTarget) + 1
-        assert _messages(caplog, logging.DEBUG) == [
-            "[collector] SVM web services (private CLI) not available: denied"
-        ]
+        assert collector.restricted_fields == ["storage.svm_web_services"]
+        assert any("keeping previous rows" in m for m in _messages(caplog, logging.WARNING))
+
+    def test_ontap_not_authorized_code_is_flagged_restricted(self) -> None:
+        response = requests.Response()
+        response.status_code = 400
+        response._content = b'{"error": {"code": "6691623", "message": "not authorized"}}'
+        collector = _collector(api_client=MagicMock())
+        _, fake = _fake_fetch(
+            self._classes(), {OntapSvmWebService: requests.HTTPError("400", response=response)}
+        )
+        with patch.object(collector, "_fetch_model", side_effect=fake):
+            collector._collect_storage_via_api()
+        assert collector.restricted_fields == ["storage.svm_web_services"]
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            requests.ReadTimeout("timed out"),
+            RuntimeError("boom"),
+            ValueError("validation"),
+            requests.HTTPError("HTTP 500"),
+        ],
+    )
+    @pytest.mark.parametrize("model", [OntapCloudTarget, OntapSvmWebService])
+    def test_other_errors_fail_the_phase(self, model: type[BaseModel], error: Exception) -> None:
+        collector = _collector(api_client=MagicMock())
+        _, fake = _fake_fetch(self._classes(), {model: error})
+        with (
+            patch.object(collector, "_fetch_model", side_effect=fake),
+            pytest.raises(type(error)),
+        ):
+            collector._collect_storage_via_api()
+
+    def test_server_error_status_fails_the_phase(self) -> None:
+        collector = _collector(api_client=MagicMock())
+        _, fake = _fake_fetch(self._classes(), {OntapCloudTarget: self._http_error(503)})
+        with (
+            patch.object(collector, "_fetch_model", side_effect=fake),
+            pytest.raises(requests.HTTPError),
+        ):
+            collector._collect_storage_via_api()
 
     def test_required_model_failure_propagates(self) -> None:
         collector = _collector(api_client=MagicMock())

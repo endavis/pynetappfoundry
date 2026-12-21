@@ -8,6 +8,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 from click.testing import CliRunner
 
 from pynetappfoundry.cache import CachedClusterMetadata, ClusterMetadataDB, MetadataCollector
@@ -124,12 +125,21 @@ class TestCollector:
             ("svm1", "sysmgr", True), ("svm1", "saml", False), ("svm2", "sysmgr", True)
         )
 
-    def test_private_cli_failure_leaves_the_rest_of_storage(self) -> None:
-        """A role without private CLI access must not fail the storage phase."""
-        storage = self._collector(RuntimeError("403 Forbidden"))._collect_storage_via_api()
+    def test_private_cli_refused_leaves_the_rest_of_storage(self) -> None:
+        """A role without private CLI access (HTTP 403) must not fail the storage phase."""
+        response = requests.Response()
+        response.status_code = 403
+        collector = self._collector(requests.HTTPError("403 Forbidden", response=response))
+        storage = collector._collect_storage_via_api()
 
         assert storage.svm_web_services == []
         assert [v.name for v in storage.volumes] == ["vol1"]
+        assert collector.restricted_fields == ["storage.svm_web_services"]
+
+    def test_private_cli_other_failure_fails_the_phase(self) -> None:
+        """A timeout or server error is not "none exist": the phase fails."""
+        with pytest.raises(requests.ReadTimeout):
+            self._collector(requests.ReadTimeout("timed out"))._collect_storage_via_api()
 
 
 class TestDiff:

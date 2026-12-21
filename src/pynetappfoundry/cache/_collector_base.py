@@ -37,6 +37,7 @@ class _CollectorState:
     _cache_lock: threading.Lock
     _results_cache: dict[str, Any]
     _ssh_preconnect: SshPreconnect | None
+    restricted_fields: list[str]
 
     @property
     def _log_prefix(self) -> str:
