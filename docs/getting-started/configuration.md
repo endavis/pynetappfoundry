@@ -68,12 +68,12 @@ The spec comes from the repository at the release you installed, not from a live
 
 The download must parse and have a `paths` map before it is written. A failed download writes nothing and exits 1; the other APIs are still downloaded.
 
-You can also copy the committed spec by hand, from a clone or from GitHub at the tag you installed. From a checkout you can refresh a spec from a live system. `doit spec_fetch` writes `docs/example-config/apis/<api>/all.json` in the repo, sanitizing the spec on the way, and you copy that file into `<config>/apis/<api>/`.
+You can also copy the committed spec by hand, from a clone or from GitHub at the tag you installed. From a checkout you can refresh a spec from a live system. `doit spec_fetch` writes `docs/example-config/apis/<api>/all.json` in the repo, sanitizing the spec on the way, and you copy that file into `<config>/apis/<api>/`. It fetches over https with the certificate verified (`--no-verify` skips the check for a self-signed certificate) and reads the password from `NF_SPEC_FETCH_PASSWORD`, or prompts for it in a terminal.
 
 | API | File | Copy from | Refresh from a checkout |
 | :--- | :--- | :--- | :--- |
-| ONTAP | `<config>/apis/ontap/all.json` | `docs/example-config/apis/ontap/all.json` | `doit spec_fetch --api=ontap --host=<cluster> --username=<user> --password=<password>` |
-| AIQUM | `<config>/apis/aiqum/all.json` | `docs/example-config/apis/aiqum/all.json` | `doit spec_fetch --api=aiqum --host=<aiqum> --username=<user> --password=<password>` |
+| ONTAP | `<config>/apis/ontap/all.json` | `docs/example-config/apis/ontap/all.json` | `doit spec_fetch --api=ontap --host=<cluster> --username=<user>` |
+| AIQUM | `<config>/apis/aiqum/all.json` | `docs/example-config/apis/aiqum/all.json` | `doit spec_fetch --api=aiqum --host=<aiqum> --username=<user>` |
 | DII | `<config>/apis/dii/all.json` | `docs/example-config/apis/dii/all.json` | `doit spec_fetch --api=dii --host=<tenant> --api-key=<token>` |
 | Console | `<config>/apis/console/console_openapi.yaml` | `tools/console_openapi/generated/console_openapi.yaml` | `doit console_openapi_refresh` |
 

@@ -1,6 +1,8 @@
 """Codegen doit tasks for fetching, converting, and generating from API specs."""
 
+import getpass
 import json
+import os
 import shutil
 import subprocess  # nosec B404  # subprocess is required for doit tasks
 import sys
@@ -175,6 +177,26 @@ def task_spec_convert() -> dict[str, Any]:
     }
 
 
+# Environment variable that supplies the password for basic and session auth.
+_PASSWORD_ENV = "NF_SPEC_FETCH_PASSWORD"  # nosec B105  # variable name, not a secret
+
+
+def _resolve_password(api: str) -> str:
+    """Return the password from the environment or an interactive prompt.
+
+    The password is never a command-line argument, so it stays out of the
+    process list and the shell history.
+    """
+    password = os.environ.get(_PASSWORD_ENV, "")
+    if password:
+        return password
+    if sys.stdin.isatty():
+        return getpass.getpass(f"Password for {api}: ")
+    raise ValueError(
+        f"{api} needs a password: set {_PASSWORD_ENV}, or run from a terminal to be prompted"
+    )
+
+
 def _fetch_spec(
     api: str,
     host: str,
@@ -182,22 +204,35 @@ def _fetch_spec(
     password: str,
     api_key: str,
     no_verify: bool,
+    insecure_http: bool = False,
 ) -> None:
-    """Fetch a single API spec."""
+    """Fetch a single API spec.
+
+    An empty ``password`` for an API that needs one is resolved from
+    ``NF_SPEC_FETCH_PASSWORD`` or a prompt. Every API is fetched over https
+    with the certificate verified; ``no_verify`` skips the verification and
+    ``insecure_http`` (OCCM only) switches to plain http.
+    """
     if api not in _FETCH_APIS:
         available = ", ".join(sorted(_FETCH_APIS))
         raise ValueError(f"Unknown API: {api}. Available: {available}")
 
     auth_type = _FETCH_APIS[api]
 
-    if auth_type == "basic" and (not username or not password):
-        raise ValueError(f"{api} requires --username and --password")
+    if insecure_http and api != "occm":
+        raise ValueError(
+            f"--insecure-http applies to occm only; {api} is always fetched over https"
+        )
+    if auth_type in ("basic", "session") and not username:
+        raise ValueError(
+            f"{api} requires --username" + (" (email)" if auth_type == "session" else "")
+        )
     if auth_type == "apikey" and not api_key:
         raise ValueError(f"{api} requires --api-key")
-    if auth_type == "session" and (not username or not password):
-        raise ValueError(f"{api} requires --username (email) and --password")
     if not host:
         raise ValueError("--host is required")
+    if auth_type in ("basic", "session") and not password:
+        password = _resolve_password(api)
 
     if api == "ontap":
         from tools.scripts.fetch_ontap_spec import _sanitize_spec as sanitize_ontap
@@ -226,7 +261,13 @@ def _fetch_spec(
             fetch_resource,
         )
 
-        protocol = "https" if no_verify else "http"
+        protocol = "http" if insecure_http else "https"
+        if insecure_http:
+            print(
+                "WARNING: --insecure-http sends the credentials and spec over plain http, "
+                "unencrypted.",
+                file=sys.stderr,
+            )
         base_url = f"{protocol}://{host}"
         opener = build_opener(no_verify)
         authenticate(opener, base_url, username, password)
@@ -257,25 +298,30 @@ def _fetch_spec(
 def task_spec_fetch() -> dict[str, Any]:
     """Fetch an API spec from a live endpoint.
 
+    Every API is fetched over https with the certificate verified. The
+    password is read from NF_SPEC_FETCH_PASSWORD, or prompted for when stdin
+    is a terminal; it is not a command-line argument.
+
     Usage:
-        doit spec_fetch --api=ontap --host=10.0.0.1 --username=admin --password=secret
-        doit spec_fetch --api=aiqum --host=aiqum.local --username=admin --password=secret
+        doit spec_fetch --api=ontap --host=10.0.0.1 --username=admin
+        doit spec_fetch --api=aiqum --host=aiqum.local --username=admin
         doit spec_fetch --api=dii --host=tenant.cloudinsights.netapp.com --api-key=TOKEN
-        doit spec_fetch --api=occm --host=connector.local --username=user@co.com --password=secret
+        doit spec_fetch --api=occm --host=connector.local --username=user@co.com
+        doit spec_fetch --api=ontap --host=10.0.0.1 --username=admin --no-verify
     """
 
     def run_fetch(
         api: str,
         host: str,
         username: str,
-        password: str,
         api_key: str,
         no_verify: bool,
+        insecure_http: bool,
     ) -> None:
         if not api:
             available = ", ".join(sorted(_FETCH_APIS))
             raise ValueError(f"--api is required. Available: {available}")
-        _fetch_spec(api, host, username, password, api_key, no_verify)
+        _fetch_spec(api, host, username, "", api_key, no_verify, insecure_http)
 
     return {
         "actions": [run_fetch],
@@ -307,14 +353,6 @@ def task_spec_fetch() -> dict[str, Any]:
                 "help": "Username for basic/session auth (email for OCCM).",
             },
             {
-                "name": "password",
-                "short": "p",
-                "long": "password",
-                "type": str,
-                "default": "",
-                "help": "Password for basic/session auth.",
-            },
-            {
                 "name": "api_key",
                 "short": "k",
                 "long": "api-key",
@@ -327,7 +365,14 @@ def task_spec_fetch() -> dict[str, Any]:
                 "long": "no-verify",
                 "type": bool,
                 "default": False,
-                "help": "Skip TLS certificate verification.",
+                "help": "Skip TLS certificate verification (self-signed certificates).",
+            },
+            {
+                "name": "insecure_http",
+                "long": "insecure-http",
+                "type": bool,
+                "default": False,
+                "help": "OCCM only: fetch over plain http instead of https (unencrypted).",
             },
         ],
     }
