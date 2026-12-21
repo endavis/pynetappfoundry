@@ -464,6 +464,7 @@ class TestAutoFallback:
         live_vol = FakeVolume(uuid="live1")
         # First call (cache) returns empty, second call (live) returns data.
         fake_backend.query.side_effect = [[], [live_vol]]
+        fake_backend.has_cache_entry.return_value = False
         ds._backends["ontap"] = fake_backend
 
         results = list(ds.query(FakeVolume, cluster="prod1"))
@@ -484,12 +485,35 @@ class TestAutoFallback:
         ds = DataSource(mock_config)
         fake_backend = MagicMock()
         fake_backend.query.side_effect = [[], []]
+        fake_backend.has_cache_entry.return_value = False
         ds._backends["ontap"] = fake_backend
 
         results = list(ds.query(FakeVolume, cluster="prod1"))
 
         assert results == []
         assert fake_backend.query.call_count == 2
+
+    def test_query_auto_cached_cluster_empty_result_makes_no_live_call(
+        self,
+        fake_volume_mapping: TypeMapping,
+        mock_config: Any,
+    ) -> None:
+        """A cluster with a cache entry and no match is answered from the cache (#1323)."""
+        ds = DataSource(mock_config)
+        fake_backend = MagicMock()
+        fake_backend.query.return_value = []
+        fake_backend.has_cache_entry.return_value = True
+        ds._backends["ontap"] = fake_backend
+
+        builder = ds.query(FakeVolume, cluster="prod1").filter({"name": "nothing"})
+
+        assert list(builder) == []
+        assert builder.first() is None
+        assert fake_backend.query.call_count == 2  # one cache query per iteration
+        for call in fake_backend.query.call_args_list:
+            assert call.args[2].cache_fields
+            assert not call.args[2].live_fields
+        fake_backend.has_cache_entry.assert_called_with(fake_volume_mapping, "prod1")
 
     def test_query_auto_with_where_no_fallback(
         self,
@@ -557,6 +581,7 @@ class TestAutoFallback:
         live_vol = FakeVolume(uuid="abc-123", name="live-vol")
         # First call (cache) returns empty, second call (live) returns data.
         fake_backend.query.side_effect = [[], [live_vol]]
+        fake_backend.has_cache_entry.return_value = False
         ds._backends["ontap"] = fake_backend
 
         result = ds.get(FakeVolume, cluster="prod1", id="abc-123")
@@ -876,6 +901,7 @@ class TestQueryPathParams:
         ds = DataSource(mock_config)
         fake_backend = MagicMock()
         fake_backend.query.side_effect = [[], []]
+        fake_backend.has_cache_entry.return_value = False
         ds._backends["ontap"] = fake_backend
         builder = ds.query(FakeVolume, cluster="prod1")
         # Bypass the ONTAP guard to exercise the fallback plumbing only.
@@ -1068,3 +1094,49 @@ class TestAiqumLiveOnlyRouting:
         list(ds.query(FakeVolume, cluster="prod1"))
         decision = fake_backend.query.call_args.args[2]
         assert decision.cache_fields
+
+
+class TestOntapFallbackOnlyForUncachedCluster:
+    """#1323: the real ONTAP backend goes live only for a cluster with no envelope row."""
+
+    @staticmethod
+    def _source(mock_config: Any, db: Any) -> tuple[DataSource, MagicMock]:
+        from pynetappfoundry.data.backends import OntapBackend
+
+        backend = OntapBackend(mock_config)
+        backend._cache_db = db
+        backend._get_api_client = MagicMock(  # type: ignore[method-assign]
+            side_effect=RuntimeError("live request made")
+        )
+        ds = DataSource(mock_config)
+        ds._backends["ontap"] = backend
+        return ds, backend._get_api_client
+
+    def test_cached_cluster_with_no_match_makes_no_live_request(self, mock_config: Any) -> None:
+        from pynetappfoundry.cache import CachedClusterMetadata
+        from pynetappfoundry.cache.db import ClusterMetadataDB
+        from pynetappfoundry.models.ontap.svm.svms.model import OntapSvm
+
+        db = ClusterMetadataDB(db_path=":memory:")
+        db.set("c1", CachedClusterMetadata(cluster_name="c1"))
+        ds, get_client = self._source(mock_config, db)
+
+        builder = ds.query(OntapSvm, cluster="c1").filter({"name": "nope"})
+
+        assert list(builder) == []
+        assert builder.first() is None
+        get_client.assert_not_called()
+        db.close()
+
+    def test_uncached_cluster_still_falls_back_to_live(self, mock_config: Any) -> None:
+        from pynetappfoundry.cache.db import ClusterMetadataDB
+        from pynetappfoundry.models.ontap.svm.svms.model import OntapSvm
+
+        db = ClusterMetadataDB(db_path=":memory:")
+        ds, get_client = self._source(mock_config, db)
+
+        with pytest.raises(RuntimeError, match="live request made"):
+            list(ds.query(OntapSvm, cluster="c2").filter({"name": "nope"}))
+
+        get_client.assert_called_once_with("c2")
+        db.close()

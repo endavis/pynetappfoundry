@@ -861,6 +861,18 @@ class ClusterMetadataDB(SQLiteDB):
         age = datetime.now(UTC) - cached_at
         return age.days > ttl_days
 
+    def has_entry(self, cluster_name: str) -> bool:
+        """Return whether *cluster_name* has an envelope row (envelope only, no model reads).
+
+        Raises:
+            ValueError: If cluster_name is invalid.
+        """
+        _validate_cluster_name(cluster_name)
+        row = self.conn.execute(
+            "SELECT 1 FROM cluster_metadata WHERE cluster_name = ?", (cluster_name,)
+        ).fetchone()
+        return row is not None
+
     def list_clusters(self) -> list[dict[str, str]]:
         """List all cached clusters with cache info.
 

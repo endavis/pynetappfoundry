@@ -204,6 +204,15 @@ class AiqumBackend(Backend):
         records = self._fetch_records(mapping, cluster, filters, encoded)
         return self._parse_records(model_class, mapping, records, decision.live_fields)
 
+    def has_cache_entry(self, mapping: TypeMapping, cluster: str) -> bool:
+        """Return whether *mapping* has been collected for the instance *cluster*.
+
+        An instance with no records of a collected mapping has an entry (#1323).
+        """
+        return mapping.name in AIQUM_CACHED_MAPPINGS and self._cache_db.is_collected(
+            cluster, mapping.name
+        )
+
     def _query_cache(
         self,
         model_class: type[T],

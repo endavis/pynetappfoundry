@@ -2337,3 +2337,19 @@ class TestUpgradeEdges:
         assert "clusterinfo" not in tables
         assert db.conn.execute("SELECT count(*) FROM cluster_metadata").fetchone()[0] == 0
         db.close()
+
+
+def test_has_entry_reflects_the_envelope_row() -> None:
+    """#1323: ``has_entry`` is True only for a cluster with an envelope row."""
+    from pynetappfoundry.cache import CachedClusterMetadata
+    from pynetappfoundry.cache.db import ClusterMetadataDB
+
+    db = ClusterMetadataDB(db_path=":memory:")
+    assert db.has_entry("c1") is False
+    db.set("c1", CachedClusterMetadata(cluster_name="c1"))
+    assert db.has_entry("c1") is True
+    db.clear("c1")
+    assert db.has_entry("c1") is False
+    with pytest.raises(ValueError):
+        db.has_entry("bad name!")
+    db.close()

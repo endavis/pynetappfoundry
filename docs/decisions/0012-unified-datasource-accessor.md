@@ -62,7 +62,7 @@ String filter expressions beyond equality land via `DataSource.QueryBuilder.wher
 
 `DataSource` accepts `source="auto" | "cache" | "live"` on every read:
 
-- `auto` (default) honors the per-field `cache_strategy` declared on `FieldMapping`. If the cache returns no results, automatically retries with live routing (cache-miss fallback, issue #528). The fallback excludes derived fields (cache-only) and is skipped when `.where()` expressions are present.
+- `auto` (default) honors the per-field `cache_strategy` declared on `FieldMapping`. If the cache returns no results and the cache holds no entry for the cluster, automatically retries with live routing (cache-miss fallback, issue #528; narrowed to uncached clusters by #1323, see [ADR-0013](0013-datasource-as-a-thin-facade-over-the-collector.md) section 6). A cached cluster whose query matches nothing returns an empty result with no live request. The fallback excludes derived fields (cache-only) and is skipped when `.where()` expressions are present.
 - `cache` raises if asked for a `realtime` field. No fallback on empty results.
 - `live` bypasses the cache entirely. No fallback.
 

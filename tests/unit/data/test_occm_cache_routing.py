@@ -232,3 +232,59 @@ def test_connector_without_agent_id_and_empty_cache_names_the_refresh(
     with pytest.raises(ValueError, match=r"connectors\.c1.*nf cache occm refresh"):
         list(ds.query(ResponseBody, cluster="c1", source="cache"))
     client_cls.assert_not_called()
+
+
+def test_collected_agent_with_no_match_makes_no_live_call(
+    collected: OccmCacheDB, client_cls: MagicMock
+) -> None:
+    builder = DataSource(_config()).query(ResponseBody, cluster="c1").filter({"tenantId": "none"})
+    assert list(builder) == []
+    assert builder.first() is None
+    client_cls.assert_not_called()
+
+
+def test_collected_agent_with_no_records_of_the_mapping_makes_no_live_call(
+    cache_db: OccmCacheDB, client_cls: MagicMock
+) -> None:
+    cache_db.set(
+        OccmSnapshot(
+            cached_at=datetime.now(UTC),
+            inventory=ConsoleInventory(),
+            agents=(
+                OccmAgentSnapshot(
+                    agent_id="agent-1",
+                    scope=None,
+                    organization_id=None,
+                    cached_at=datetime.now(UTC),
+                    records={_MAPPING: []},
+                ),
+            ),
+        )
+    )
+    assert list(DataSource(_config()).query(ResponseBody, cluster="c1")) == []
+    client_cls.assert_not_called()
+
+
+def test_agent_collected_without_the_mapping_falls_back_to_live(
+    cache_db: OccmCacheDB, client_cls: MagicMock
+) -> None:
+    """An agent cached before this mapping was collected has no entry for it."""
+    cache_db.set(
+        OccmSnapshot(
+            cached_at=datetime.now(UTC),
+            inventory=ConsoleInventory(),
+            agents=(
+                OccmAgentSnapshot(
+                    agent_id="agent-1",
+                    scope=None,
+                    organization_id=None,
+                    cached_at=datetime.now(UTC),
+                    records={"OtherMapping": [{"x": 1}]},
+                ),
+            ),
+        )
+    )
+    _op(client_cls).return_value = [ResponseBody(publicId="live-1", name="n")]
+    results = list(DataSource(_config()).query(ResponseBody, cluster="c1"))
+    assert [r.publicId for r in results] == ["live-1"]
+    _op(client_cls).assert_called_once_with()

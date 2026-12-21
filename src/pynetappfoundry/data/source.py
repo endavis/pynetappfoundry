@@ -511,7 +511,9 @@ class QueryBuilder[T: BaseModel]:
             where_expressions=tuple(self._where_expressions),
             **extra,
         )
-        # Cache-miss fallback: if auto routed to cache and got nothing, try live.
+        # Cache-miss fallback: if auto routed to cache and got nothing, try live, but only
+        # when the cache holds no entry for this cluster and mapping (#1323). An empty
+        # result from a cached cluster is the answer.
         # Skip if where_expressions are present (cache-only, would raise on live).
         # Pass the cache_fields explicitly so derived fields are excluded
         # (derived fields cannot be fetched live and would raise ValueError).
@@ -520,6 +522,7 @@ class QueryBuilder[T: BaseModel]:
             and self._source_mode == "auto"
             and decision.cache_fields
             and not self._where_expressions
+            and not backend.has_cache_entry(self._mapping, self._cluster)
         ):
             live_fields = [
                 f for f in decision.cache_fields if _field_strategy(self._mapping, f) != "derived"

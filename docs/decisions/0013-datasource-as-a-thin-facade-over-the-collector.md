@@ -60,7 +60,7 @@ Derived-field hooks (e.g. `compute_is_ha` from ADR-0012 §6) move from "runs aft
 
 ### 6. Source modes are defined in terms of the snapshot
 
-- **`auto`** (default): read the cache snapshot for cached (stable and derived) fields. For models with `cache_strategy="realtime"` fields requested, merge in a thin live-fetch (see §7). If the cache substrate is empty for this cluster (bootstrap case), fall back to a pure live fetch via the collector's fetch function — non-persisting.
+- **`auto`** (default): read the cache snapshot for cached (stable and derived) fields. For models with `cache_strategy="realtime"` fields requested, merge in a thin live-fetch (see §7). If the cache holds no entry for this cluster (bootstrap case), fall back to a pure live fetch via the collector's fetch function — non-persisting. "No entry" is decided by the backend (`Backend.has_cache_entry`, [#1323](https://github.com/endavis/pynetappfoundry/issues/1323)): no envelope row for an ONTAP cluster, and no collected row for the mapping on an OCCM agent or AIQUM instance. An empty result from a cluster that has an entry is the answer, and makes no live request.
 - **`cache`**: read the snapshot. Raise if the caller asks for a `cache_strategy="realtime"` field. No fallback.
 - **`live`**: invoke the collector's pure fetch function. No cache interaction, no persist. Post-fetch hooks still run.
 

@@ -145,6 +145,17 @@ class Backend(ABC):
         """
         return cls.live_only
 
+    def has_cache_entry(self, mapping: TypeMapping, cluster: str) -> bool:
+        """Return whether the cache holds an entry for *cluster* and *mapping*.
+
+        ``source="auto"`` falls back to a live fetch only when this is ``False``:
+        a cached cluster whose query matches nothing is answered from the cache
+        (#1323).  The default is ``False`` (no knowledge of the cache, so an empty
+        cache result goes live); a backend with a cache overrides it.  It must not
+        create or write the cache.
+        """
+        return False
+
     @abstractmethod
     def query(
         self,
@@ -433,6 +444,14 @@ class OntapBackend(Backend):
             return filters
         pinned_keys = set(_path_placeholders(mapping))
         return {k: v for k, v in filters.items() if k not in pinned_keys}
+
+    def has_cache_entry(self, mapping: TypeMapping, cluster: str) -> bool:
+        """Return whether the cluster has an envelope row in the metadata cache.
+
+        A schema migration that adds or drops a model table clears the envelope, so a
+        cluster cached before a model existed has no entry until it is refreshed.
+        """
+        return bool(self._cache_db.has_entry(cluster))
 
     def _fetch_cache(
         self,
