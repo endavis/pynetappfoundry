@@ -57,7 +57,7 @@ Stores credentials for different resource types:
 ```toml
 [clusters]
 user = "admin"
-enc = "encoded_password"
+enc = "SOPS[...]"  # or the plain password
 ```
 
 ### Data Files

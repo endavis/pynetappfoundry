@@ -231,7 +231,9 @@ class Config:
 
     Environment Variables:
         NF_<CLUSTER>_USER: Override username for a specific cluster.
-        NF_<CLUSTER>_PASSWORD: Override password (base64 encoded) for a specific cluster.
+        NF_<CLUSTER>_PASSWORD: Override password for a specific cluster. Used exactly as given:
+            a ``SOPS[...]`` value is decrypted, anything else is the password itself
+            (never base64-decoded).
 
     The cluster name in environment variables should be uppercase with hyphens
     replaced by underscores (e.g., cluster-prod -> NF_CLUSTER_PROD_USER).
@@ -955,7 +957,8 @@ class Config:
             scope: A scope to read defaults from; defaults to the object's own scope.
 
         Returns:
-            Tuple of (username, encoded_password).
+            Tuple of (username, password). The password is the decrypted ``SOPS[...]``
+            value, or the plain string as given; it is never base64-decoded.
 
         Raises:
             ConfigurationError: If credentials cannot be found, or ``scope`` is unknown.
