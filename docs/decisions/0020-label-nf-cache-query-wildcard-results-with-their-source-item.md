@@ -82,9 +82,14 @@ and silently wrong if either field was missing on some item (#848).
 7. **CSV gets a `key` column, added only when needed.** `--csv` inserts a `key` column
    immediately after `cluster`, but only when the query has at least one wildcard or filter
    field -- plain queries keep their existing column layout untouched. When a query has several
-   wildcard/filter fields, the shared `key` column is sourced from the first such field (by
-   position in the field list); the others are aligned to it by array position, matching the
-   pre-existing (undocumented) assumption that parallel wildcard fields have the same length.
+   wildcard/filter fields, there is one row per distinct item identity (which array the item
+   came from and its position in it, so same-named items stay distinct), ordered by first
+   appearance across the fields. The `key` column is the key of the first field that matched
+   the item and each wildcard cell is that field's value for the item, or empty when the field
+   did not match it. Rows are joined by item identity, not by array index. A cluster that was
+   queried but matched nothing is kept: it has an empty-key row in CSV and `"field": []` in
+   JSON, which tells it apart from a cluster that was not queried (absent). Raw output prints
+   nothing for it and text output prints `(no matches)` (Issue #1317).
 
 8. **Raw output is one `key<TAB>value` line per item**, `--raw`'s existing contract (one line per
    value, suitable for piping to other tools) extended with a identifier column rather than
@@ -147,8 +152,9 @@ and silently wrong if either field was missing on some item (#848).
   ADR)
 - Issue #190: filter predicates for `nf cache query` (the filter-predicate access form this ADR
   also labels)
-- Issue #592: empty wildcard/filter results display (the existing "skip empty results" behavior
-  this ADR leaves unchanged)
+- Issue #592: empty wildcard/filter results display (its "skip empty results" behavior is
+  superseded for wildcard/filter fields by point 7)
+- Issue #1317: join CSV wildcard fields by item identity and keep zero-match clusters
 
 ## Related Documentation
 

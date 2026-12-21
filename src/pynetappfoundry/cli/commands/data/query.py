@@ -30,7 +30,7 @@ from pynetappfoundry.utils.dict_path import (
     DEFAULT_IDENTIFIER_KEYS,
     PathNotFoundError,
     get_nested_value,
-    get_nested_value_with_identifiers,
+    get_nested_value_with_identity,
     set_nested_value,
 )
 
@@ -73,11 +73,16 @@ def _get_field_value(data: dict[str, Any], field: str) -> tuple[Any, str | None]
         return None, str(e)
 
 
+Identity = tuple[tuple[str, int], ...]
+# cluster -> field -> item identities, parallel to that field's records
+Identities = dict[str, dict[str, list[Identity]]]
+
+
 def _get_field_value_with_identifiers(
     data: dict[str, Any],
     field: str,
     identifier_keys: tuple[str, ...],
-) -> tuple[list[dict[str, Any]] | None, str | None]:
+) -> tuple[list[dict[str, Any]] | None, list[Identity], str | None]:
     """Get a wildcard/filter field's results labelled by identifier.
 
     Args:
@@ -87,15 +92,29 @@ def _get_field_value_with_identifiers(
             each array item.
 
     Returns:
-        Tuple of (records, error_message). ``records`` is a list of
-        ``{"key": identifier, "value": value}`` dicts. If successful,
+        Tuple of (records, identities, error_message). ``records`` is a
+        list of ``{"key": identifier, "value": value}`` dicts and
+        ``identities`` the parallel list of item identities. If successful,
         error_message is None.
     """
     try:
-        pairs = get_nested_value_with_identifiers(data, field, identifier_keys)
+        triples = get_nested_value_with_identity(data, field, identifier_keys)
     except PathNotFoundError as e:
-        return None, str(e)
-    return [{"key": key, "value": value} for key, value in pairs], None
+        return None, [], str(e)
+    records = [{"key": key, "value": value} for key, _identity, value in triples]
+    return records, [identity for _key, identity, _value in triples], None
+
+
+def _has_value(cluster_result: dict[str, Any]) -> bool:
+    """Return True if any field of a cluster's results is non-empty.
+
+    Args:
+        cluster_result: One cluster's field -> value mapping.
+
+    Returns:
+        False when every field is an empty list (nothing matched).
+    """
+    return any(not (isinstance(v, list) and not v) for v in cluster_result.values())
 
 
 def _format_value(value: Any) -> str:
@@ -154,28 +173,62 @@ def _format_csv_value(value: Any) -> str:
     return str(value)
 
 
+def _field_identities(
+    records: list[dict[str, Any]],
+    given: list[Identity] | None,
+) -> list[Identity]:
+    """Return one identity per record, falling back to key + nth occurrence.
+
+    Args:
+        records: A wildcard field's ``{"key", "value"}`` records.
+        given: Identities recorded at query time, or None.
+
+    Returns:
+        A list parallel to *records*.
+    """
+    if given is not None and len(given) == len(records):
+        return given
+    seen: dict[str, int] = {}
+    fallback: list[Identity] = []
+    for record in records:
+        key = str(record["key"])
+        fallback.append(((key, seen.get(key, 0)),))
+        seen[key] = seen.get(key, 0) + 1
+    return fallback
+
+
 def _output_csv(
     results: dict[str, dict[str, Any]],
     fields: tuple[str, ...],
+    identities: Identities | None = None,
 ) -> str:
     """Format results as CSV.
 
     When any field is a wildcard or filter predicate path, a ``key`` column
-    is added after ``cluster`` and rows are expanded by that field's
-    results. If several fields are wildcard/filter paths, the ``key``
-    column comes from the first one (by position in *fields*); the other
-    wildcard fields are aligned to it by index.
+    is added after ``cluster`` and there is one row per distinct item
+    identity across all wildcard fields, ordered by first appearance
+    (field order, then list order). The ``key`` column is the key of the
+    first field that matched the item; each wildcard cell is that field's
+    value for the item, or empty when the field did not match it. Items
+    are joined by identity (which array and position they came from), not
+    by displayed key or list index, so same-named items stay distinct and
+    no matched item is dropped. A cluster whose wildcard fields all matched
+    nothing gets one row with an empty key and empty wildcard cells.
 
     Fields without a wildcard/filter path keep the legacy behavior: a
     field whose value happens to be a plain list also expands rows, aligned
-    by index (and drives the ``key`` column's row count too, when no field
-    is a wildcard/filter path).
+    by index (and drives the row count when no field is a wildcard/filter
+    path). Non-wildcard fields repeat their value on every row.
 
     Args:
         results: Query results keyed by cluster name. Wildcard/filter field
             values are lists of ``{"key", "value"}`` dicts; other field
             values are plain.
         fields: Field names in order.
+        identities: Item identities parallel to each wildcard field's
+            records, as ``identities[cluster][field]``. When None (or
+            missing for a field), the identity is the key plus its nth
+            occurrence within that field's list.
 
     Returns:
         CSV formatted string.
@@ -196,21 +249,23 @@ def _output_csv(
     # Write data rows
     for cluster_name, cluster_result in results.items():
         if include_key_column:
-            first_field = wildcard_fields[0]
-            records = cluster_result.get(first_field) or []
-            row_count = len(records)
+            # identity -> (key, {field: value}), in first-appearance order
+            rows: dict[Identity, tuple[str, dict[str, Any]]] = {}
+            for wfield in wildcard_fields:
+                records = cluster_result.get(wfield) or []
+                given = (identities or {}).get(cluster_name, {}).get(wfield)
+                for identity, record in zip(
+                    _field_identities(records, given), records, strict=True
+                ):
+                    entry = rows.setdefault(identity, (str(record["key"]), {}))
+                    entry[1].setdefault(wfield, record["value"])
 
-            if row_count > 0:
-                for i in range(row_count):
-                    row = [cluster_name, records[i]["key"]]
+            if rows:
+                for key, values in rows.values():
+                    row = [cluster_name, key]
                     for field in fields:
                         if field in wildcard_fields:
-                            field_records = cluster_result.get(field) or []
-                            row.append(
-                                _format_csv_value(field_records[i]["value"])
-                                if i < len(field_records)
-                                else ""
-                            )
+                            row.append(_format_csv_value(values.get(field)))
                         else:
                             row.append(_format_csv_value(cluster_result.get(field)))
                     writer.writerow(row)
@@ -521,6 +576,7 @@ def query(
 
     # Query each cluster
     results: dict[str, dict[str, Any]] = {}
+    identities: Identities = {}
     errors: list[str] = []
 
     for name in target_names:
@@ -535,16 +591,20 @@ def query(
             data = metadata.model_dump()
 
         cluster_results: dict[str, Any] = {}
+        cluster_identities: dict[str, list[Identity]] = {}
 
         for field in effective_fields:
             if _is_wildcard_path(field):
-                records, error = _get_field_value_with_identifiers(data, field, identifier_keys)
+                records, field_identities, error = _get_field_value_with_identifiers(
+                    data, field, identifier_keys
+                )
                 if error:
                     errors.append(f"{name}: {error}")
-                elif not records:
-                    continue
                 else:
+                    # An empty list is kept: the cluster was queried and
+                    # matched nothing, unlike a cluster that is absent.
                     cluster_results[field] = records
+                    cluster_identities[field] = field_identities
             else:
                 value, error = _get_field_value(data, field)
                 if error:
@@ -556,6 +616,7 @@ def query(
 
         if cluster_results:
             results[name] = cluster_results
+            identities[name] = cluster_identities
 
     db.close()
 
@@ -564,7 +625,7 @@ def query(
         _write_empty(output, effective_fields)
         raise CliError("\n".join(errors))
 
-    if not results:
+    if not any(_has_value(cluster_result) for cluster_result in results.values()):
         _write_empty(output, effective_fields)
         raise CliError("No results found.")
 
@@ -576,7 +637,7 @@ def query(
     if output.format is OutputFormat.JSON:
         write_text(output, json.dumps(results, default=str))
     elif output.format is OutputFormat.CSV:
-        write_text(output, _output_csv(results, effective_fields))
+        write_text(output, _output_csv(results, effective_fields, identities))
     elif raw:
         # Raw output: only values, one per line
         # Only valid for single cluster (already validated above)
@@ -586,6 +647,7 @@ def query(
             if field in cluster_result:
                 value = cluster_result[field]
                 if _is_wildcard_path(field):
+                    # Empty list (no matches): print nothing.
                     # Write the tab directly: console.print() expands tabs
                     # to spaces, which would break key<TAB>value scripting.
                     for record in value:
@@ -604,6 +666,8 @@ def query(
                 if field in cluster_result:
                     if _is_wildcard_path(field):
                         console.print(f"  [cyan]{escape(field)}[/cyan]:")
+                        if not cluster_result[field]:
+                            console.print("    (no matches)")
                         for record in cluster_result[field]:
                             formatted = _format_display_value(record["value"])
                             if "\n" in formatted:

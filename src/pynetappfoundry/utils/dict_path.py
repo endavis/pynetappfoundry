@@ -589,6 +589,47 @@ def get_nested_value_with_identifiers(
         >>> get_nested_value_with_identifiers(data, "svms[*].vols[*].size")
         [('svm1/vol1', 1)]
     """
+    return [
+        (ident, value)
+        for ident, _identity, value in get_nested_value_with_identity(data, path, identifier_keys)
+    ]
+
+
+def get_nested_value_with_identity(
+    data: dict[str, Any],
+    path: str,
+    identifier_keys: Sequence[str] = DEFAULT_IDENTIFIER_KEYS,
+) -> list[tuple[str, tuple[tuple[str, int], ...], Any]]:
+    """Resolve a wildcard or filter path, labelling each result with an identity.
+
+    Like :func:`get_nested_value_with_identifiers`, but each result also
+    carries an *item identity*: one ``(array_path, index)`` pair per
+    wildcard/filter level, where ``array_path`` is the traversed path to
+    the array (including the parent element, e.g. ``svms[0].vols``) and
+    ``index`` is the item's position in that array. Two results share an
+    identity only when they came from the same item of the same array, so
+    same-named items stay distinct and items of different arrays never
+    join.
+
+    Args:
+        data: The dictionary to traverse.
+        path: Dot-notation path containing at least one wildcard or filter
+            segment.
+        identifier_keys: Dot-notation key paths tried, in order, to label
+            each array item. Defaults to :data:`DEFAULT_IDENTIFIER_KEYS`.
+
+    Returns:
+        A list of ``(display_key, identity, value)`` tuples, in array order.
+
+    Raises:
+        PathNotFoundError: If the path cannot be resolved.
+        ValueError: If *path* contains no wildcard or filter segment.
+
+    Examples:
+        >>> data = {"nodes": [{"name": "a"}, {"name": "b"}]}
+        >>> get_nested_value_with_identity(data, "nodes[*].name")
+        [('a', (('nodes', 0),), 'a'), ('b', (('nodes', 1),), 'b')]
+    """
     if not path:
         raise PathNotFoundError(path, "", "empty path")
 
@@ -622,6 +663,7 @@ def get_nested_value_with_identifiers(
                 )
 
             array = current[key]
+            array_label = ".".join([*traversed, key])
             access_label = "wildcard" if wildcard_match else "filter"
             if not isinstance(array, list):
                 raise PathNotFoundError(
@@ -644,12 +686,12 @@ def get_nested_value_with_identifiers(
                 ]
 
             remaining_parts = parts[i + 1 :]
-            results: list[tuple[str, Any]] = []
+            results: list[tuple[str, tuple[tuple[str, int], ...], Any]] = []
 
             if not remaining_parts:
                 for idx, item in items:
                     ident = _resolve_identifier(item, idx, identifier_keys)
-                    results.append((ident, item))
+                    results.append((ident, ((array_label, idx),), item))
                 return results
 
             remaining_path = ".".join(remaining_parts)
@@ -666,19 +708,26 @@ def get_nested_value_with_identifiers(
                 element_position = ".".join([*traversed, f"{key}[{idx}]"])
                 if nested_has_wildcard:
                     try:
-                        nested = get_nested_value_with_identifiers(
+                        nested = get_nested_value_with_identity(
                             {"_": item}, f"_.{remaining_path}", identifier_keys
                         )
                     except PathNotFoundError as err:
                         raise _reraise_for_element(err, path, element_position) from err
-                    for nested_ident, nested_value in nested:
-                        results.append((f"{ident}/{nested_ident}", nested_value))
+                    for nested_ident, nested_id, nested_value in nested:
+                        rebased = tuple((element_position + label[1:], n) for label, n in nested_id)
+                        results.append(
+                            (
+                                f"{ident}/{nested_ident}",
+                                ((array_label, idx), *rebased),
+                                nested_value,
+                            )
+                        )
                 else:
                     try:
                         value = get_nested_value({"_": item}, f"_.{remaining_path}")
                     except PathNotFoundError as err:
                         raise _reraise_for_element(err, path, element_position) from err
-                    results.append((ident, value))
+                    results.append((ident, ((array_label, idx),), value))
 
             return results
 

@@ -217,7 +217,7 @@ cluster4,NetApp Release 9.16.1P12: Wed Mar 11 12:37:44 UTC 2026
 nf data query -f '{"env": "Prod"}' cluster.version.full --format json
 ```
 
-With a wildcard or predicate field, `--format csv` adds a `key` column and one row per item. From the scratch cache, with two clusters:
+With a wildcard or predicate field, `--format csv` adds a `key` column and one row per item. Fields are joined by the item they came from, not by list position or by the displayed key, so two predicates over one list (or same-named items on two SVMs) never mix rows; a field that did not match an item leaves its cell empty. A cluster where nothing matched still gets a row, with an empty `key`, and shows `"field": []` in JSON. From the scratch cache, with two clusters:
 
 ```bash
 nf data query --all 'nodes[*].name' 'nodes[*].serial_number' --format csv
