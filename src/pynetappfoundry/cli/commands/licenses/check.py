@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,6 +18,9 @@ from pynetappfoundry.core.config import Config
 from pynetappfoundry.core.models import ClusterConfig
 from pynetappfoundry.query import QuerySet
 from pynetappfoundry.utils.email import send_email
+
+ERROR_NO_LICENSE = "No License"
+ERROR_NO_LICENSES_LISTED = "Could not get licenses"
 
 CHECK_COLUMNS = (
     "Cluster",
@@ -163,7 +167,7 @@ def _check_cluster_licenses(
                 {
                     "cluster": name,
                     "owner": "",
-                    "error": "Could not get licenses",
+                    "error": ERROR_NO_LICENSES_LISTED,
                     "days_checked": -1,
                     "serial_number": -1,
                     "expires": -1,
@@ -218,7 +222,7 @@ def _check_cluster_licenses(
                     {
                         "cluster": name,
                         "node": node_name,
-                        "error": "No License",
+                        "error": ERROR_NO_LICENSE,
                         "days_checked": -1,
                         "serial_number": node_data.get("serial_number", "Unknown"),
                         "expires": -1,
@@ -239,18 +243,65 @@ def _check_cluster_licenses(
     return issues
 
 
+def _real(value: Any) -> str | None:
+    """Return ``value`` as text, or None for a missing or sentinel (None, -1, "") value."""
+    if value is None or value == "" or (not isinstance(value, bool) and value == -1):
+        return None
+    return str(value)
+
+
+def _plural_days(days: Any) -> str:
+    """Format a day count with the correct singular or plural noun."""
+    return f"{days} day" if isinstance(days, (int, float)) and days == 1 else f"{days} days"
+
+
+def _issue_summary(issue: dict[str, Any], *, detailed: bool = False) -> tuple[str, str]:
+    """Describe a license issue as ``(severity, plain text)``.
+
+    Severity is ``"error"`` or ``"warning"``. The kind is chosen from the
+    ``error`` field, never from a sentinel value: ``days_checked == -1`` is also
+    what a real license that expired less than a day ago reports. ``detailed``
+    adds the license type and expiry date used by the email body. The text is
+    not escaped.
+    """
+    cluster = _real(issue.get("cluster")) or "Unknown"
+    owner = _real(issue.get("owner")) or _real(issue.get("node")) or "Unknown"
+    serial = _real(issue.get("serial_number"))
+    error = issue.get("error")
+
+    if error == ERROR_NO_LICENSE:
+        who = f"{cluster} - {owner}" + (f" - {serial}" if serial else "")
+        return "error", f"{who} has no license"
+    if error == ERROR_NO_LICENSES_LISTED:
+        return "error", f"{cluster} - licenses could not be listed"
+
+    days = issue.get("days_checked", "Unknown")
+    serial_text = serial or "Unknown"
+    expired = isinstance(days, (int, float)) and days < 0
+    if detailed:
+        license_type = _real(issue.get("license_type")) or "Unknown"
+        expires = issue.get("expires", "Unknown")
+        if isinstance(expires, datetime):
+            expires_str = expires.strftime("%Y-%m-%d")
+        else:
+            expires_str = _real(expires) or "Unknown"
+        head = f"{cluster} - {owner} - {serial_text} - {license_type}"
+        if expired:
+            ago = _plural_days(abs(days))
+            return "error", f"{head} has expired {ago} ago on {expires_str}!"
+        return "warning", f"{head} expires in {_plural_days(days)} on {expires_str}."
+    if expired:
+        return "error", f"{cluster} - {owner} - {serial_text} has expired!"
+    return "warning", f"{cluster} - {owner} - expires in {_plural_days(days)}"
+
+
 def _print_issue(issue: dict[str, Any]) -> None:
     """Print a license issue."""
-    days = issue.get("days_checked", "Unknown")
-    if isinstance(days, (int, float)) and days < 0:
-        print_error(
-            f"  {issue['cluster']} - {issue.get('owner', 'Unknown')} - "
-            f"{issue.get('serial_number', 'Unknown')} has expired!"
-        )
+    severity, text = _issue_summary(issue)
+    if severity == "error":
+        print_error(f"  {text}")
     else:
-        print_warning(
-            f"  {issue['cluster']} - {issue.get('owner', 'Unknown')} - expires in {days} days"
-        )
+        print_warning(f"  {text}")
 
 
 def _build_styled_html(issues: list[dict[str, Any]]) -> str:
@@ -285,31 +336,9 @@ def _build_styled_html(issues: list[dict[str, Any]]) -> str:
     ]
 
     for issue in issues:
-        cluster = issue.get("cluster", "Unknown")
-        owner = issue.get("owner", "Unknown")
-        serial = issue.get("serial_number", "Unknown")
-        license_type = issue.get("license_type", "Unknown")
-        days = issue.get("days_checked", "Unknown")
-        expires = issue.get("expires", "Unknown")
-
-        if isinstance(expires, datetime):
-            expires_str = expires.strftime("%Y-%m-%d")
-        else:
-            expires_str = str(expires)
-
-        if isinstance(days, (int, float)) and days < 0:
-            abs_days = abs(days)
-            html_parts.append(
-                f"    <p class='red-white'>"
-                f"{cluster} - {owner} - {serial} - {license_type} "
-                f"has expired {abs_days} days ago on {expires_str}!</p>"
-            )
-        else:
-            html_parts.append(
-                f"    <p class='yellow-black'>"
-                f"{cluster} - {owner} - {serial} - {license_type} "
-                f"expires in {days} days on {expires_str}.</p>"
-            )
+        severity, text = _issue_summary(issue, detailed=True)
+        css_class = "red-white" if severity == "error" else "yellow-black"
+        html_parts.append(f"    <p class='{css_class}'>{html.escape(text)}</p>")
 
     html_parts.extend(["</body>", "</html>"])
 
