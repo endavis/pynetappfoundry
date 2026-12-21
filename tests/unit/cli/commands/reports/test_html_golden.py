@@ -665,17 +665,17 @@ def test_smb_server_matches_on_svm_and_server_name(golden_config: MagicMock) -> 
         OntapCifsService(
             name="CIFS-SHARED",
             svm=OntapCifsServiceSvm(name="svm-a"),
-            ad_domain=OntapCifsServiceAdDomain(fqdn="a.example.com"),
+            ad_domain=OntapCifsServiceAdDomain(fqdn="DOMAIN-OF-SVM-A"),
         ),
         OntapCifsService(
             name="CIFS-SHARED",
             svm=OntapCifsServiceSvm(name="svm-b"),
-            ad_domain=OntapCifsServiceAdDomain(fqdn="b.example.com"),
+            ad_domain=OntapCifsServiceAdDomain(fqdn="DOMAIN-OF-SVM-B"),
         ),
     ]
     cluster._format_netapp_vserver_smb_server_info(
         OntapSvm(name="svm-b", cifs=OntapSvmCifs(name="CIFS-SHARED"))
     )
     html = builder.doc.getvalue()
-    assert "b.example.com" in html
-    assert "a.example.com" not in html
+    assert "DOMAIN-OF-SVM-B" in html
+    assert "DOMAIN-OF-SVM-A" not in html
