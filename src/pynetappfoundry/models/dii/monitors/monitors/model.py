@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel, OntapUUID
@@ -44,9 +46,9 @@ class DiiMonitorsMonitorResolutioncondition(OntapModel):
     metricLabel: str = ""
     falseAlarmRate: str = ""
     windowSeconds: int = 0
-    metricCounters: str = ""
+    metricCounters: dict[str, Any] = Field(default_factory=dict)
     floor: float = 0.0
-    levels: str = ""
+    levels: dict[str, Any] = Field(default_factory=dict)
     direction: str = ""
 
 
@@ -85,16 +87,18 @@ class DiiMonitorsMonitorCondition(OntapModel):
     metricLabel: str = ""
     falseAlarmRate: str = ""
     windowSeconds: int = 0
-    metricCounters: str = ""
+    metricCounters: dict[str, Any] = Field(default_factory=dict)
     floor: float = 0.0
-    levels: str = ""
+    levels: dict[str, Any] = Field(default_factory=dict)
     direction: str = ""
 
 
 class DiiMonitorsMonitor(OntapModel):
     """DiiMonitorsMonitor information."""
 
-    metadata_: str = Field(default="", validation_alias=AliasChoices("metadata", "metadata_"))
+    metadata_: dict[str, Any] = Field(
+        default_factory=dict, validation_alias=AliasChoices("metadata", "metadata_")
+    )
     resolutionType: str = ""
     resolutionExpression: str = ""
     advanced: bool = False

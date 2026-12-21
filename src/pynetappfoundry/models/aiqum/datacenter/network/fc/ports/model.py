@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumFcPortCluster(AiqumModel):
+class AiqumFcPortCluster(OntapModel):
     """AiqumFcPortCluster sub-model for cluster."""
 
     key: str = ""
@@ -16,7 +16,7 @@ class AiqumFcPortCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumFcPortFabric(AiqumModel):
+class AiqumFcPortFabric(OntapModel):
     """AiqumFcPortFabric sub-model for fabric."""
 
     connected: bool = False
@@ -24,7 +24,7 @@ class AiqumFcPortFabric(AiqumModel):
     switch_port: str = ""
 
 
-class AiqumFcPortNode(AiqumModel):
+class AiqumFcPortNode(OntapModel):
     """AiqumFcPortNode sub-model for node."""
 
     key: str = ""
@@ -32,14 +32,14 @@ class AiqumFcPortNode(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumFcPortSpeed(AiqumModel):
+class AiqumFcPortSpeed(OntapModel):
     """AiqumFcPortSpeed sub-model for speed."""
 
     configured: str = ""
     maximum: str = ""
 
 
-class AiqumFcPort(AiqumModel):
+class AiqumFcPort(OntapModel):
     """AiqumFcPort information."""
 
     cluster: AiqumFcPortCluster = Field(default_factory=AiqumFcPortCluster)

@@ -3,10 +3,10 @@
 
 from __future__ import annotations
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumBackupFileInfo(AiqumModel):
+class AiqumBackupFileInfo(OntapModel):
     """AiqumBackupFileInfo information."""
 
     creation_time: str = ""

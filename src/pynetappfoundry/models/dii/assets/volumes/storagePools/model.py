@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -13,26 +15,26 @@ class DiiAssetsVolumesStoragepool(OntapModel):
     """DiiAssetsVolumesStoragepool information."""
 
     usesFlashPools: bool = False
-    internalVolumes: list[str] = Field(default_factory=list)
-    disks: list[str] = Field(default_factory=list)
+    internalVolumes: list[dict[str, Any]] = Field(default_factory=list)
+    disks: list[dict[str, Any]] = Field(default_factory=list)
     minDiskType: str = ""
     vendorTier: str = ""
-    storageResources: list[str] = Field(default_factory=list)
-    volumes: list[str] = Field(default_factory=list)
+    storageResources: list[dict[str, Any]] = Field(default_factory=list)
+    volumes: list[dict[str, Any]] = Field(default_factory=list)
     isAutoTiering: bool = False
     minDiskSpeed: int = 0
-    annotations: list[str] = Field(default_factory=list)
-    storage: str = ""
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
+    storage: dict[str, Any] = Field(default_factory=dict)
     type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
-    capacity: str = ""
+    capacity: dict[str, Any] = Field(default_factory=dict)
     isRaidGroup: bool = False
-    performance: str = ""
-    datasources: list[str] = Field(default_factory=list)
-    storageVirtualMachines: list[str] = Field(default_factory=list)
+    performance: dict[str, Any] = Field(default_factory=dict)
+    datasources: list[dict[str, Any]] = Field(default_factory=list)
+    storageVirtualMachines: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
     name: str = ""
-    storageNodes: list[str] = Field(default_factory=list)
+    storageNodes: list[dict[str, Any]] = Field(default_factory=list)
     id: int = 0
     redundancy: str = ""
     isVirtual: bool = False
-    minDiskSize: str = ""
+    minDiskSize: dict[str, Any] = Field(default_factory=dict)

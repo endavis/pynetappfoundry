@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -14,16 +16,16 @@ class DiiAssetsPathsSourceDisk(OntapModel):
 
     role: str = ""
     serialNumber: str = ""
-    storageResources: list[str] = Field(default_factory=list)
-    annotations: list[str] = Field(default_factory=list)
-    storage: str = ""
+    storageResources: list[dict[str, Any]] = Field(default_factory=list)
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
+    storage: dict[str, Any] = Field(default_factory=dict)
     type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
-    speed: str = ""
-    diskSize: str = ""
-    backendVolumes: list[str] = Field(default_factory=list)
-    performance: str = ""
-    storagePools: list[str] = Field(default_factory=list)
-    datasources: list[str] = Field(default_factory=list)
+    speed: dict[str, Any] = Field(default_factory=dict)
+    diskSize: dict[str, Any] = Field(default_factory=dict)
+    backendVolumes: list[dict[str, Any]] = Field(default_factory=list)
+    performance: dict[str, Any] = Field(default_factory=dict)
+    storagePools: list[dict[str, Any]] = Field(default_factory=list)
+    datasources: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
     diskGroup: str = ""
     vendor: str = ""

@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -13,14 +15,14 @@ class DiiAssetsDatastore(OntapModel):
     """DiiAssetsDatastore information."""
 
     virtualCenterIp: str = ""
-    performance: str = ""
-    vmdks: list[str] = Field(default_factory=list)
-    datasources: list[str] = Field(default_factory=list)
+    performance: dict[str, Any] = Field(default_factory=dict)
+    vmdks: list[dict[str, Any]] = Field(default_factory=list)
+    datasources: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
-    hosts: list[str] = Field(default_factory=list)
+    hosts: list[dict[str, Any]] = Field(default_factory=list)
     name: str = ""
-    storageResources: list[str] = Field(default_factory=list)
-    annotations: list[str] = Field(default_factory=list)
+    storageResources: list[dict[str, Any]] = Field(default_factory=list)
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
     id: int = 0
-    virtualMachines: list[str] = Field(default_factory=list)
-    capacity: str = ""
+    virtualMachines: list[dict[str, Any]] = Field(default_factory=list)
+    capacity: dict[str, Any] = Field(default_factory=dict)

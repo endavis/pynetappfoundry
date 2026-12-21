@@ -19,6 +19,7 @@ DIIASSETSDATASTORE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance",
+            default={},
         ),
         FieldMapping(
             cache_attr="vmdks",
@@ -56,6 +57,7 @@ DIIASSETSDATASTORE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="capacity",
+            default={},
         ),
     ),
 )

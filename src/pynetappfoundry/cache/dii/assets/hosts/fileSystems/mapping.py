@@ -39,9 +39,11 @@ DIIASSETSHOSTSFILESYSTEM_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="computeResource",
+            default={},
         ),
         FieldMapping(
             cache_attr="capacity",
+            default={},
         ),
     ),
 )

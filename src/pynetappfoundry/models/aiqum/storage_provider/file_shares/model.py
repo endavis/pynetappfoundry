@@ -6,10 +6,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumFileshareGetCollectionAssignedPerformanceServiceLevel(AiqumModel):
+class AiqumFileshareGetCollectionAssignedPerformanceServiceLevel(OntapModel):
     """AiqumFileshareGetCollectionAssignedPerformanceServiceLevel sub-model for assigned_performance_service_level."""
 
     expected_iops: int = 0
@@ -18,14 +18,14 @@ class AiqumFileshareGetCollectionAssignedPerformanceServiceLevel(AiqumModel):
     peak_iops: int = 0
 
 
-class AiqumFileshareGetCollectionAssignedStorageEfficiencyPolicy(AiqumModel):
+class AiqumFileshareGetCollectionAssignedStorageEfficiencyPolicy(OntapModel):
     """AiqumFileshareGetCollectionAssignedStorageEfficiencyPolicy sub-model for assigned_storage_efficiency_policy."""
 
     key: str = ""
     name: str = ""
 
 
-class AiqumFileshareGetCollectionCluster(AiqumModel):
+class AiqumFileshareGetCollectionCluster(OntapModel):
     """AiqumFileshareGetCollectionCluster sub-model for cluster."""
 
     key: str = ""
@@ -33,7 +33,7 @@ class AiqumFileshareGetCollectionCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumFileshareGetCollectionRecommendedPerformanceServiceLevel(AiqumModel):
+class AiqumFileshareGetCollectionRecommendedPerformanceServiceLevel(OntapModel):
     """AiqumFileshareGetCollectionRecommendedPerformanceServiceLevel sub-model for recommended_performance_service_level."""
 
     expected_iops: int = 0
@@ -42,13 +42,13 @@ class AiqumFileshareGetCollectionRecommendedPerformanceServiceLevel(AiqumModel):
     peak_iops: int = 0
 
 
-class AiqumFileshareGetCollectionSpace(AiqumModel):
+class AiqumFileshareGetCollectionSpace(OntapModel):
     """AiqumFileshareGetCollectionSpace sub-model for space."""
 
     size: int = 0
 
 
-class AiqumFileshareGetCollectionSvm(AiqumModel):
+class AiqumFileshareGetCollectionSvm(OntapModel):
     """AiqumFileshareGetCollectionSvm sub-model for svm."""
 
     key: str = ""
@@ -56,7 +56,7 @@ class AiqumFileshareGetCollectionSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumFileshareGetCollection(AiqumModel):
+class AiqumFileshareGetCollection(OntapModel):
     """AiqumFileshareGetCollection information."""
 
     assigned_performance_service_level: AiqumFileshareGetCollectionAssignedPerformanceServiceLevel = Field(

@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -13,14 +15,14 @@ class DiiAssetsInternalvolumesQuota(OntapModel):
     """DiiAssetsInternalvolumesQuota information."""
 
     softFileLimit: float = 0.0
-    qtree: str = ""
+    qtree: dict[str, Any] = Field(default_factory=dict)
     simpleName: str = ""
     name: str = ""
     usedFiles: float = 0.0
-    annotations: list[str] = Field(default_factory=list)
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
     hardFileLimit: float = 0.0
     id: int = 0
-    internalVolume: str = ""
+    internalVolume: dict[str, Any] = Field(default_factory=dict)
     type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     userOrGroupTarget: str = ""
-    capacity: str = ""
+    capacity: dict[str, Any] = Field(default_factory=dict)

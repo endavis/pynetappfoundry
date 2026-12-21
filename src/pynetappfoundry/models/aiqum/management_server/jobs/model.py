@@ -5,17 +5,17 @@ from __future__ import annotations
 
 from pydantic import AliasChoices, Field
 
-from pynetappfoundry.models._base import AiqumModel
+from pynetappfoundry.models._base import OntapModel
 
 
-class AiqumJobJobResult(AiqumModel):
+class AiqumJobJobResult(OntapModel):
     """AiqumJobJobResult sub-model for job_results."""
 
     name: str = ""
     value: str = ""
 
 
-class AiqumJobSpawnedJobSummary(AiqumModel):
+class AiqumJobSpawnedJobSummary(OntapModel):
     """AiqumJobSpawnedJobSummary sub-model for spawned_job_summary."""
 
     aborted_jobs: int = 0
@@ -26,7 +26,7 @@ class AiqumJobSpawnedJobSummary(AiqumModel):
     total_jobs: int = 0
 
 
-class AiqumJobTaskReport(AiqumModel):
+class AiqumJobTaskReport(OntapModel):
     """AiqumJobTaskReport sub-model for task_reports."""
 
     complete_time: str = ""
@@ -40,7 +40,7 @@ class AiqumJobTaskReport(AiqumModel):
     type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
-class AiqumJob(AiqumModel):
+class AiqumJob(OntapModel):
     """AiqumJob information."""
 
     complete_time: str = ""

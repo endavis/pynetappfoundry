@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumIpInterfaceCluster(AiqumModel):
+class AiqumIpInterfaceCluster(OntapModel):
     """AiqumIpInterfaceCluster sub-model for cluster."""
 
     key: str = ""
@@ -16,7 +16,7 @@ class AiqumIpInterfaceCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumIpInterfaceIp(AiqumModel):
+class AiqumIpInterfaceIp(OntapModel):
     """AiqumIpInterfaceIp sub-model for ip."""
 
     address: str = ""
@@ -24,7 +24,7 @@ class AiqumIpInterfaceIp(AiqumModel):
     netmask: str = ""
 
 
-class AiqumIpInterfaceIpspace(AiqumModel):
+class AiqumIpInterfaceIpspace(OntapModel):
     """AiqumIpInterfaceIpspace sub-model for ipspace."""
 
     key: str = ""
@@ -32,14 +32,14 @@ class AiqumIpInterfaceIpspace(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumIpInterfaceLocationBroadcastDomain(AiqumModel):
+class AiqumIpInterfaceLocationBroadcastDomain(OntapModel):
     """AiqumIpInterfaceLocationBroadcastDomain sub-model for broadcast_domain."""
 
     name: str = ""
     uuid: OntapUUID = ""
 
 
-class AiqumIpInterfaceLocationHomeNode(AiqumModel):
+class AiqumIpInterfaceLocationHomeNode(OntapModel):
     """AiqumIpInterfaceLocationHomeNode sub-model for home_node."""
 
     key: str = ""
@@ -47,13 +47,13 @@ class AiqumIpInterfaceLocationHomeNode(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumIpInterfaceLocationHomePortNode(AiqumModel):
+class AiqumIpInterfaceLocationHomePortNode(OntapModel):
     """AiqumIpInterfaceLocationHomePortNode sub-model for node."""
 
     name: str = ""
 
 
-class AiqumIpInterfaceLocationHomePort(AiqumModel):
+class AiqumIpInterfaceLocationHomePort(OntapModel):
     """AiqumIpInterfaceLocationHomePort sub-model for home_port."""
 
     key: str = ""
@@ -64,13 +64,13 @@ class AiqumIpInterfaceLocationHomePort(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumIpInterfaceLocationPortNode(AiqumModel):
+class AiqumIpInterfaceLocationPortNode(OntapModel):
     """AiqumIpInterfaceLocationPortNode sub-model for node."""
 
     name: str = ""
 
 
-class AiqumIpInterfaceLocationPort(AiqumModel):
+class AiqumIpInterfaceLocationPort(OntapModel):
     """AiqumIpInterfaceLocationPort sub-model for port."""
 
     key: str = ""
@@ -79,7 +79,7 @@ class AiqumIpInterfaceLocationPort(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumIpInterfaceLocation(AiqumModel):
+class AiqumIpInterfaceLocation(OntapModel):
     """AiqumIpInterfaceLocation sub-model for location."""
 
     auto_revert: bool = False
@@ -97,7 +97,7 @@ class AiqumIpInterfaceLocation(AiqumModel):
     port: AiqumIpInterfaceLocationPort = Field(default_factory=AiqumIpInterfaceLocationPort)
 
 
-class AiqumIpInterfaceSvm(AiqumModel):
+class AiqumIpInterfaceSvm(OntapModel):
     """AiqumIpInterfaceSvm sub-model for svm."""
 
     key: str = ""
@@ -105,7 +105,7 @@ class AiqumIpInterfaceSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumIpInterface(AiqumModel):
+class AiqumIpInterface(OntapModel):
     """AiqumIpInterface information."""
 
     cluster: AiqumIpInterfaceCluster = Field(default_factory=AiqumIpInterfaceCluster)

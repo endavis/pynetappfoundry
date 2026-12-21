@@ -20,6 +20,7 @@ DIIASSETSAPPLICATION_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance",
+            default={},
         ),
         FieldMapping(
             cache_attr="simpleName",

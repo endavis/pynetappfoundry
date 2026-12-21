@@ -17,6 +17,7 @@ DIIASSETSVOLUMESCOMPUTERESOURCE_MAPPING = TypeMapping(
     fields=(
         FieldMapping(
             cache_attr="performance",
+            default={},
         ),
         FieldMapping(
             cache_attr="simpleName",

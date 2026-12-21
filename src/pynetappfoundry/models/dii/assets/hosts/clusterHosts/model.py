@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -12,28 +14,28 @@ from pynetappfoundry.models._base import OntapModel
 class DiiAssetsHostsClusterhostPerformance(OntapModel):
     """DiiAssetsHostsClusterhostPerformance sub-model for performance."""
 
-    cpuUtilization: str = ""
-    diskThroughput: str = ""
-    swapRate: str = ""
-    diskIops: str = ""
-    diskLatency: str = ""
-    memoryUtilization: str = ""
-    history: list[str] = Field(default_factory=list)
-    ipThroughput: str = ""
+    cpuUtilization: dict[str, Any] = Field(default_factory=dict)
+    diskThroughput: dict[str, Any] = Field(default_factory=dict)
+    swapRate: dict[str, Any] = Field(default_factory=dict)
+    diskIops: dict[str, Any] = Field(default_factory=dict)
+    diskLatency: dict[str, Any] = Field(default_factory=dict)
+    memoryUtilization: dict[str, Any] = Field(default_factory=dict)
+    history: list[dict[str, Any]] = Field(default_factory=list)
+    ipThroughput: dict[str, Any] = Field(default_factory=dict)
 
 
 class DiiAssetsHostsClusterhost(OntapModel):
     """DiiAssetsHostsClusterhost information."""
 
-    memory: str = ""
-    annotations: list[str] = Field(default_factory=list)
+    memory: dict[str, Any] = Field(default_factory=dict)
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
     isHypervisor: bool = False
-    virtualMachines: list[str] = Field(default_factory=list)
-    ports: list[str] = Field(default_factory=list)
+    virtualMachines: list[dict[str, Any]] = Field(default_factory=list)
+    ports: list[dict[str, Any]] = Field(default_factory=list)
     isActive: bool = False
     manufacturer: str = ""
-    capacity: str = ""
-    fileSystems: list[str] = Field(default_factory=list)
+    capacity: dict[str, Any] = Field(default_factory=dict)
+    fileSystems: list[dict[str, Any]] = Field(default_factory=list)
     clusterName: str = ""
     model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))
     id: int = 0
@@ -41,17 +43,17 @@ class DiiAssetsHostsClusterhost(OntapModel):
     os: str = ""
     dataCenter: str = ""
     ip: str = ""
-    storageResources: list[str] = Field(default_factory=list)
-    cpu: str = ""
-    zones: list[str] = Field(default_factory=list)
+    storageResources: list[dict[str, Any]] = Field(default_factory=list)
+    cpu: dict[str, Any] = Field(default_factory=dict)
+    zones: list[dict[str, Any]] = Field(default_factory=list)
     performance: DiiAssetsHostsClusterhostPerformance = Field(
         default_factory=DiiAssetsHostsClusterhostPerformance
     )
-    datasources: list[str] = Field(default_factory=list)
+    datasources: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
     createTime: str = ""
-    paths: list[str] = Field(default_factory=list)
+    paths: list[dict[str, Any]] = Field(default_factory=list)
     name: str = ""
-    clusterHosts: list[str] = Field(default_factory=list)
+    clusterHosts: list[dict[str, Any]] = Field(default_factory=list)
     resourceType: str = ""
-    applications: list[str] = Field(default_factory=list)
+    applications: list[dict[str, Any]] = Field(default_factory=list)

@@ -84,6 +84,7 @@ DIIASSETSSWITCHE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance",
+            default={},
         ),
         FieldMapping(
             cache_attr="datasources",
@@ -97,6 +98,7 @@ DIIASSETSSWITCHE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="fabric",
+            default={},
         ),
         FieldMapping(
             cache_attr="name",

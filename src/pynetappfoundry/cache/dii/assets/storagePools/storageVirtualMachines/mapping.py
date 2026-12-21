@@ -36,6 +36,7 @@ DIIASSETSSTORAGEPOOLSSTORAGEVIRTUALMACHINE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="storage",
+            default={},
         ),
         FieldMapping(
             cache_attr="type_",
@@ -49,6 +50,7 @@ DIIASSETSSTORAGEPOOLSSTORAGEVIRTUALMACHINE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="capacity",
+            default={},
         ),
         FieldMapping(
             cache_attr="qtrees",
@@ -60,6 +62,7 @@ DIIASSETSSTORAGEPOOLSSTORAGEVIRTUALMACHINE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance",
+            default={},
         ),
         FieldMapping(
             cache_attr="storagePools",

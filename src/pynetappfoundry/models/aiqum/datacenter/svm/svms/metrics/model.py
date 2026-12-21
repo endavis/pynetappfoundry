@@ -5,17 +5,17 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumSvmMetricsSampleResponseSummary(AiqumModel):
+class AiqumSvmMetricsSampleResponseSummary(OntapModel):
     """AiqumSvmMetricsSampleResponseSummary sub-model for summary."""
 
     iops: str = ""
     latency: str = ""
 
 
-class AiqumSvmMetricsSampleResponseSvm(AiqumModel):
+class AiqumSvmMetricsSampleResponseSvm(OntapModel):
     """AiqumSvmMetricsSampleResponseSvm sub-model for svm."""
 
     key: str = ""
@@ -23,7 +23,7 @@ class AiqumSvmMetricsSampleResponseSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumSvmMetricsSampleResponse(AiqumModel):
+class AiqumSvmMetricsSampleResponse(OntapModel):
     """AiqumSvmMetricsSampleResponse information."""
 
     duration: str = ""

@@ -88,13 +88,69 @@ class OntapModel(BaseModel):
     support.  ``OntapVolume.F.svm.name == "vs1"`` produces an
     :class:`~pynetappfoundry.data.filters.Eq` expression that compiles to
     the same dict shape accepted by ``DataSource.query().filter()``.
+
+    **Null tolerance.**  Every generated field is non-optional with a zero
+    default, and a missing key is accepted, but an explicit JSON ``null``
+    would fail validation.  The specifications mark most fields
+    ``nullable`` and real services return ``null`` for unset strings,
+    booleans and nested objects (AIQUM #1102, ONTAP and DII #1311), so a
+    ``mode="before"`` validator drops ``None`` values of declared fields and
+    lets the field's default or ``default_factory`` apply.  Pydantic runs it
+    on every nested sub-model too, so it covers list items and direct
+    ``model_validate`` calls.  Making every field ``T | None`` would change
+    the public field types.
+
+    A declared field whose own default is ``None`` keeps ``None``, as do
+    extra (undeclared) keys.  Null and empty therefore read the same.
     """
 
     model_config = ConfigDict(extra="allow")
 
+    _null_drop_keys: ClassVar[frozenset[str] | None] = None
+
     F: ClassVar[FieldProxy] = _LazyFieldProxyDescriptor()  # type: ignore[assignment]
 
     _fetched_fields: set[str] = PrivateAttr(default_factory=set)
+
+    @classmethod
+    def _null_droppable_keys(cls) -> frozenset[str]:
+        """Return the input keys whose ``None`` value is dropped, cached per class.
+
+        A key qualifies when it names a declared field (by name or by an
+        ``AliasChoices`` alias) whose default is not ``None``.
+        """
+        cached: frozenset[str] | None = cls.__dict__.get("_null_drop_keys")
+        if cached is not None:
+            return cached
+        by_key = dict(cls.model_fields)
+        for field in cls.model_fields.values():
+            alias = field.validation_alias
+            for key in alias.choices if isinstance(alias, AliasChoices) else ():
+                if isinstance(key, str):
+                    by_key.setdefault(key, field)
+        keys = frozenset(
+            key
+            for key, field in by_key.items()
+            if field.default_factory is not None or field.get_default() is not None
+        )
+        cls._null_drop_keys = keys
+        return keys
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_null_fields(cls, data: Any) -> Any:
+        """Drop ``None`` values of declared fields whose default is not ``None``.
+
+        Args:
+            data: Raw input; non-dict input passes through unchanged.
+
+        Returns:
+            The input, or a copy without the null declared fields.
+        """
+        if not isinstance(data, dict) or None not in data.values():
+            return data
+        keys = cls._null_droppable_keys()
+        return {k: v for k, v in data.items() if v is not None or k not in keys}
 
     def was_fetched(self, path: str) -> bool:
         """Return whether *path* was populated by a DataSource fetch.
@@ -108,50 +164,8 @@ class OntapModel(BaseModel):
         return path in self._fetched_fields
 
 
-class AiqumModel(OntapModel):
-    """Base class for generated AIQUM models; maps ``null`` to the field default.
-
-    The AIQUM spec carries no nullability markers, yet real instances return
-    ``null`` for unset strings, booleans and nested objects (#1102).  Making
-    every field ``T | None`` would change the public field types, so a
-    ``mode="before"`` validator drops ``None`` values for declared fields and
-    lets the field's default or ``default_factory`` apply.  Pydantic runs it on
-    every nested sub-model too, so it covers list items and direct
-    ``model_validate`` calls.
-
-    A declared field whose own default is ``None`` keeps ``None``, as do extra
-    (undeclared) keys.  Null and empty therefore read the same on AIQUM models.
-    """
-
-    @model_validator(mode="before")
-    @classmethod
-    def _drop_null_fields(cls, data: Any) -> Any:
-        """Drop ``None`` values of declared fields whose default is not ``None``.
-
-        Args:
-            data: Raw input; non-dict input passes through unchanged.
-
-        Returns:
-            The input, or a copy without the null declared fields.
-        """
-        if not isinstance(data, dict):
-            return data
-        by_key = dict(cls.model_fields)
-        for field in cls.model_fields.values():
-            alias = field.validation_alias
-            for key in alias.choices if isinstance(alias, AliasChoices) else ():
-                if isinstance(key, str):
-                    by_key.setdefault(key, field)
-        drop = [
-            key
-            for key, value in data.items()
-            if value is None
-            and key in by_key
-            and (by_key[key].default_factory is not None or by_key[key].get_default() is not None)
-        ]
-        if not drop:
-            return data
-        return {k: v for k, v in data.items() if k not in drop}
+AiqumModel = OntapModel
+"""Backward-compatible alias: null tolerance now lives on :class:`OntapModel` (#1311)."""
 
 
 @runtime_checkable

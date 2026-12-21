@@ -22,9 +22,11 @@ DIIASSETSSTORAGENODESRISK_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="parent",
+            default={},
         ),
         FieldMapping(
             cache_attr="resource",
+            default={},
         ),
         FieldMapping(
             cache_attr="impact",

@@ -5,17 +5,17 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel
+from pynetappfoundry.models._base import OntapModel
 
 
-class AiqumCertificateResponseFingerprint(AiqumModel):
+class AiqumCertificateResponseFingerprint(OntapModel):
     """AiqumCertificateResponseFingerprint sub-model for fingerprint."""
 
     md5: str = ""
     sha1: str = ""
 
 
-class AiqumCertificateResponse(AiqumModel):
+class AiqumCertificateResponse(OntapModel):
     """AiqumCertificateResponse information."""
 
     detail_certificate_string: str = ""

@@ -53,6 +53,7 @@ DIIASSETSDISKSSTORAGEPOOL_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="storage",
+            default={},
         ),
         FieldMapping(
             cache_attr="type_",
@@ -60,6 +61,7 @@ DIIASSETSDISKSSTORAGEPOOL_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="capacity",
+            default={},
         ),
         FieldMapping(
             cache_attr="isRaidGroup",
@@ -67,6 +69,7 @@ DIIASSETSDISKSSTORAGEPOOL_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance",
+            default={},
         ),
         FieldMapping(
             cache_attr="datasources",
@@ -99,6 +102,7 @@ DIIASSETSDISKSSTORAGEPOOL_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="minDiskSize",
+            default={},
         ),
     ),
 )

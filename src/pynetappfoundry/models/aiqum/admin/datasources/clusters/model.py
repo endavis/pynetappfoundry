@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import AliasChoices, Field
 
-from pynetappfoundry.models._base import AiqumModel
+from pynetappfoundry.models._base import OntapModel
 
 
-class AiqumDatasourceMaintenanceWindow(AiqumModel):
+class AiqumDatasourceMaintenanceWindow(OntapModel):
     """AiqumDatasourceMaintenanceWindow sub-model for maintenance_window."""
 
     end_time: str = ""
@@ -16,7 +16,7 @@ class AiqumDatasourceMaintenanceWindow(AiqumModel):
     start_time: str = ""
 
 
-class AiqumDatasourceOperation(AiqumModel):
+class AiqumDatasourceOperation(OntapModel):
     """AiqumDatasourceOperation sub-model for operation."""
 
     end_time: str = ""
@@ -27,7 +27,7 @@ class AiqumDatasourceOperation(AiqumModel):
     type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
 
 
-class AiqumDatasource(AiqumModel):
+class AiqumDatasource(OntapModel):
     """AiqumDatasource information."""
 
     address: str = ""

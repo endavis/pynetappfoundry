@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import AliasChoices, Field
 
-from pynetappfoundry.models._base import AiqumModel
+from pynetappfoundry.models._base import OntapModel
 
 
-class AiqumGatewaysService(AiqumModel):
+class AiqumGatewaysService(OntapModel):
     """AiqumGatewaysService information."""
 
     ip_address: str = ""

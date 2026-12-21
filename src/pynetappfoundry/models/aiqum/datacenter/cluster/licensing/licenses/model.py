@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumLicensePackageCluster(AiqumModel):
+class AiqumLicensePackageCluster(OntapModel):
     """AiqumLicensePackageCluster sub-model for cluster."""
 
     key: str = ""
@@ -16,7 +16,7 @@ class AiqumLicensePackageCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumLicensePackageLicense(AiqumModel):
+class AiqumLicensePackageLicense(OntapModel):
     """AiqumLicensePackageLicense sub-model for licenses."""
 
     expiry_time: str = ""
@@ -24,7 +24,7 @@ class AiqumLicensePackageLicense(AiqumModel):
     serial_number: str = ""
 
 
-class AiqumLicensePackageNode(AiqumModel):
+class AiqumLicensePackageNode(OntapModel):
     """AiqumLicensePackageNode sub-model for node."""
 
     key: str = ""
@@ -32,7 +32,7 @@ class AiqumLicensePackageNode(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumLicensePackage(AiqumModel):
+class AiqumLicensePackage(OntapModel):
     """AiqumLicensePackage information."""
 
     cluster: AiqumLicensePackageCluster = Field(default_factory=AiqumLicensePackageCluster)

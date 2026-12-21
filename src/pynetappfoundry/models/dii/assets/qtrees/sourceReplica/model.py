@@ -3,6 +3,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+from pydantic import Field
+
 from pynetappfoundry.models._base import OntapModel
 
 
@@ -10,5 +14,5 @@ class DiiQtreereplica(OntapModel):
     """DiiQtreereplica information."""
 
     mode: str = ""
-    qtree: str = ""
+    qtree: dict[str, Any] = Field(default_factory=dict)
     technology: str = ""

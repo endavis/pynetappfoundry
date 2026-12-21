@@ -5,16 +5,16 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumAccessEndpointFileshare(AiqumModel):
+class AiqumAccessEndpointFileshare(OntapModel):
     """AiqumAccessEndpointFileshare sub-model for fileshare."""
 
     key: str = ""
 
 
-class AiqumAccessEndpointIp(AiqumModel):
+class AiqumAccessEndpointIp(OntapModel):
     """AiqumAccessEndpointIp sub-model for ip."""
 
     address: str = ""
@@ -22,13 +22,13 @@ class AiqumAccessEndpointIp(AiqumModel):
     netmask: str = ""
 
 
-class AiqumAccessEndpointLun(AiqumModel):
+class AiqumAccessEndpointLun(OntapModel):
     """AiqumAccessEndpointLun sub-model for lun."""
 
     key: str = ""
 
 
-class AiqumAccessEndpointSvm(AiqumModel):
+class AiqumAccessEndpointSvm(OntapModel):
     """AiqumAccessEndpointSvm sub-model for svm."""
 
     key: str = ""
@@ -36,7 +36,7 @@ class AiqumAccessEndpointSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumAccessEndpoint(AiqumModel):
+class AiqumAccessEndpoint(OntapModel):
     """AiqumAccessEndpoint information."""
 
     data_protocols: list[str] = Field(default_factory=list)

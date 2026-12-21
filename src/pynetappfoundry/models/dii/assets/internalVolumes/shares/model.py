@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -12,18 +14,18 @@ from pynetappfoundry.models._base import OntapModel
 class DiiAssetsInternalvolumesShare(OntapModel):
     """DiiAssetsInternalvolumesShare information."""
 
-    qtree: str = ""
+    qtree: dict[str, Any] = Field(default_factory=dict)
     description: str = ""
-    annotations: list[str] = Field(default_factory=list)
-    storage: str = ""
-    internalVolume: str = ""
-    initiators: list[str] = Field(default_factory=list)
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
+    storage: dict[str, Any] = Field(default_factory=dict)
+    internalVolume: dict[str, Any] = Field(default_factory=dict)
+    initiators: list[dict[str, Any]] = Field(default_factory=list)
     path: str = ""
     protocol: str = ""
-    storageVirtualMachine: str = ""
-    datasources: list[str] = Field(default_factory=list)
+    storageVirtualMachine: dict[str, Any] = Field(default_factory=dict)
+    datasources: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
     name: str = ""
     id: int = 0
-    storagePool: str = ""
-    applications: list[str] = Field(default_factory=list)
+    storagePool: dict[str, Any] = Field(default_factory=dict)
+    applications: list[dict[str, Any]] = Field(default_factory=list)

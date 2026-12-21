@@ -6,10 +6,10 @@ from __future__ import annotations
 
 from pydantic import AliasChoices, Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumWorkloadsAssignedPerformanceServiceLevel(AiqumModel):
+class AiqumWorkloadsAssignedPerformanceServiceLevel(OntapModel):
     """AiqumWorkloadsAssignedPerformanceServiceLevel sub-model for assigned_performance_service_level."""
 
     expected_iops: int = 0
@@ -18,14 +18,14 @@ class AiqumWorkloadsAssignedPerformanceServiceLevel(AiqumModel):
     peak_iops: int = 0
 
 
-class AiqumWorkloadsAssignedStorageEfficiencyPolicy(AiqumModel):
+class AiqumWorkloadsAssignedStorageEfficiencyPolicy(OntapModel):
     """AiqumWorkloadsAssignedStorageEfficiencyPolicy sub-model for assigned_storage_efficiency_policy."""
 
     key: str = ""
     name: str = ""
 
 
-class AiqumWorkloadsCluster(AiqumModel):
+class AiqumWorkloadsCluster(OntapModel):
     """AiqumWorkloadsCluster sub-model for cluster."""
 
     key: str = ""
@@ -33,7 +33,7 @@ class AiqumWorkloadsCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumWorkloadsConformanceStatusDetails(AiqumModel):
+class AiqumWorkloadsConformanceStatusDetails(OntapModel):
     """AiqumWorkloadsConformanceStatusDetails sub-model for conformance_status_details."""
 
     avg_violated_latency: float = 0.0
@@ -42,7 +42,7 @@ class AiqumWorkloadsConformanceStatusDetails(AiqumModel):
     target_latency: float = 0.0
 
 
-class AiqumWorkloadsIops(AiqumModel):
+class AiqumWorkloadsIops(OntapModel):
     """AiqumWorkloadsIops sub-model for iops."""
 
     n95th_percentile: float = Field(
@@ -53,7 +53,7 @@ class AiqumWorkloadsIops(AiqumModel):
     median: float = 0.0
 
 
-class AiqumWorkloadsLatency(AiqumModel):
+class AiqumWorkloadsLatency(OntapModel):
     """AiqumWorkloadsLatency sub-model for latency."""
 
     n95th_percentile: float = Field(
@@ -64,7 +64,7 @@ class AiqumWorkloadsLatency(AiqumModel):
     median: float = 0.0
 
 
-class AiqumWorkloadsRecommendedPerformanceServiceLevel(AiqumModel):
+class AiqumWorkloadsRecommendedPerformanceServiceLevel(OntapModel):
     """AiqumWorkloadsRecommendedPerformanceServiceLevel sub-model for recommended_performance_service_level."""
 
     expected_iops: int = 0
@@ -73,7 +73,7 @@ class AiqumWorkloadsRecommendedPerformanceServiceLevel(AiqumModel):
     peak_iops: int = 0
 
 
-class AiqumWorkloadsSpace(AiqumModel):
+class AiqumWorkloadsSpace(OntapModel):
     """AiqumWorkloadsSpace sub-model for space."""
 
     size: int = 0
@@ -84,7 +84,7 @@ class AiqumWorkloadsSpace(AiqumModel):
     used_median: float = 0.0
 
 
-class AiqumWorkloadsSvm(AiqumModel):
+class AiqumWorkloadsSvm(OntapModel):
     """AiqumWorkloadsSvm sub-model for svm."""
 
     key: str = ""
@@ -92,7 +92,7 @@ class AiqumWorkloadsSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumWorkloadsVolume(AiqumModel):
+class AiqumWorkloadsVolume(OntapModel):
     """AiqumWorkloadsVolume sub-model for volume."""
 
     key: str = ""
@@ -100,7 +100,7 @@ class AiqumWorkloadsVolume(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumWorkloads(AiqumModel):
+class AiqumWorkloads(OntapModel):
     """AiqumWorkloads information."""
 
     assigned_performance_service_level: AiqumWorkloadsAssignedPerformanceServiceLevel = Field(

@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -12,22 +14,22 @@ from pynetappfoundry.models._base import OntapModel
 class DiiAssetsStoragevirtualmachinesQtree(OntapModel):
     """DiiAssetsStoragevirtualmachinesQtree information."""
 
-    sourceReplica: str = ""
-    quotas: list[str] = Field(default_factory=list)
-    quotaCapacity: str = ""
-    volumes: list[str] = Field(default_factory=list)
-    annotations: list[str] = Field(default_factory=list)
-    storage: str = ""
-    internalVolume: str = ""
+    sourceReplica: dict[str, Any] = Field(default_factory=dict)
+    quotas: list[dict[str, Any]] = Field(default_factory=list)
+    quotaCapacity: dict[str, Any] = Field(default_factory=dict)
+    volumes: list[dict[str, Any]] = Field(default_factory=list)
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
+    storage: dict[str, Any] = Field(default_factory=dict)
+    internalVolume: dict[str, Any] = Field(default_factory=dict)
     type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     securityStyle: str = ""
     isOplocksEnabled: bool = False
-    shares: list[str] = Field(default_factory=list)
-    storageVirtualMachine: str = ""
-    performance: str = ""
-    datasources: list[str] = Field(default_factory=list)
+    shares: list[dict[str, Any]] = Field(default_factory=list)
+    storageVirtualMachine: dict[str, Any] = Field(default_factory=dict)
+    performance: dict[str, Any] = Field(default_factory=dict)
+    datasources: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
     statusText: str = ""
     name: str = ""
     id: int = 0
-    applications: list[str] = Field(default_factory=list)
+    applications: list[dict[str, Any]] = Field(default_factory=list)

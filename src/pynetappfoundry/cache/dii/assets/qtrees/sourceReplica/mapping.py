@@ -18,6 +18,7 @@ DIIQTREEREPLICA_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="qtree",
+            default={},
         ),
         FieldMapping(
             cache_attr="technology",

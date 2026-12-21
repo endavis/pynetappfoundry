@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumNetworkIpInterfaceAnalyticsCluster(AiqumModel):
+class AiqumNetworkIpInterfaceAnalyticsCluster(OntapModel):
     """AiqumNetworkIpInterfaceAnalyticsCluster sub-model for cluster."""
 
     key: str = ""
@@ -16,7 +16,7 @@ class AiqumNetworkIpInterfaceAnalyticsCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumNetworkIpInterfaceAnalyticsIpInterface(AiqumModel):
+class AiqumNetworkIpInterfaceAnalyticsIpInterface(OntapModel):
     """AiqumNetworkIpInterfaceAnalyticsIpInterface sub-model for ip_interface."""
 
     key: str = ""
@@ -24,7 +24,7 @@ class AiqumNetworkIpInterfaceAnalyticsIpInterface(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumNetworkIpInterfaceAnalyticsSvm(AiqumModel):
+class AiqumNetworkIpInterfaceAnalyticsSvm(OntapModel):
     """AiqumNetworkIpInterfaceAnalyticsSvm sub-model for svm."""
 
     key: str = ""
@@ -32,7 +32,7 @@ class AiqumNetworkIpInterfaceAnalyticsSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumNetworkIpInterfaceAnalytics(AiqumModel):
+class AiqumNetworkIpInterfaceAnalytics(OntapModel):
     """AiqumNetworkIpInterfaceAnalytics information."""
 
     cluster: AiqumNetworkIpInterfaceAnalyticsCluster = Field(

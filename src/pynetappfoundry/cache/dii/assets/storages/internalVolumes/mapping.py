@@ -30,6 +30,7 @@ DIIASSETSSTORAGESINTERNALVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="storage",
+            default={},
         ),
         FieldMapping(
             cache_attr="type_",
@@ -40,6 +41,7 @@ DIIASSETSSTORAGESINTERNALVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="capacity.compressionSavings",
+            default={},
         ),
         FieldMapping(
             cache_attr="capacity.description",
@@ -50,6 +52,7 @@ DIIASSETSSTORAGESINTERNALVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="capacity.used",
+            default={},
         ),
         FieldMapping(
             cache_attr="capacity.isCompressionEnabled",
@@ -60,12 +63,15 @@ DIIASSETSSTORAGESINTERNALVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="capacity.total",
+            default={},
         ),
         FieldMapping(
             cache_attr="capacity.provisioned",
+            default={},
         ),
         FieldMapping(
             cache_attr="capacity.usedRatio",
+            default={},
         ),
         FieldMapping(
             cache_attr="capacity.isThinProvisioned",
@@ -73,6 +79,7 @@ DIIASSETSSTORAGESINTERNALVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="capacity.dedupeSavings",
+            default={},
         ),
         FieldMapping(
             cache_attr="capacity.isThinProvisioningSupported",
@@ -95,6 +102,7 @@ DIIASSETSSTORAGESINTERNALVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="storagePool",
+            default={},
         ),
         FieldMapping(
             cache_attr="flashPoolEligibility",
@@ -120,9 +128,11 @@ DIIASSETSSTORAGESINTERNALVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance.snapshotCapacityTimeToFull",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.latency",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.history",
@@ -130,42 +140,55 @@ DIIASSETSSTORAGESINTERNALVOLUME_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance.snapshotCapacityRatio",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.capacity",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.cloneSavedCapacity",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.otherCapacity",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.snapshotCapacity",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.timeToFull",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.writePending",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.dataCapacity",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.iops",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.throughput",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.ioDensity",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.capacityRatio",
+            default={},
         ),
         FieldMapping(
             cache_attr="storageVirtualMachine",
+            default={},
         ),
         FieldMapping(
             cache_attr="datasources",

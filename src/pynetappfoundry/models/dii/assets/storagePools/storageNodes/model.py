@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -12,23 +14,23 @@ from pynetappfoundry.models._base import OntapModel
 class DiiAssetsStoragepoolsStoragenode(OntapModel):
     """DiiAssetsStoragepoolsStoragenode information."""
 
-    cache: str = ""
-    internalVolumes: list[str] = Field(default_factory=list)
+    cache: dict[str, Any] = Field(default_factory=dict)
+    internalVolumes: list[dict[str, Any]] = Field(default_factory=list)
     serialNumber: str = ""
-    memory: str = ""
-    volumes: list[str] = Field(default_factory=list)
-    annotations: list[str] = Field(default_factory=list)
+    memory: dict[str, Any] = Field(default_factory=dict)
+    volumes: list[dict[str, Any]] = Field(default_factory=list)
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
     nodeVersion: str = ""
-    storage: str = ""
-    monitoring: str = ""
-    ports: list[str] = Field(default_factory=list)
+    storage: dict[str, Any] = Field(default_factory=dict)
+    monitoring: dict[str, Any] = Field(default_factory=dict)
+    ports: list[dict[str, Any]] = Field(default_factory=list)
     uuid: str = ""
-    performance: str = ""
+    performance: dict[str, Any] = Field(default_factory=dict)
     numberOfProcessors: int = 0
-    risks: list[str] = Field(default_factory=list)
-    partner: str = ""
-    datasources: list[str] = Field(default_factory=list)
-    storagePools: list[str] = Field(default_factory=list)
+    risks: list[dict[str, Any]] = Field(default_factory=list)
+    partner: dict[str, Any] = Field(default_factory=dict)
+    datasources: list[dict[str, Any]] = Field(default_factory=list)
+    storagePools: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
     name: str = ""
     model_: str = Field(default="", validation_alias=AliasChoices("model", "model_"))

@@ -17,6 +17,7 @@ DIIASSETSDATASTORESHOST_MAPPING = TypeMapping(
     fields=(
         FieldMapping(
             cache_attr="memory",
+            default={},
         ),
         FieldMapping(
             cache_attr="annotations",
@@ -43,6 +44,7 @@ DIIASSETSDATASTORESHOST_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="capacity",
+            default={},
         ),
         FieldMapping(
             cache_attr="fileSystems",
@@ -78,6 +80,7 @@ DIIASSETSDATASTORESHOST_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="cpu",
+            default={},
         ),
         FieldMapping(
             cache_attr="zones",
@@ -85,21 +88,27 @@ DIIASSETSDATASTORESHOST_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance.cpuUtilization",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.diskThroughput",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.swapRate",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.diskIops",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.diskLatency",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.memoryUtilization",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance.history",
@@ -107,6 +116,7 @@ DIIASSETSDATASTORESHOST_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance.ipThroughput",
+            default={},
         ),
         FieldMapping(
             cache_attr="datasources",

@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumEthernetPortMetricsSampleResponseEthernetPort(AiqumModel):
+class AiqumEthernetPortMetricsSampleResponseEthernetPort(OntapModel):
     """AiqumEthernetPortMetricsSampleResponseEthernetPort sub-model for ethernet_port."""
 
     key: str = ""
@@ -16,19 +16,19 @@ class AiqumEthernetPortMetricsSampleResponseEthernetPort(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumEthernetPortMetricsSampleResponseSummaryBytes(AiqumModel):
+class AiqumEthernetPortMetricsSampleResponseSummaryBytes(OntapModel):
     """AiqumEthernetPortMetricsSampleResponseSummaryBytes sub-model for bytes."""
 
     received: str = ""
 
 
-class AiqumEthernetPortMetricsSampleResponseSummaryError(AiqumModel):
+class AiqumEthernetPortMetricsSampleResponseSummaryError(OntapModel):
     """AiqumEthernetPortMetricsSampleResponseSummaryError sub-model for error."""
 
     received: str = ""
 
 
-class AiqumEthernetPortMetricsSampleResponseSummary(AiqumModel):
+class AiqumEthernetPortMetricsSampleResponseSummary(OntapModel):
     """AiqumEthernetPortMetricsSampleResponseSummary sub-model for summary."""
 
     bytes: AiqumEthernetPortMetricsSampleResponseSummaryBytes = Field(
@@ -40,7 +40,7 @@ class AiqumEthernetPortMetricsSampleResponseSummary(AiqumModel):
     utilization_percent: str = ""
 
 
-class AiqumEthernetPortMetricsSampleResponse(AiqumModel):
+class AiqumEthernetPortMetricsSampleResponse(OntapModel):
     """AiqumEthernetPortMetricsSampleResponse information."""
 
     duration: str = ""

@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumSystemResponseService(AiqumModel):
+class AiqumSystemResponseService(OntapModel):
     """AiqumSystemResponseService sub-model for services."""
 
     description: str = ""
@@ -16,7 +16,7 @@ class AiqumSystemResponseService(AiqumModel):
     status: str = ""
 
 
-class AiqumSystemResponse(AiqumModel):
+class AiqumSystemResponse(OntapModel):
     """AiqumSystemResponse information."""
 
     deployment: str = ""

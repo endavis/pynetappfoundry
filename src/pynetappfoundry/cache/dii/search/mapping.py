@@ -22,9 +22,11 @@ DIISEARCHRESULTSUMMARY_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="topHit",
+            default={},
         ),
         FieldMapping(
             cache_attr="resultsByCategory",
+            default={},
         ),
     ),
 )

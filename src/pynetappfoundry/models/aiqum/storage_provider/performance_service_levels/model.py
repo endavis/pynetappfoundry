@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel
+from pynetappfoundry.models._base import OntapModel
 
 
-class AiqumStorageProviderPerformanceServiceLevelIops(AiqumModel):
+class AiqumStorageProviderPerformanceServiceLevelIops(OntapModel):
     """AiqumStorageProviderPerformanceServiceLevelIops sub-model for iops."""
 
     absolute_min_iops: int = 0
@@ -17,20 +17,20 @@ class AiqumStorageProviderPerformanceServiceLevelIops(AiqumModel):
     peak_iops_per_tb: int = 0
 
 
-class AiqumStorageProviderPerformanceServiceLevelLatency(AiqumModel):
+class AiqumStorageProviderPerformanceServiceLevelLatency(OntapModel):
     """AiqumStorageProviderPerformanceServiceLevelLatency sub-model for latency."""
 
     expected: float = 0.0
 
 
-class AiqumStorageProviderPerformanceServiceLevelSpace(AiqumModel):
+class AiqumStorageProviderPerformanceServiceLevelSpace(OntapModel):
     """AiqumStorageProviderPerformanceServiceLevelSpace sub-model for space."""
 
     available: int = 0
     used: int = 0
 
 
-class AiqumStorageProviderPerformanceServiceLevel(AiqumModel):
+class AiqumStorageProviderPerformanceServiceLevel(OntapModel):
     """AiqumStorageProviderPerformanceServiceLevel information."""
 
     create_time: str = ""

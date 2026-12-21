@@ -29,6 +29,7 @@ DIIASSETSPATHSSOURCEDISK_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="storage",
+            default={},
         ),
         FieldMapping(
             cache_attr="type_",
@@ -36,9 +37,11 @@ DIIASSETSPATHSSOURCEDISK_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="speed",
+            default={},
         ),
         FieldMapping(
             cache_attr="diskSize",
+            default={},
         ),
         FieldMapping(
             cache_attr="backendVolumes",
@@ -46,6 +49,7 @@ DIIASSETSPATHSSOURCEDISK_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="performance",
+            default={},
         ),
         FieldMapping(
             cache_attr="storagePools",

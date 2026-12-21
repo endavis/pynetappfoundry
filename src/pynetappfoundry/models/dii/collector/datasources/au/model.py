@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -78,7 +80,7 @@ class DiiCollectorDatasourcesAuAttribute(OntapModel):
     name: str = ""
     id: int = 0
     bulkEditable: bool = False
-    value: str = ""
+    value: dict[str, Any] = Field(default_factory=dict)
 
 
 class DiiCollectorDatasourcesAu(OntapModel):

@@ -17,6 +17,7 @@ DIIASSETSAPPLICATIONSQTREE_MAPPING = TypeMapping(
     fields=(
         FieldMapping(
             cache_attr="sourceReplica",
+            default={},
         ),
         FieldMapping(
             cache_attr="quotas",
@@ -24,6 +25,7 @@ DIIASSETSAPPLICATIONSQTREE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="quotaCapacity",
+            default={},
         ),
         FieldMapping(
             cache_attr="volumes",
@@ -35,9 +37,11 @@ DIIASSETSAPPLICATIONSQTREE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="storage",
+            default={},
         ),
         FieldMapping(
             cache_attr="internalVolume",
+            default={},
         ),
         FieldMapping(
             cache_attr="type_",
@@ -56,9 +60,11 @@ DIIASSETSAPPLICATIONSQTREE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="storageVirtualMachine",
+            default={},
         ),
         FieldMapping(
             cache_attr="performance",
+            default={},
         ),
         FieldMapping(
             cache_attr="datasources",

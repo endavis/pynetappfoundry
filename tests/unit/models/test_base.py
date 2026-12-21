@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
-from pydantic import ConfigDict, Field, ValidationError, field_validator
+from pydantic import AliasChoices, ConfigDict, Field, ValidationError, field_validator
 
 from pynetappfoundry.models._base import (
     AiqumModel,
@@ -207,20 +209,20 @@ class TestOntapUUID:
 
 
 # ---------------------------------------------------------------------------
-# AiqumModel (#1102)
+# OntapModel null tolerance (#1102, #1311)
 # ---------------------------------------------------------------------------
 
 
-class _AqSub(AiqumModel):
+class _AqSub(OntapModel):
     name: str = ""
     flag: bool = False
 
 
-class _AqItem(AiqumModel):
+class _AqItem(OntapModel):
     label: str = ""
 
 
-class _AqModel(AiqumModel):
+class _AqModel(OntapModel):
     text: str = "d"
     flag: bool = False
     uuid: OntapUUID = ""
@@ -230,8 +232,8 @@ class _AqModel(AiqumModel):
     opt: str | None = None
 
 
-class TestAiqumModel:
-    """AiqumModel maps null on declared fields to the field default."""
+class TestNullTolerance:
+    """OntapModel maps null on declared fields to the field default."""
 
     def test_none_gives_defaults(self) -> None:
         m = _AqModel.model_validate(
@@ -273,12 +275,42 @@ class TestAiqumModel:
         _AqModel.model_validate(data)
         assert data == {"text": None}
 
-    def test_plain_ontap_model_still_rejects_none(self) -> None:
+    def test_plain_subclass_maps_none_to_default(self) -> None:
         class Plain(OntapModel):
             text: str = ""
 
-        with pytest.raises(ValidationError):
-            Plain.model_validate({"text": None})
+        assert Plain.model_validate({"text": None}).text == ""
+
+    def test_alias_choice_none_dropped(self) -> None:
+        class Aliased(OntapModel):
+            name_: str = Field(default="d", validation_alias=AliasChoices("name_", "name"))
+
+        assert Aliased.model_validate({"name": None}).name_ == "d"
+
+    def test_dict_and_list_of_dict_defaults(self) -> None:
+        class Free(OntapModel):
+            obj: dict[str, Any] = Field(default_factory=dict)
+            objs: list[dict[str, Any]] = Field(default_factory=list)
+
+        m = Free.model_validate({"obj": None, "objs": None})
+        assert (m.obj, m.objs) == ({}, [])
+        m = Free.model_validate({"obj": {"a": 1}, "objs": [{"b": None}]})
+        assert (m.obj, m.objs) == ({"a": 1}, [{"b": None}])
+
+    def test_validator_cached_per_class(self) -> None:
+        class A(OntapModel):
+            x: str = ""
+
+        class B(A):
+            y: int = 0
+
+        A.model_validate({"x": None})
+        B.model_validate({"y": None})
+        assert A._null_droppable_keys() == frozenset({"x"})
+        assert B._null_droppable_keys() == frozenset({"x", "y"})
+
+    def test_aiqum_alias_is_ontap_model(self) -> None:
+        assert AiqumModel is OntapModel
 
     def test_exported(self) -> None:
         from pynetappfoundry.models import AiqumModel as ExportedAiqumModel

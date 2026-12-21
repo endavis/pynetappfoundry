@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel, OntapUUID
+from pynetappfoundry.models._base import OntapModel, OntapUUID
 
 
-class AiqumQtreeCluster(AiqumModel):
+class AiqumQtreeCluster(OntapModel):
     """AiqumQtreeCluster sub-model for cluster."""
 
     key: str = ""
@@ -16,7 +16,7 @@ class AiqumQtreeCluster(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumQtreeExportPolicy(AiqumModel):
+class AiqumQtreeExportPolicy(OntapModel):
     """AiqumQtreeExportPolicy sub-model for export_policy."""
 
     id: int = 0
@@ -24,7 +24,7 @@ class AiqumQtreeExportPolicy(AiqumModel):
     name: str = ""
 
 
-class AiqumQtreeSvm(AiqumModel):
+class AiqumQtreeSvm(OntapModel):
     """AiqumQtreeSvm sub-model for svm."""
 
     key: str = ""
@@ -32,7 +32,7 @@ class AiqumQtreeSvm(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumQtreeVolume(AiqumModel):
+class AiqumQtreeVolume(OntapModel):
     """AiqumQtreeVolume sub-model for volume."""
 
     key: str = ""
@@ -40,7 +40,7 @@ class AiqumQtreeVolume(AiqumModel):
     uuid: OntapUUID = ""
 
 
-class AiqumQtree(AiqumModel):
+class AiqumQtree(OntapModel):
     """AiqumQtree information."""
 
     cluster: AiqumQtreeCluster = Field(default_factory=AiqumQtreeCluster)

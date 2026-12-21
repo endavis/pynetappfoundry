@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -20,4 +22,4 @@ class DiiAssetsAnnotation(OntapModel):
     label: str = ""
     type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     supportedObjectTypes: list[str] = Field(default_factory=list)
-    enumValues: list[str] = Field(default_factory=list)
+    enumValues: list[dict[str, Any]] = Field(default_factory=list)

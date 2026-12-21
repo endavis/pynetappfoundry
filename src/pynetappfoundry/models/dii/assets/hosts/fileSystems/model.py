@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -12,11 +14,11 @@ from pynetappfoundry.models._base import OntapModel
 class DiiAssetsHostsFilesystem(OntapModel):
     """DiiAssetsHostsFilesystem information."""
 
-    vmdks: list[str] = Field(default_factory=list)
+    vmdks: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
     name: str = ""
-    storageResources: list[str] = Field(default_factory=list)
+    storageResources: list[dict[str, Any]] = Field(default_factory=list)
     id: int = 0
     type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
-    computeResource: str = ""
-    capacity: str = ""
+    computeResource: dict[str, Any] = Field(default_factory=dict)
+    capacity: dict[str, Any] = Field(default_factory=dict)

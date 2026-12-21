@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import AliasChoices, Field
 
 from pynetappfoundry.models._base import OntapModel
@@ -13,19 +15,19 @@ class DiiAssetsStoragesStoragevirtualmachine(OntapModel):
     """DiiAssetsStoragesStoragevirtualmachine information."""
 
     internalVolumeLimit: int = 0
-    internalVolumes: list[str] = Field(default_factory=list)
-    volumes: list[str] = Field(default_factory=list)
+    internalVolumes: list[dict[str, Any]] = Field(default_factory=list)
+    volumes: list[dict[str, Any]] = Field(default_factory=list)
     guidKey: str = ""
-    annotations: list[str] = Field(default_factory=list)
-    storage: str = ""
+    annotations: list[dict[str, Any]] = Field(default_factory=list)
+    storage: dict[str, Any] = Field(default_factory=dict)
     type_: str = Field(default="", validation_alias=AliasChoices("type", "type_"))
     ipSpace: str = ""
     uuid: str = ""
-    capacity: str = ""
-    qtrees: list[str] = Field(default_factory=list)
-    shares: list[str] = Field(default_factory=list)
-    performance: str = ""
-    storagePools: list[str] = Field(default_factory=list)
+    capacity: dict[str, Any] = Field(default_factory=dict)
+    qtrees: list[dict[str, Any]] = Field(default_factory=list)
+    shares: list[dict[str, Any]] = Field(default_factory=list)
+    performance: dict[str, Any] = Field(default_factory=dict)
+    storagePools: list[dict[str, Any]] = Field(default_factory=list)
     simpleName: str = ""
     name: str = ""
     comment: str = ""

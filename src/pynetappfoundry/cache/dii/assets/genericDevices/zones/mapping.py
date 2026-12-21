@@ -20,6 +20,7 @@ DIIASSETSGENERICDEVICESZONE_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="fabric",
+            default={},
         ),
         FieldMapping(
             cache_attr="zoneMembers",

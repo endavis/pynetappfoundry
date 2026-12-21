@@ -6,10 +6,10 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from pynetappfoundry.models._base import AiqumModel
+from pynetappfoundry.models._base import OntapModel
 
 
-class AiqumWorkloadsSummaryConformanceSummary(AiqumModel):
+class AiqumWorkloadsSummaryConformanceSummary(OntapModel):
     """AiqumWorkloadsSummaryConformanceSummary sub-model for conformance_summary."""
 
     conformant_workload_count: int = 0
@@ -17,7 +17,7 @@ class AiqumWorkloadsSummaryConformanceSummary(AiqumModel):
     workload_with_unknown_status_count: int = 0
 
 
-class AiqumWorkloadsSummaryIops(AiqumModel):
+class AiqumWorkloadsSummaryIops(OntapModel):
     """AiqumWorkloadsSummaryIops sub-model for iops."""
 
     available: float = 0.0
@@ -25,21 +25,21 @@ class AiqumWorkloadsSummaryIops(AiqumModel):
     used: float = 0.0
 
 
-class AiqumWorkloadsSummaryPerformanceServiceLevelSummaryPerformanceServiceLevelIops(AiqumModel):
+class AiqumWorkloadsSummaryPerformanceServiceLevelSummaryPerformanceServiceLevelIops(OntapModel):
     """AiqumWorkloadsSummaryPerformanceServiceLevelSummaryPerformanceServiceLevelIops sub-model for iops."""
 
     available: float = 0.0
     used: float = 0.0
 
 
-class AiqumWorkloadsSummaryPerformanceServiceLevelSummaryPerformanceServiceLevelSpace(AiqumModel):
+class AiqumWorkloadsSummaryPerformanceServiceLevelSummaryPerformanceServiceLevelSpace(OntapModel):
     """AiqumWorkloadsSummaryPerformanceServiceLevelSummaryPerformanceServiceLevelSpace sub-model for space."""
 
     available: int = 0
     used: int = 0
 
 
-class AiqumWorkloadsSummaryPerformanceServiceLevelSummaryPerformanceServiceLevel(AiqumModel):
+class AiqumWorkloadsSummaryPerformanceServiceLevelSummaryPerformanceServiceLevel(OntapModel):
     """AiqumWorkloadsSummaryPerformanceServiceLevelSummaryPerformanceServiceLevel sub-model for performance_service_levels."""
 
     conformant_workload_count: str = ""
@@ -56,7 +56,7 @@ class AiqumWorkloadsSummaryPerformanceServiceLevelSummaryPerformanceServiceLevel
     workload_with_unknown_status_count: int = 0
 
 
-class AiqumWorkloadsSummaryPerformanceServiceLevelSummary(AiqumModel):
+class AiqumWorkloadsSummaryPerformanceServiceLevelSummary(OntapModel):
     """AiqumWorkloadsSummaryPerformanceServiceLevelSummary sub-model for performance_service_level_summary."""
 
     managed_workload_count: int = 0
@@ -67,7 +67,7 @@ class AiqumWorkloadsSummaryPerformanceServiceLevelSummary(AiqumModel):
     workloads_with_system_suggested_psls: int = 0
 
 
-class AiqumWorkloadsSummarySpace(AiqumModel):
+class AiqumWorkloadsSummarySpace(OntapModel):
     """AiqumWorkloadsSummarySpace sub-model for space."""
 
     available: int = 0
@@ -75,7 +75,7 @@ class AiqumWorkloadsSummarySpace(AiqumModel):
     used: int = 0
 
 
-class AiqumWorkloadsSummary(AiqumModel):
+class AiqumWorkloadsSummary(OntapModel):
     """AiqumWorkloadsSummary information."""
 
     conformance_summary: AiqumWorkloadsSummaryConformanceSummary = Field(

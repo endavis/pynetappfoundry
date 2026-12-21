@@ -23,6 +23,7 @@ DIIMONITORSMONITOR_MAPPING = TypeMapping(
         FieldMapping(
             cache_attr="metadata_",
             api_path="metadata",
+            default={},
         ),
         FieldMapping(
             cache_attr="resolutionType",

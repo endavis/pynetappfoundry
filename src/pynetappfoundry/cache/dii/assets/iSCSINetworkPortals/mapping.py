@@ -37,6 +37,7 @@ DIIISCSINETWORKPORTAL_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="device",
+            default={},
         ),
         FieldMapping(
             cache_attr="portalGroup",

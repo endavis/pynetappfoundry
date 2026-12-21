@@ -27,6 +27,7 @@ DIIASSETSVIRTUALMACHINESPATH_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="source",
+            default={},
         ),
         FieldMapping(
             cache_attr="isNonRedundant",
@@ -37,6 +38,7 @@ DIIASSETSVIRTUALMACHINESPATH_MAPPING = TypeMapping(
         ),
         FieldMapping(
             cache_attr="target",
+            default={},
         ),
         FieldMapping(
             cache_attr="fabrics",
