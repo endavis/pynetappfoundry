@@ -535,6 +535,21 @@ def test_run_environment_checks_sections(tmp_path: Path) -> None:
     assert [s.title for s in no_caches] == ["SOPS"]
 
 
+def test_run_environment_checks_reports_inactive_perf_patch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pynetappfoundry import _perf_patches
+
+    config = _config(tmp_path, {"inv.toml": INV})
+    monkeypatch.setattr(_perf_patches, "inactive_reason", "module is gone")
+    with patch(INSTALLED, return_value=True):
+        sections = run_environment_checks(config, scope=None, apis=("dii",), clusters={})
+
+    perf = next(s for s in sections if s.title == "Performance")
+    assert perf.results[0].status is CheckStatus.WARNING
+    assert "module is gone" in perf.results[0].label
+
+
 # --- selection by API (#1122) ---
 
 API_SOPS_FILES = {

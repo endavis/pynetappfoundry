@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import functools
+import logging
+import subprocess
+import sys
+from pathlib import Path
 from typing import Any
 
 import pydantic._internal._fields as _pydantic_fields
@@ -13,6 +17,7 @@ from pydantic import BaseModel, Field
 # exercises them, so the import must run before any assertions touch
 # ``_pydantic_fields.takes_validated_data_argument``.
 import pynetappfoundry  # noqa: F401  # import applies the perf patches under test
+from pynetappfoundry import _perf_patches
 
 
 def test_pydantic_takes_validated_data_argument_is_memoized() -> None:
@@ -59,6 +64,73 @@ def test_model_validation_unaffected_by_patch() -> None:
     assert instance.name == "ok"
     assert instance.inner.x == 0
     assert instance.items == []
+
+
+def test_patch_is_active_with_installed_pydantic() -> None:
+    assert _perf_patches.inactive_reason is None
+
+
+def test_missing_module_skips_patch(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "pydantic._internal._fields", None)
+    reason = _perf_patches._patch_pydantic_takes_validated_data_argument()
+    assert reason is not None
+    assert "cannot be imported" in reason
+
+
+def test_missing_attribute_skips_patch(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(_pydantic_fields, "takes_validated_data_argument")
+    reason = _perf_patches._patch_pydantic_takes_validated_data_argument()
+    assert reason is not None
+    assert "is missing" in reason
+
+
+def test_unassignable_module_skips_patch(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Frozen:
+        @property
+        def takes_validated_data_argument(self) -> Any:
+            return lambda factory: True
+
+    monkeypatch.setitem(sys.modules, "pydantic._internal._fields", _Frozen())
+    reason = _perf_patches._patch_pydantic_takes_validated_data_argument()
+    assert reason is not None
+    assert "cannot be wrapped" in reason
+
+
+def test_apply_logs_at_debug_only(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(_perf_patches, "inactive_reason", None)
+    monkeypatch.delattr(_pydantic_fields, "takes_validated_data_argument")
+    with caplog.at_level(logging.DEBUG, logger="pynetappfoundry._perf_patches"):
+        _perf_patches._apply()
+    assert _perf_patches.inactive_reason is not None
+    assert [r.levelno for r in caplog.records] == [logging.DEBUG]
+
+
+def test_nf_help_works_without_pydantic_internal(tmp_path: Path) -> None:
+    """A missing pydantic internal costs speed, not start-up (#1342)."""
+    code = (
+        "import importlib\n"
+        "real = importlib.import_module\n"
+        "def blocked(name, *a, **k):\n"
+        "    if name == 'pydantic._internal._fields':\n"
+        "        raise ImportError('simulated move')\n"
+        "    return real(name, *a, **k)\n"
+        "importlib.import_module = blocked\n"
+        "from pynetappfoundry import _perf_patches\n"
+        "assert _perf_patches.inactive_reason is not None\n"
+        "from pynetappfoundry.cli import nf\n"
+        "nf(['--help'], standalone_mode=False)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "Usage" in result.stdout
 
 
 @pytest.mark.parametrize(

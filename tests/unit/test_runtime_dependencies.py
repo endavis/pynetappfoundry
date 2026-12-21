@@ -47,6 +47,12 @@ def test_pydantic_floor_covers_perf_patches() -> None:
     assert _floor(_runtime()["pydantic"]) >= Version("2.10")
 
 
+def test_pydantic_has_upper_bound() -> None:
+    """The patch touches a private internal, so the next major must be opt-in (#1342)."""
+    specs = {(s.operator, s.version) for s in _runtime()["pydantic"].specifier}
+    assert ("<", "3") in specs
+
+
 def test_doit_in_dev_extra() -> None:
     project = _load()["project"]
     assert isinstance(project, dict)

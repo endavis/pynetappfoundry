@@ -2256,7 +2256,7 @@ requires-dist = [
     { name = "pip-audit", marker = "extra == 'security'", specifier = ">=2.10.1" },
     { name = "pip-licenses", marker = "extra == 'security'", specifier = ">=6.0.1" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=4.7.0" },
-    { name = "pydantic", specifier = ">=2.10" },
+    { name = "pydantic", specifier = ">=2.10,<3" },
     { name = "pymdown-extensions", marker = "extra == 'dev'", specifier = ">=13.1.2" },
     { name = "pyproject-fmt", marker = "extra == 'dev'", specifier = ">=2.31.4" },
     { name = "pyright", marker = "extra == 'dev'", specifier = ">=1.1.414" },
