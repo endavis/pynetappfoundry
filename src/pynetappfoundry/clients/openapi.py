@@ -111,7 +111,11 @@ def ontap_next_page_extractor(response: dict[str, Any]) -> str | None:
 
 
 class PaginationLimitError(Exception):
-    """Raised when paging stops at ``max_pages`` while more data is available.
+    """Raised when a result may be incomplete: paging hit ``max_pages`` with more data available.
+
+    The DII client also raises it when a service ignores ``offset`` (a page repeats
+    the previous one) and when an endpoint without ``offset`` returns a result that
+    looks cut off.
 
     A truncated list must never pass for a complete one. Pass a larger
     ``PaginationConfig(max_pages=...)`` to fetch more, or

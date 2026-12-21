@@ -55,22 +55,61 @@ def _sent(client: DIIAPIClient) -> list[dict[str, Any]]:
 class TestGetAllPages:
     def test_multi_page_concatenation(self) -> None:
         n = DII_PAGE_SIZE
-        client = _make_client(responses=[_page(0, n), _page(n, n), _page(2 * n, 5)])
+        client = _make_client(responses=[_page(0, n), _page(n, n), _page(2 * n, 5), []])
 
         result = client.get_all_pages(PATH, {"vendor": "x"})
 
         assert [r["id"] for r in result] == list(range(2 * n + 5))
         sent = _sent(client)
-        assert [p["offset"] for p in sent] == [0, n, 2 * n]
+        assert [p["offset"] for p in sent] == [0, n, 2 * n, 2 * n + 5]
         assert all(p["limit"] == n and p["vendor"] == "x" for p in sent)
 
-    def test_short_page_stops(self) -> None:
-        client = _make_client(responses=[_page(0, DII_PAGE_SIZE), _page(DII_PAGE_SIZE, 1)])
+    def test_short_page_does_not_stop(self) -> None:
+        client = _make_client(responses=[_page(0, DII_PAGE_SIZE), _page(DII_PAGE_SIZE, 1), []])
 
         result = client.get_all_pages(PATH)
 
         assert len(result) == DII_PAGE_SIZE + 1
+        assert [p["offset"] for p in _sent(client)] == [0, DII_PAGE_SIZE, DII_PAGE_SIZE + 1]
+
+    def test_clamped_page_size_is_followed_to_the_end(self) -> None:
+        pages = [_page(i, 100) for i in range(0, 300, 100)]
+        client = _make_client(responses=[*pages, _page(300, 40), []])
+
+        result = client.get_all_pages(PATH)
+
+        assert [r["id"] for r in result] == list(range(340))
+        sent = _sent(client)
+        assert [p["offset"] for p in sent] == [0, 100, 200, 300, 340]
+        assert all(p["limit"] == DII_PAGE_SIZE for p in sent)
+
+    def test_service_ignoring_offset_raises(self) -> None:
+        client = _make_client(responses=[_page(0, 10), _page(0, 10)])
+
+        with pytest.raises(PaginationLimitError, match="ignore offset") as exc_info:
+            client.get_all_pages(PATH)
+
+        assert exc_info.value.records_fetched == 10
+
+    def test_repeat_after_progress_raises(self) -> None:
+        client = _make_client(responses=[_page(0, 10), _page(10, 10), _page(10, 10)])
+
+        with pytest.raises(PaginationLimitError, match="ignore offset") as exc_info:
+            client.get_all_pages(PATH)
+
+        assert exc_info.value.records_fetched == 20
+
+    def test_last_page_exactly_full_needs_empty_followup(self) -> None:
+        client = _make_client(responses=[_page(0, DII_PAGE_SIZE), []])
+
+        assert len(client.get_all_pages(PATH)) == DII_PAGE_SIZE
         assert len(_sent(client)) == 2
+
+    def test_result_smaller_than_a_page_takes_two_requests(self) -> None:
+        client = _make_client(responses=[_page(0, 3), []])
+
+        assert client.get_all_pages(PATH) == _page(0, 3)
+        assert [p["offset"] for p in _sent(client)] == [0, 3]
 
     def test_empty_page_past_the_end(self) -> None:
         client = _make_client(responses=[_page(0, DII_PAGE_SIZE), []])
@@ -88,12 +127,73 @@ class TestGetAllPages:
         assert result == _page(0, 3)
         assert _sent(client) == [{"vendor": "x"}]
 
-    def test_endpoint_with_only_limit_is_not_paginated(self) -> None:
+    def test_endpoint_with_only_limit_sends_one_request_with_page_size(self) -> None:
         client = _make_client(query_names=["limit"], responses=[_page(0, 3)])
 
-        client.get_all_pages(PATH)
+        result = client.get_all_pages(PATH)
 
-        assert _sent(client) == [{}]
+        assert result == _page(0, 3)
+        assert _sent(client) == [{"limit": DII_PAGE_SIZE}]
+
+    def test_limit_only_list_at_limit_raises(self) -> None:
+        client = _make_client(query_names=["limit"], responses=[_page(0, DII_PAGE_SIZE)])
+
+        with pytest.raises(PaginationLimitError, match="cut off") as exc_info:
+            client.get_all_pages(PATH)
+
+        assert exc_info.value.records_fetched == DII_PAGE_SIZE
+
+    def test_limit_only_list_below_limit_returned(self) -> None:
+        client = _make_client(query_names=["limit"], responses=[_page(0, DII_PAGE_SIZE - 1)])
+
+        assert len(client.get_all_pages(PATH)) == DII_PAGE_SIZE - 1
+
+    def test_limit_only_envelope_total_above_records_raises(self) -> None:
+        client = _make_client(query_names=["limit"], responses=[_envelope("rows", 0, 10, 50)])
+
+        with pytest.raises(PaginationLimitError, match="cut off"):
+            client.get_all_pages(PATH)
+
+    def test_limit_only_envelope_complete_returned_whole(self) -> None:
+        env = _envelope("rows", 0, 10, 10)
+        client = _make_client(query_names=["limit"], responses=[env])
+
+        assert client.get_all_pages(PATH) == env
+
+    def test_limit_only_non_envelope_dict_returned_as_is(self) -> None:
+        client = _make_client(query_names=["limit"], responses=[{"a": 1}])
+
+        assert client.get_all_pages(PATH) == {"a": 1}
+
+    def test_limit_only_caller_limit_sent_as_given(self) -> None:
+        client = _make_client(query_names=["limit"], responses=[_page(0, DII_PAGE_SIZE)])
+
+        result = client.get_all_pages(PATH, {"limit": 7})
+
+        assert len(result) == DII_PAGE_SIZE
+        assert _sent(client) == [{"limit": 7}]
+
+    def test_limit_only_carries_path_params(self) -> None:
+        client = _make_client(query_names=["limit"], responses=[_page(0, 2)])
+
+        client.get_all_pages("/x/{id}", path_params={"id": "5"})
+
+        mock: MagicMock = client.call_endpoint  # type: ignore[assignment]
+        assert mock.call_args.kwargs["path_params"] == {"id": "5"}
+
+    @pytest.mark.parametrize(
+        ("names", "expected"),
+        [
+            (["limit", "offset", "x"], {"limit", "offset"}),
+            (["limit"], {"limit"}),
+            (["offset"], {"offset"}),
+            (["x"], set()),
+        ],
+    )
+    def test_paging_params(self, names: list[str], expected: set[str]) -> None:
+        client = _make_client(query_names=names)
+
+        assert client._paging_params(PATH) == expected
 
     @pytest.mark.parametrize("params", [{"offset": 5}, {"limit": 7}, {"offset": 5, "limit": 7}])
     def test_caller_offset_or_limit_is_single_request(self, params: dict[str, Any]) -> None:
@@ -128,7 +228,7 @@ class TestGetAllPages:
         assert len(_sent(client)) == 3
 
     def test_first_page_short_does_not_warn(self, caplog: pytest.LogCaptureFixture) -> None:
-        client = _make_client(responses=[_page(0, 10)])
+        client = _make_client(responses=[_page(0, 10), []])
 
         with caplog.at_level(logging.WARNING, logger=dii_api.logger.name):
             result = client.get_all_pages(PATH)
@@ -196,6 +296,28 @@ class TestGetAllPagesEnvelope:
 
         assert len(result) == 30
         assert [p["offset"] for p in _sent(client)] == [0, 10, 20]
+
+    def test_first_page_without_total_does_not_stop_on_short_page(self) -> None:
+        # A total-less first page never reaches _page_envelope through get_all_pages
+        # (the envelope shape needs a count), so call it directly.
+        client = _make_client(
+            responses=[_envelope("rows", 10, 3, 999), _envelope("rows", 13, 0, 999)]
+        )
+
+        result = client._page_envelope(PATH, {}, _page(0, 10), {"offset": 0, "rows": _page(0, 10)})
+
+        assert [r["id"] for r in result] == list(range(13))
+        assert [p["offset"] for p in _sent(client)] == [10, 13]
+
+    def test_repeated_envelope_page_raises(self) -> None:
+        client = _make_client(
+            responses=[_envelope("rows", 0, 10, 50), _envelope("rows", 0, 10, 50)]
+        )
+
+        with pytest.raises(PaginationLimitError, match="ignore offset") as exc_info:
+            client.get_all_pages(PATH)
+
+        assert exc_info.value.records_fetched == 10
 
     def test_objectcount_wins_over_count(self) -> None:
         first = _envelope("rows", 0, 10, 99, total_key="objectCount") | {"count": 10}
@@ -290,12 +412,12 @@ class TestGetAllPagesPathParams:
 
     def test_list_pages_all_carry_path_params(self) -> None:
         n = DII_PAGE_SIZE
-        client = _make_client(responses=[_page(0, n), _page(n, 2)])
+        client = _make_client(responses=[_page(0, n), _page(n, 2), []])
 
         result = client.get_all_pages(self.TEMPLATE, path_params={"id": "5"})
 
         assert len(result) == n + 2
-        assert [k["path_params"] for k in self._kwargs(client)] == [{"id": "5"}, {"id": "5"}]
+        assert [k["path_params"] for k in self._kwargs(client)] == [{"id": "5"}] * 3
         extract: MagicMock = client._extract_parameters  # type: ignore[assignment]
         extract.assert_called_with(self.TEMPLATE, "GET")
 
@@ -319,7 +441,7 @@ class TestGetAllPagesPathParams:
         assert self._kwargs(client) == [{"query_params": {}, "path_params": {"id": "5"}}]
 
     def test_no_path_params_key_when_unset(self) -> None:
-        client = _make_client(responses=[_page(0, 2)])
+        client = _make_client(responses=[_page(0, 2), []])
 
         client.get_all_pages(PATH)
 

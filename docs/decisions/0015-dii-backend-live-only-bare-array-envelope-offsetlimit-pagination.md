@@ -40,7 +40,7 @@ Some DII endpoints (`/lake/query/...`, `/monitors/alerts/query`) return an envel
 
 - **Detection** is by content, not endpoint: a dict with `offset`, an integer `count` and exactly one list under `rows`, `results` or `values` (`extract_envelope_records()` in `src/pynetappfoundry/clients/dii/api.py`).
 - **Return contract:** on the paging path `get_all_pages` returns the concatenated records list and drops the envelope metadata. With a caller-supplied `offset`/`limit`, or an endpoint that does not paginate, it returns the raw envelope; `DiiBackend.query()` extracts the records from it.
-- **Stop rule:** stop when `offset + len(records) >= total`, where total is `objectCount`, else `count`. Both are totals (spec description and a live check, 2026-11-09). Fallbacks are an empty page, a short page when no total exists, and `DII_MAX_PAGES`. A short page alone does not stop the loop when a total exists, because the server may clamp the page size.
+- **Stop rule:** stop when `offset + len(records) >= total`, where total is `objectCount`, else `count`. Both are totals (spec description and a live check, 2026-11-09). Fallbacks are an empty page and `DII_MAX_PAGES`. A short page never stops the loop, because the server may clamp the page size (amended by #1325: the no-total short-page stop is gone).
 - **The offset advances by `len(records)`**, so a clamped page skips nothing.
 - **HTTP errors propagate** rather than being swallowed, for example the alert `offset` ceiling of about 1,500 noted in the NetApp MCP docs.
 - `sort` must appear in `tags`/`metrics`; that is the caller's concern.
@@ -103,6 +103,19 @@ See [DataSource usage](../usage/data-source.md).
 
 See [Adding Backends](../development/adding-backends.md) and [Cache Models](../development/cache-models.md#step-3-generating-models).
 
+## Amendment (#1325): bare-array paging advances by the records received
+
+The bare-array loop used `offset = page_number * 500` and stopped on a page shorter than 500, so a service that clamps `limit=500` to a smaller page returned the first page as the whole result. It now follows the envelope rule:
+
+- **Offset and stop:** each request's `offset` is the number of records received so far. Only an empty page ends the loop, so a collection costs one extra request after its last non-empty page (per parent for child mappings). The `DII_MAX_PAGES` error (#1303) is unchanged.
+- **Ignored offset:** a non-empty page equal to the one before it means the service ignores `offset`; the bare-array and envelope loops raise `PaginationLimitError` instead of returning duplicates or looping to the cap.
+- **`limit` without `offset`:** the one GET endpoint declaring `limit` but not `offset` (`/timeseries/groupByAttribute/dataPoints`) gets one request with `limit=500`. It raises `PaginationLimitError` if the result looks cut off (a list with 500 or more records, or an envelope whose total exceeds its records). A caller-supplied `limit` or `offset` stays one request, sent as given.
+- **Neither declared:** an endpoint declaring neither parameter (for example `/lake/query/timeseries`, whose `topN` is a query setting) gets one plain request; a cut-off result cannot be detected there.
+- **Correction:** the issue's claim that the `/lake/query/*` endpoints get a single request with the server default limit of 10 is wrong. `/lake/query/object`, `/lake/query/table` and `/lake/query/tags/values` declare both `limit` and `offset`, so they already paged and sent `limit=500`.
+- **`/count` not used:** a `/count` endpoint exists for 7 collections only, so the loop does not compare against it.
+
+See [Adding a New API Backend](../development/adding-backends.md#pagination).
+
 ## Related Issues
 
 - Issue #600: feat: add DII API backend to DataSource
@@ -118,6 +131,7 @@ See [Adding Backends](../development/adding-backends.md) and [Cache Models](../d
 - Issue #533: feat: DataSource non-ONTAP backends (partially addressed; DII is the first non-ONTAP backend)
 - Issue #618: feat: early validation for where()/typed-DSL + incompatible source mode
 - Issue #1052: bug: DataSource source=auto raises on DII instead of going live (sets `DiiBackend.live_only`)
+- Issue #1325: bug: advance DII bare-array paging by the records received (amendment above)
 - Issue #1003: feat: add DII writes with a read-write API key (the backend stays read-only; writes go through `Mutation`, see [ADR-0039](0039-dii-writes-use-a-separate-read-write-key-client-and-extend-mutation.md))
 
 ## Related Documentation
