@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -1731,7 +1732,7 @@ base_api_path = "/api"
         runner: CliRunner,
         mock_config_dir: Path,
     ) -> None:
-        """--all skips clusters whose filter result is empty, shows only matching ones."""
+        """--all keeps a zero-match cluster, marked "(no matches)" (#1317)."""
         mock_db = MagicMock()
         mock_db.list_clusters.return_value = [
             {"cluster_name": "c1"},
@@ -1758,7 +1759,8 @@ base_api_path = "/api"
 
         assert result.exit_code == 0
         assert "c1:" in result.output
-        assert "c2:" not in result.output
+        assert "c2:" in result.output
+        assert "(no matches)" in result.output
         assert "[]" not in result.output
 
     @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
@@ -1768,7 +1770,7 @@ base_api_path = "/api"
         runner: CliRunner,
         mock_config_dir: Path,
     ) -> None:
-        """--all --json omits clusters with empty filter results entirely."""
+        """--all --json keeps a zero-match cluster as an empty list (#1317)."""
         mock_db = MagicMock()
         mock_db.list_clusters.return_value = [
             {"cluster_name": "c1"},
@@ -1800,9 +1802,9 @@ base_api_path = "/api"
         assert output == {
             "c1": {
                 'nodes["name=node-01"].serial_number': [{"key": "node-01", "value": "SN-node-01"}]
-            }
+            },
+            "c2": {'nodes["name=node-01"].serial_number': []},
         }
-        assert "c2" not in output
 
     @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_filter_no_match_all_clusters_csv(
@@ -1811,7 +1813,7 @@ base_api_path = "/api"
         runner: CliRunner,
         mock_config_dir: Path,
     ) -> None:
-        """--all --csv omits rows for clusters with empty filter results."""
+        """--all --csv gives a zero-match cluster one row with an empty key (#1317)."""
         mock_db = MagicMock()
         mock_db.list_clusters.return_value = [
             {"cluster_name": "c1"},
@@ -1843,7 +1845,7 @@ base_api_path = "/api"
         # "key" column is added after "cluster" for this filter predicate field
         assert lines[0] == 'cluster,key,"nodes[""name=node-01""].serial_number"'
         assert "c1,node-01,SN-node-01" in lines[1:]
-        assert not any(ln.startswith("c2,") for ln in lines[1:])
+        assert "c2,," in lines[1:]
 
     @patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB")
     def test_empty_wildcard_array_skipped(
@@ -1852,7 +1854,7 @@ base_api_path = "/api"
         runner: CliRunner,
         mock_config_dir: Path,
     ) -> None:
-        """Wildcard over an empty array is treated as no match and skipped."""
+        """Wildcard over an empty array keeps the cluster, marked "(no matches)" (#1317)."""
         mock_db = MagicMock()
         mock_db.list_clusters.return_value = [
             {"cluster_name": "c1"},
@@ -1879,4 +1881,167 @@ base_api_path = "/api"
 
         assert result.exit_code == 0
         assert "c1:" in result.output
-        assert "c2:" not in result.output
+        assert "c2:" in result.output
+        assert "(no matches)" in result.output
+
+
+class TestWildcardCsvIdentityJoin:
+    """CSV rows join wildcard fields by item identity, not list index (#1317)."""
+
+    F_OFF = 'vols["state=offline"].size'
+    F_ON = 'vols["state=online"].size'
+
+    @pytest.fixture
+    def runner(self) -> CliRunner:
+        """Create a CLI runner."""
+        return CliRunner()
+
+    @pytest.fixture
+    def mock_config_dir(self, tmp_path: Path) -> Path:
+        """Create a mock config directory."""
+        config_dir = tmp_path / "config"
+        config_dir.mkdir()
+        (config_dir / "settings.toml").write_text("[ontapapi]\n[ontapapi.general]\n")
+        return config_dir
+
+    def _invoke(
+        self,
+        runner: CliRunner,
+        config_dir: Path,
+        dumps: dict[str, dict[str, Any]],
+        args: list[str],
+    ) -> str:
+        lazies = {}
+        for name, dump in dumps.items():
+            lazy = MagicMock()
+            lazy.model_dump.return_value = dump
+            lazies[name] = lazy
+        with patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB") as db_class:
+            db = MagicMock()
+            db.list_clusters.return_value = [{"cluster_name": n} for n in dumps]
+            db.get_lazy.side_effect = lambda n: lazies[n]
+            db_class.return_value = db
+            result = runner.invoke(nf, ["-c", str(config_dir), "data", "query", "--all", *args])
+        assert result.exit_code == 0, result.output
+        return result.output
+
+    def test_two_filters_over_one_list(self, runner: CliRunner, mock_config_dir: Path) -> None:
+        """Items a, b, c land on their own rows with the right cells."""
+        dump = {
+            "vols": [
+                {"name": "a", "state": "online", "size": 1},
+                {"name": "b", "state": "offline", "size": 2},
+                {"name": "c", "state": "online", "size": 3},
+            ]
+        }
+        out = self._invoke(
+            runner, mock_config_dir, {"c1": dump}, [self.F_OFF, self.F_ON, "--format", "csv"]
+        )
+        lines = out.strip().split("\n")[1:]
+        # first appearance: offline field first (b), then online field (a, c)
+        assert lines == ["c1,b,2,", "c1,a,,1", "c1,c,,3"]
+
+    def test_same_name_items_not_merged(self, runner: CliRunner, mock_config_dir: Path) -> None:
+        """Same-named volumes on two SVMs stay separate rows."""
+        dump = {
+            "svms": [
+                {"name": "s1", "vols": [{"name": "v", "size": 1, "used": 10}]},
+                {"name": "s2", "vols": [{"name": "v", "size": 2, "used": 20}]},
+            ]
+        }
+        out = self._invoke(
+            runner,
+            mock_config_dir,
+            {"c1": dump},
+            ["svms[*].vols[*].size", "svms[*].vols[*].used", "--format", "csv"],
+        )
+        lines = out.strip().split("\n")[1:]
+        assert lines == ["c1,s1/v,1,10", "c1,s2/v,2,20"]
+
+    def test_duplicate_names_in_flat_list(self, runner: CliRunner, mock_config_dir: Path) -> None:
+        """Duplicate names in one flat list are not multiplied."""
+        dump = {"vols": [{"name": "v", "size": 1, "used": 5}, {"name": "v", "size": 2, "used": 6}]}
+        out = self._invoke(
+            runner,
+            mock_config_dir,
+            {"c1": dump},
+            ["vols[*].size", "vols[*].used", "--format", "csv"],
+        )
+        assert out.strip().split("\n")[1:] == ["c1,v,1,5", "c1,v,2,6"]
+
+    def test_same_name_items_selected_by_different_filters(
+        self, runner: CliRunner, mock_config_dir: Path
+    ) -> None:
+        """Two same-named items picked by different filters are not joined on the name."""
+        dump = {
+            "vols": [
+                {"name": "v", "state": "online", "size": 1},
+                {"name": "v", "state": "offline", "size": 2},
+            ]
+        }
+        out = self._invoke(
+            runner, mock_config_dir, {"c1": dump}, [self.F_OFF, self.F_ON, "--format", "csv"]
+        )
+        assert out.strip().split("\n")[1:] == ["c1,v,2,", "c1,v,,1"]
+
+    def test_zero_match_cluster_vs_not_queried(
+        self, runner: CliRunner, mock_config_dir: Path
+    ) -> None:
+        """A zero-match cluster is kept (empty key row, []); an absent one is not."""
+        dumps: dict[str, dict[str, Any]] = {
+            "c1": {"vols": [{"name": "a", "state": "online", "size": 1}]},
+            "c2": {"vols": []},
+        }
+        csv_out = self._invoke(runner, mock_config_dir, dumps, [self.F_ON, "--format", "csv"])
+        assert csv_out.strip().split("\n")[1:] == ["c1,a,1", "c2,,"]
+        json_out = json.loads(
+            self._invoke(runner, mock_config_dir, dumps, [self.F_ON, "--format", "json"])
+        )
+        assert json_out["c2"] == {self.F_ON: []}
+        assert "c3" not in json_out
+
+    def test_all_empty_still_errors(self, runner: CliRunner, mock_config_dir: Path) -> None:
+        """No cluster with any value keeps the 'No results found.' error."""
+        with patch("pynetappfoundry.cli.commands.data.query.ClusterMetadataDB") as db_class:
+            lazy = MagicMock()
+            lazy.model_dump.return_value = {"vols": []}
+            db = MagicMock()
+            db.list_clusters.return_value = [{"cluster_name": "c1"}]
+            db.get_lazy.return_value = lazy
+            db_class.return_value = db
+            result = runner.invoke(
+                nf, ["-c", str(mock_config_dir), "data", "query", "--all", self.F_ON]
+            )
+        assert result.exit_code != 0
+        assert "No results found" in result.output
+
+    def test_table_output_does_not_pair_fields(
+        self, runner: CliRunner, mock_config_dir: Path
+    ) -> None:
+        """Default output lists each field's records separately."""
+        dump = {
+            "vols": [
+                {"name": "a", "state": "online", "size": 1},
+                {"name": "b", "state": "offline", "size": 2},
+            ]
+        }
+        out = self._invoke(runner, mock_config_dir, {"c1": dump}, [self.F_OFF, self.F_ON])
+        assert "a: 1" in out
+        assert "b: 2" in out
+
+    def test_output_csv_fallback_without_identities(self) -> None:
+        """With identities=None, identity is key + nth occurrence."""
+        from pynetappfoundry.cli.commands.data.query import _output_csv
+
+        results = {
+            "c1": {
+                "f1[*]": [{"key": "v", "value": 1}, {"key": "v", "value": 2}],
+                "f2[*]": [
+                    {"key": "v", "value": 10},
+                    {"key": "v", "value": 20},
+                    {"key": "w", "value": 30},
+                ],
+            }
+        }
+        out = _output_csv(results, ("f1[*]", "f2[*]"))
+        assert out.split("\r\n")[1:] == ["c1,v,1,10", "c1,v,2,20", "c1,w,,30"]

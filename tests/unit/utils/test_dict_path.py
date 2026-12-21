@@ -13,6 +13,7 @@ from pynetappfoundry.utils.dict_path import (
     get_dotted_item,
     get_nested_value,
     get_nested_value_with_identifiers,
+    get_nested_value_with_identity,
     set_nested_value,
 )
 
@@ -1022,3 +1023,49 @@ class TestIdentifiersLabelling:
             "Path 'a.b' has no wildcard [*] or filter predicate segment; "
             "use get_nested_value() instead."
         )
+
+
+class TestGetNestedValueWithIdentity:
+    """Tests for get_nested_value_with_identity()."""
+
+    def test_flat_wildcard_identity(self) -> None:
+        data = {"vols": [{"name": "a", "size": 1}, {"name": "b", "size": 2}]}
+        assert get_nested_value_with_identity(data, "vols[*].size") == [
+            ("a", (("vols", 0),), 1),
+            ("b", (("vols", 1),), 2),
+        ]
+
+    def test_filter_keeps_original_index(self) -> None:
+        data = {"vols": [{"name": "a", "s": "on"}, {"name": "b", "s": "off"}]}
+        assert get_nested_value_with_identity(data, 'vols["s=off"].name') == [
+            ("b", (("vols", 1),), "b")
+        ]
+
+    def test_same_name_items_have_distinct_identities(self) -> None:
+        data = {"vols": [{"name": "v", "size": 1}, {"name": "v", "size": 2}]}
+        out = get_nested_value_with_identity(data, "vols[*].size")
+        assert [o[0] for o in out] == ["v", "v"]
+        assert out[0][1] != out[1][1]
+
+    def test_nested_identity_includes_parent(self) -> None:
+        data = {
+            "svms": [
+                {"name": "s1", "vols": [{"name": "v", "size": 1}]},
+                {"name": "s2", "vols": [{"name": "v", "size": 2}]},
+            ]
+        }
+        out = get_nested_value_with_identity(data, "svms[*].vols[*].size")
+        assert out == [
+            ("s1/v", (("svms", 0), ("svms[0].vols", 0)), 1),
+            ("s2/v", (("svms", 1), ("svms[1].vols", 0)), 2),
+        ]
+
+    def test_different_arrays_never_share_identity(self) -> None:
+        data = {"a": [{"name": "x"}], "b": [{"name": "x"}]}
+        ia = get_nested_value_with_identity(data, "a[*].name")[0][1]
+        ib = get_nested_value_with_identity(data, "b[*].name")[0][1]
+        assert ia != ib
+
+    def test_identifiers_wrapper_matches(self) -> None:
+        data = {"vols": [{"name": "a", "size": 1}]}
+        assert get_nested_value_with_identifiers(data, "vols[*].size") == [("a", 1)]

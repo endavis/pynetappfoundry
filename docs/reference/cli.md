@@ -891,8 +891,11 @@ nf data query -C cluster1 nodes[*].name --format json
 # CSV output (no identifier column for plain, non-wildcard fields)
 nf data query --all cloud.provider cloud.region --format csv
 
-# CSV with wildcards: a "key" column is added after "cluster", sourced
-# from the first wildcard/filter field when there are several
+# CSV with wildcards: a "key" column is added after "cluster" and there is
+# one row per item. Fields are joined by item identity (which array and
+# position), not by key or list index; an item matched by only some fields
+# gets empty cells for the others. A cluster that matched nothing gets one
+# row with an empty key (JSON shows "field": [])
 nf data query -C cluster1 nodes[*].name nodes[*].serial_number --format csv
 
 # Filter predicate (select items by field value) -- matches are labelled
