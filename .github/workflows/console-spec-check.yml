@@ -1,0 +1,93 @@
+name: Console Spec Check
+
+# Rebuilds the committed Console OpenAPI specification from the upstream commit its
+# lock file pins and fails when the result differs (#1327). The task clones the
+# public NetAppDocs repository, so it stays out of `doit code_check` and ci.yml,
+# which run offline.
+
+on:
+  schedule:
+    - cron: "29 5 * * 1"  # Mondays at 05:29 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: console-spec-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - id: pv
+        uses: ./.github/actions/python-versions
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ steps.pv.outputs.newest }}
+
+      - name: Point uv at the installed Python
+        env:
+          PYTHON_VERSION: ${{ steps.pv.outputs.newest }}
+        run: echo "UV_PYTHON=${PYTHON_VERSION}" >> "$GITHUB_ENV"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "latest"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        run: uv sync --all-extras --dev
+
+      # Fails the job when uv runs another Python than the one requested
+      # above (#1261). Assumes the requested version is in X.Y form.
+      - name: Check the Python version
+        shell: bash
+        run: >-
+          uv run python -c 'import os, sys;
+          v = "%d.%d" % sys.version_info[:2];
+          want = os.environ["UV_PYTHON"];
+          print("uv runs Python " + v + ", requested " + want);
+          sys.exit(0 if v == want else 1)'
+
+      - name: Check the Console specification against its pinned commit
+        run: uv run doit console_openapi_check
+
+      - name: Open or update failure issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          today="$(date -u +%Y-%m-%d)"
+          existing="$(gh issue list --state open --label automated --json number,title \
+            --jq '[.[] | select(.title | contains("Console spec check failed"))][0].number // empty')"
+          {
+            echo "The scheduled \`doit console_openapi_check\` failed on \`main\`."
+            echo
+            echo "- Run: ${RUN_URL}"
+            echo "- Seen: ${today} (UTC)"
+            echo
+            echo "The task rebuilds the Console specification from the commit pinned in"
+            echo "\`tools/console_openapi/generated/console_openapi.lock.json\` and compares it with the"
+            echo "committed files. The run log says whether the build failed (for example the upstream"
+            echo "repository or the pinned commit is unreachable) or the output differs. Close this issue"
+            echo "once the check passes again."
+          } > "${RUNNER_TEMP}/console-spec-issue-body.md"
+          if [ -n "${existing}" ]; then
+            gh issue comment "${existing}" \
+              --body "Still failing as of ${today} (UTC). Run: ${RUN_URL}"
+          else
+            gh issue create --title "🚨 Console spec check failed on main" \
+              --label automated --label needs-triage \
+              --assignee "${OWNER}" \
+              --body-file "${RUNNER_TEMP}/console-spec-issue-body.md"
+          fi

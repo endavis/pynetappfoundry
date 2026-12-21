@@ -225,7 +225,8 @@ for the rationale.
 # tools/doit/console_openapi_tasks.py is updated).
 doit console_models
 
-# Determinism guard: regenerate and assert the diff is empty.
+# Determinism guard: regenerate and assert the diff is empty. It refuses to run
+# on uncommitted changes under the tree and restores the tree afterwards (#1327).
 doit console_models_check
 ```
 

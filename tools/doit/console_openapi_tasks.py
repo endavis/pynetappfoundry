@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import shutil
+import sys
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
+
+from tools.doit.drift_guard import DirtyTreeError, path_status, regeneration_guard
 
 
 def _run_refresh(ref: str) -> list[list[str]]:
@@ -42,21 +46,71 @@ def task_console_openapi_refresh() -> dict[str, Any]:
     }
 
 
-def task_console_openapi_check() -> dict[str, Any]:
-    """Verify the checked-in spec matches a fresh build.
+_CONSOLE_GENERATED_DIR = Path("tools/console_openapi/generated")
+_CONSOLE_LOCKFILE = _CONSOLE_GENERATED_DIR / "console_openapi.lock.json"
 
-    This task performs a network git-clone of the upstream docs repo and
-    a full rebuild, so it is **not** wired into ``doit code_check`` (which is
-    designed to run quickly and offline). Run it explicitly in CI.
+
+def _pinned_ref(lockfile: Path | None = None) -> str:
+    """Return the commit SHA the committed spec was built from, read from the lock file."""
+    from tools.console_openapi.lockfile import Lockfile
+
+    return Lockfile.read(lockfile or _CONSOLE_LOCKFILE).resolved_sha
+
+
+def _build_console_spec(ref: str) -> None:
+    """Rebuild the spec and lock file in place from upstream at *ref*."""
+    import subprocess  # nosec B404  # subprocess is required for doit tasks
+
+    subprocess.run(_run_refresh(ref)[0], check=True)
+
+
+def _check_paths_unchanged(
+    generate: Callable[[], object], paths: Sequence[Path], task: str, fix: str
+) -> bool:
+    """Run *generate*, fail if git sees a change under *paths*, then restore them.
+
+    Refuses to start, touching nothing, when *paths* hold uncommitted changes, and
+    restores them in ``finally`` however *generate* ends (#1327).  Returns False,
+    printing why, on a refusal or on drift; an error from *generate* propagates.
     """
-    out = Path("tools/console_openapi/generated/console_openapi.yaml")
-    return {
-        "actions": [
-            ["uv", "run", "python", "-m", "tools.console_openapi.cli", "build", "--out", str(out)],
-            ["git", "--no-pager", "diff", "--exit-code", "--", str(out.parent)],
-        ],
-        "verbosity": 2,
-    }
+    try:
+        with regeneration_guard(paths, task):
+            generate()
+            drift = path_status(paths)
+    except DirtyTreeError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return False
+    if drift:
+        print(f"Generated Console files differ from the committed tree:\n{drift}", file=sys.stderr)
+        print(f"Run '{fix}' and commit the result.", file=sys.stderr)
+        return False
+    print(f"{task}: the committed files match a fresh build.")
+    return True
+
+
+def task_console_openapi_check() -> dict[str, Any]:
+    """Verify the checked-in spec matches a build from the commit its lock file pins.
+
+    Reads the commit from ``console_openapi.lock.json``, rebuilds the spec from it
+    and fails if git sees a change under ``tools/console_openapi/generated/``, then
+    restores that directory.  It refuses to run while the directory holds
+    uncommitted changes.  A build from the pin is reproducible; a build from
+    ``main`` is not, so upstream edits never fail this check (#1327).
+
+    This task performs a network git-clone of the upstream docs repo and a full
+    rebuild, so it is **not** wired into ``doit code_check`` (which is designed to
+    run quickly and offline).  The scheduled ``console-spec-check`` workflow runs it.
+    """
+
+    def check() -> bool:
+        return _check_paths_unchanged(
+            lambda: _build_console_spec(_pinned_ref()),
+            [_CONSOLE_GENERATED_DIR],
+            "console_openapi_check",
+            "doit console_openapi_refresh --ref=<sha>",
+        )
+
+    return {"actions": [check], "verbosity": 2}
 
 
 def task_console_openapi_fragments() -> dict[str, Any]:
@@ -183,13 +237,20 @@ def task_console_models_check() -> dict[str, Any]:
     Like ``console_openapi_check``, this task is the determinism guard for
     the generated tree: it regenerates the output and fails if git reports
     any change under it, whether a modified, deleted or new untracked file
-    (#825). It is **not** wired into ``doit code_check``, which stays fast; the
-    ``console-models`` job in CI runs it on every pull request.
+    (#825).  It refuses to run while the tree holds uncommitted changes and
+    restores it afterwards (#1327). It is **not** wired into ``doit code_check``, which
+    stays fast; the ``console-models`` job in CI runs it on every pull request.
     """
-    return {
-        "actions": [_generate_console_models, _check_models_unchanged],
-        "verbosity": 2,
-    }
+
+    def check() -> bool:
+        return _check_paths_unchanged(
+            _generate_console_models,
+            [_CONSOLE_MODELS_DIR],
+            "console_models_check",
+            "doit console_models",
+        )
+
+    return {"actions": [check], "verbosity": 2}
 
 
 # --- Typed client operations from the Console OpenAPI spec (#735) ------------
@@ -241,36 +302,18 @@ def task_console_client() -> dict[str, Any]:
 def task_console_client_check() -> dict[str, Any]:
     """Verify the checked-in Console client operations match a fresh codegen run.
 
-    Regenerates the output and fails if git reports any change under it. Like
+    Regenerates the output and fails if git reports any change under it, then
+    restores the tree; it refuses to run on uncommitted changes (#1327). Like
     ``console_models_check`` it is not wired into ``doit code_check``; the
     ``console-models`` job in CI runs it on every pull request.
     """
 
     def check() -> bool:
-        return _check_models_unchanged(_CONSOLE_CLIENT_DIR)
+        return _check_paths_unchanged(
+            _generate_console_client,
+            [_CONSOLE_CLIENT_DIR],
+            "console_client_check",
+            "doit console_client",
+        )
 
-    return {
-        "actions": [_generate_console_client, check],
-        "verbosity": 2,
-    }
-
-
-def _check_models_unchanged(models_dir: Path = _CONSOLE_MODELS_DIR) -> bool:
-    """Return False, printing the changes, if git sees any change under *models_dir*.
-
-    ``git diff`` only sees tracked files, so a new module from the generator
-    would pass it. ``git status --porcelain --untracked-files=all`` also
-    lists untracked files.
-    """
-    import subprocess  # nosec B404  # subprocess is required for doit tasks
-
-    result = subprocess.run(
-        ["git", "status", "--porcelain", "--untracked-files=all", "--", str(models_dir)],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    if result.stdout:
-        print(f"Generated Console models differ from the committed tree:\n{result.stdout}")
-        return False
-    return True
+    return {"actions": [check], "verbosity": 2}
