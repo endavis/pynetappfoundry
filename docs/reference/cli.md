@@ -227,8 +227,10 @@ the ONTAP CLI path per cluster (Azure and GCP always use the CLI path); see [Rep
 says so, and `Unknown` otherwise.
 
 `space-usage` totals every provider found (Azure and AWS first, then GCP, on-prem and any other).
-An offline volume's used space is unknown and left blank, not counted as zero, and the `% Used` totals
-are summed used over summed provisioned, not an average of per-volume percentages.
+`Cluster Type` comes from the node model or serial: `CVO` or `CVO HA` for cloud nodes, `On-prem` or
+`On-prem HA` otherwise. An offline volume's used space is unknown and left blank, not counted as zero.
+The `% Used` totals are summed used over the summed provisioned space of volumes whose used space is
+known (the `Provisioned (Used Known) TiB` column), not an average of per-volume percentages.
 
 ### events
 

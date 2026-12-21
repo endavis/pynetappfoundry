@@ -10,7 +10,11 @@ import openpyxl
 import pytest
 from openpyxl.workbook import Workbook
 
-from pynetappfoundry.cli.commands.reports.space_usage import SpaceUsageReport, _criterion
+from pynetappfoundry.cli.commands.reports.space_usage import (
+    SpaceUsageReport,
+    _cluster_type,
+    _criterion,
+)
 from pynetappfoundry.models.ontap.cluster.nodes.model import (
     OntapNodeResponse,
     OntapNodeResponseHa,
@@ -36,9 +40,11 @@ def _make_volume(
     )
 
 
-def _make_node(*, name: str = "node1", ha_enabled: bool = False) -> OntapNodeResponse:
-    """Create a test node model."""
-    return OntapNodeResponse(name=name, ha=OntapNodeResponseHa(enabled=ha_enabled))
+def _make_node(
+    *, name: str = "node1", ha_enabled: bool = False, model: str = "CDvM200"
+) -> OntapNodeResponse:
+    """Create a test node model; the default model is a Cloud Volumes ONTAP one."""
+    return OntapNodeResponse(name=name, model_=model, ha=OntapNodeResponseHa(enabled=ha_enabled))
 
 
 @pytest.fixture
@@ -201,8 +207,16 @@ _PERCENT_ROW = (
     '=IF(OR([[#This Row],[Used TiB]]="",[[#This Row],[Provisioned (Licensing) TiB]]=0),"",'
     "[[#This Row],[Used TiB]]/[[#This Row],[Provisioned (Licensing) TiB]] * 100)"
 )
-_WEIGHTED_TOTAL = (
-    "=IFERROR(SUBTOTAL(109,[Used TiB])/SUBTOTAL(109,[Provisioned (Licensing) TiB]) * 100,0)"
+_VOLUMES_WEIGHTED_TOTAL = (
+    "=IFERROR(SUBTOTAL(109,[Used TiB])/"
+    'SUMIFS(volume_table[Provisioned (Licensing) TiB],volume_table[Used TiB],"<>") * 100,0)'
+)
+_USAGE_WEIGHTED_TOTAL = (
+    "=IFERROR(SUBTOTAL(109,[Used TiB])/SUBTOTAL(109,[Provisioned (Used Known) TiB]) * 100,0)"
+)
+_USAGE_PERCENT_ROW = (
+    '=IF([[#This Row],[Provisioned (Used Known) TiB]]=0,"",'
+    "[[#This Row],[Used TiB]]/[[#This Row],[Provisioned (Used Known) TiB]] * 100)"
 )
 
 
@@ -427,7 +441,7 @@ class TestVolumesSheet:
         for col in "ABCDEFGHIJKLM":
             assert ws[f"{col}5"].value is None
         # The % Used total is summed used over summed provisioned, not an average of rows.
-        assert ws["P5"].value == _WEIGHTED_TOTAL
+        assert ws["P5"].value == _VOLUMES_WEIGHTED_TOTAL
 
     def test_percent_used_header(self, ws: Any) -> None:
         """The Volumes header is '% Used', matching the Usage Breakdown sheet (#1158)."""
@@ -552,7 +566,7 @@ class TestUsageSheet:
         ws = wb["Usage Breakdown"]
         assert ws["I2"].value == "RW"
         assert ws["A3"].value is None
-        assert ws.tables["usage_table"].ref == "A1:L3"
+        assert ws.tables["usage_table"].ref == "A1:M3"
 
     def test_sumifs_formulas(self, ws: Any) -> None:
         last = 4  # three volume rows, last data row on the Volumes sheet
@@ -568,7 +582,7 @@ class TestUsageSheet:
 
     def test_table(self, ws: Any) -> None:
         table = ws.tables["usage_table"]
-        assert table.ref == "A1:L5"
+        assert table.ref == "A1:M5"
         assert table.totalsRowCount == 1
         assert table.autoFilter is not None
         assert table.tableStyleInfo.name == "TableStyleMedium9"
@@ -578,11 +592,11 @@ class TestUsageSheet:
         assert by_name["% Used"] == "custom"
         assert ws["J5"].value == "=SUBTOTAL(109,[Provisioned (Licensing) TiB])"
         assert ws["K5"].value == "=SUBTOTAL(109,[Used TiB])"
-        assert ws["L5"].value == _WEIGHTED_TOTAL
+        assert ws["L5"].value == _USAGE_WEIGHTED_TOTAL
 
     def test_percent_used_column_is_calculated(self, ws: Any) -> None:
         for row in (2, 3, 4):
-            assert ws[f"L{row}"].value == _PERCENT_ROW
+            assert ws[f"L{row}"].value == _USAGE_PERCENT_ROW
 
     def test_conditional_format_is_on_percent_used_column(self, ws: Any) -> None:
         # Data rows only (three here), not the table's totals row (#1158).
@@ -645,14 +659,16 @@ class TestTotalsSheet:
         assert widths["B"] == pytest.approx(32.28515625, abs=_TOL)
         assert widths["C"] == pytest.approx(14.7109375, abs=_TOL)
         assert widths["D"] == pytest.approx(13.7109375, abs=_TOL)
-        # Only the four table columns are sized.
-        assert set(widths) == {"A", "B", "C", "D"}
+        assert widths["E"] == pytest.approx(30.7109375, abs=_TOL)
+        # Only the five table columns are sized.
+        assert set(widths) == {"A", "B", "C", "D", "E"}
         # openpyxl groups adjacent equal-width columns into one min..max entry.
         assert [(d.min, d.max) for d in ws.column_dimensions.values()] == [
             (1, 1),
             (2, 2),
             (3, 3),
             (4, 4),
+            (5, 5),
         ]
 
     @pytest.mark.parametrize(
@@ -678,7 +694,8 @@ class TestTotalsSheet:
         assert ws[f"A{row}"].value == label
         assert ws[f"B{row}"].value == f"=SUMIFS(usage_table[Provisioned (Licensing) TiB],{crit}"
         assert ws[f"C{row}"].value == f"=SUMIFS(usage_table[Used TiB],{crit}"
-        assert ws[f"D{row}"].value == f"=IFERROR($C${row}/$B${row}, 0)"
+        assert ws[f"E{row}"].value == f"=SUMIFS(usage_table[Provisioned (Used Known) TiB],{crit}"
+        assert ws[f"D{row}"].value == f"=IFERROR($C${row}/$E${row}, 0)"
         assert ws[f"B{row}"].number_format == "0.00000"
         assert ws[f"C{row}"].number_format == "0.00000"
         assert ws[f"D{row}"].number_format == "0.00%"
@@ -691,7 +708,8 @@ class TestTotalsSheet:
         assert ws[f"A{row}"].value == label
         assert ws[f"B{row}"].value == f"=SUM($B{first}:$B{last})"
         assert ws[f"C{row}"].value == f"=SUM($C{first}:$C{last})"
-        assert ws[f"D{row}"].value == f"=IFERROR($C${row}/$B${row}, 0)"
+        assert ws[f"E{row}"].value == f"=SUM($E{first}:$E{last})"
+        assert ws[f"D{row}"].value == f"=IFERROR($C${row}/$E${row}, 0)"
         assert ws[f"B{row}"].number_format == "0.00000"
         assert ws[f"C{row}"].number_format == "0.00000"
         assert ws[f"D{row}"].number_format == "0.00%"
@@ -737,7 +755,7 @@ class TestOtherProviders:
         per_cluster = [
             *_default_per_cluster(),
             ([_make_node()], [_make_volume()]),
-            ([_make_node()], [_make_volume()]),
+            ([_make_node(model="AFF-A400")], [_make_volume()]),
         ]
         with (
             patch(f"{_MOD}.QuerySet") as mock_qs_cls,
@@ -750,7 +768,7 @@ class TestOtherProviders:
         assert "On-prem Totals" in labels
         gcp_row = labels.index("GCP CVO RW") + 1
         assert 'usage_table[Cloud],"gcp"' in ws[f"B{gcp_row}"].value
-        onprem_row = labels.index("On-prem CVO RW") + 1
+        onprem_row = labels.index("On-prem RW") + 1
         assert 'usage_table[Cloud],""' in ws[f"B{onprem_row}"].value
 
 
@@ -780,3 +798,70 @@ class TestOfflineVolumeSheet:
         ):
             wb, _ = _generate(mock_qs_cls, mock_config, sample_clusters, per_cluster)
         assert wb["Volumes"]["O2"].value is None
+
+
+class TestClusterTypeFromNodes:
+    """The cluster type comes from the node model or serial, not from a CVO assumption."""
+
+    @pytest.mark.parametrize(
+        ("nodes", "expected"),
+        [
+            ([_make_node()], "CVO"),
+            ([_make_node(ha_enabled=True), _make_node(name="n2", ha_enabled=True)], "CVO HA"),
+            ([_make_node(model="FAS8200")], "On-prem"),
+            (
+                [
+                    _make_node(model="AFF-A400", ha_enabled=True),
+                    _make_node(name="n2", model="AFF-A400", ha_enabled=True),
+                ],
+                "On-prem HA",
+            ),
+            ([_make_node(model="")], "On-prem"),
+        ],
+    )
+    def test_cluster_type(self, nodes: list[Any], expected: str) -> None:
+        assert _cluster_type(nodes) == expected
+
+    def test_on_prem_totals_rows_are_labelled_on_prem(
+        self, mock_config: MagicMock, sample_clusters: dict[str, dict[str, Any]]
+    ) -> None:
+        sample_clusters["cluster1"]["cloud"] = ""
+        per_cluster = [([_make_node(model="AFF-A400")], [_make_volume()])]
+        with (
+            patch(f"{_MOD}.QuerySet") as mock_qs_cls,
+            patch(f"{_MOD}.ONTAPAPIClient"),
+        ):
+            wb, _ = _generate(mock_qs_cls, mock_config, sample_clusters, per_cluster)
+        ws = wb["Totals"]
+        labels = [ws[f"A{r}"].value for r in range(2, ws.max_row + 1)]
+        assert "On-prem RW" in labels
+        assert not any(label and "CVO" in label and "On-prem" in label for label in labels)
+        assert wb["Volumes"]["I2"].value == "On-prem"
+        assert wb["Usage Breakdown"]["H2"].value == "On-prem"
+
+
+class TestKnownUsageDenominator:
+    """Volumes with unknown used space stay out of the percentage's denominator."""
+
+    def test_usage_sheet_sums_provisioned_only_where_used_is_known(
+        self, mock_config: MagicMock, sample_clusters: dict[str, dict[str, Any]]
+    ) -> None:
+        per_cluster = [
+            (
+                [_make_node()],
+                [
+                    _make_volume(name="on", size=_TIB, space_used=_TIB // 2),
+                    _make_volume(name="off", size=_TIB, state="offline"),
+                ],
+            )
+        ]
+        with (
+            patch(f"{_MOD}.QuerySet") as mock_qs_cls,
+            patch(f"{_MOD}.ONTAPAPIClient"),
+        ):
+            wb, _ = _generate(mock_qs_cls, mock_config, sample_clusters, per_cluster)
+        formula = wb["Usage Breakdown"]["M2"].value
+        assert formula.startswith('=SUMIFS(Volumes!$N$2:$N$3,Volumes!$O$2:$O$3,"<>",')
+        totals = wb["Totals"]
+        assert totals["E2"].value.startswith("=SUMIFS(usage_table[Provisioned (Used Known) TiB],")
+        assert totals["D2"].value == "=IFERROR($C$2/$E$2, 0)"

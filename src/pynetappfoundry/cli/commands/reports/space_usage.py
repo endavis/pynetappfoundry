@@ -16,12 +16,14 @@ import click
 import xlsxwriter
 import xlsxwriter.utility
 
+from pynetappfoundry.cache.ontap.cluster.traits.mapping import compute_is_cloud
 from pynetappfoundry.cli.decorators import with_config
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_error, print_info, print_success
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.core.models import ClusterConfig
+from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
 from pynetappfoundry.query import QuerySet
 from pynetappfoundry.utils.size import approximate_size_specific
 
@@ -45,10 +47,24 @@ _PERCENT_FORMULA = (
     '=IF(OR([@[Used TiB]]="",[@[Provisioned (Licensing) TiB]]=0),"",'
     "[@[Used TiB]]/[@[Provisioned (Licensing) TiB]] * 100)"
 )
+_KNOWN_COL = "Provisioned (Used Known) TiB"
+_CLUSTER_TYPES = ("CVO", "CVO HA", "On-prem", "On-prem HA")
 # Percent of the summed values, not the average of per-row percentages (rows differ in size).
-_WEIGHTED_PERCENT_TOTAL = (
-    "=IFERROR(SUBTOTAL(109,[Used TiB])/SUBTOTAL(109,[Provisioned (Licensing) TiB]) * 100,0)"
+# The denominator leaves out volumes whose used space is unknown (offline, blank).
+_WEIGHTED_PERCENT_TOTAL = f"=IFERROR(SUBTOTAL(109,[Used TiB])/SUBTOTAL(109,[{_KNOWN_COL}]) * 100,0)"
+_VOLUMES_PERCENT_TOTAL = (
+    "=IFERROR(SUBTOTAL(109,[Used TiB])/"
+    'SUMIFS(volume_table[Provisioned (Licensing) TiB],volume_table[Used TiB],"<>") * 100,0)'
 )
+
+
+def _cluster_type(nodes: list[Any]) -> str:
+    """Return CVO or CVO HA for cloud nodes (by model or serial), else On-prem or On-prem HA."""
+    is_cloud = compute_is_cloud(ClusterTraits(), {"OntapNodeResponse": nodes}).is_cloud
+    is_ha = len(nodes) > 1 and nodes[0].ha.enabled
+    if is_cloud:
+        return "CVO HA" if is_ha else "CVO"
+    return "On-prem HA" if is_ha else "On-prem"
 
 
 class SpaceUsageReport:
@@ -117,6 +133,8 @@ class SpaceUsageReport:
                 self.divisions[div][bu][app][env][subapp][cloud][region] = {
                     "CVO HA": {"RW": False, "DP": False},
                     "CVO": {"RW": False, "DP": False},
+                    "On-prem HA": {"RW": False, "DP": False},
+                    "On-prem": {"RW": False, "DP": False},
                 }
 
     def gather_data(self) -> None:
@@ -135,7 +153,7 @@ class SpaceUsageReport:
                 nodes: list[OntapNodeResponse] = QuerySet(
                     OntapNodeResponse, client, config=self.config
                 ).all()
-                cluster_type = "CVO HA" if len(nodes) > 1 and nodes[0].ha.enabled else "CVO"
+                cluster_type = _cluster_type(nodes)
 
                 # Get volumes (exclude SVM root volumes)
                 volumes: list[OntapVolume] = (
@@ -235,7 +253,7 @@ class SpaceUsageReport:
             {
                 "header": percentused_header,
                 "formula": percentused_formula,
-                "total_function": _WEIGHTED_PERCENT_TOTAL,
+                "total_function": _VOLUMES_PERCENT_TOTAL,
                 "format": self.cell_format_number,
             },
         ]
@@ -291,9 +309,11 @@ class SpaceUsageReport:
         """Build the Usage Breakdown worksheet with SUMIFS formulas."""
         provision_col_header = "Provisioned (Licensing) TiB"
         used_col_header = "Used TiB"
-        numbers_format = [provision_col_header, used_col_header, "% Used"]
+        numbers_format = [provision_col_header, used_col_header, "% Used", _KNOWN_COL]
 
-        percentused_formula = _PERCENT_FORMULA
+        percentused_formula = (
+            f'=IF([@[{_KNOWN_COL}]]=0,"",[@[{used_col_header}]]/[@[{_KNOWN_COL}]] * 100)'
+        )
         columns: list[dict[str, Any]] = [
             {"header": "Division", "total_string": ""},
             {"header": "BU", "total_string": ""},
@@ -312,6 +332,7 @@ class SpaceUsageReport:
                 "total_function": _WEIGHTED_PERCENT_TOTAL,
                 "format": self.cell_format_number,
             },
+            {"header": _KNOWN_COL, "total_function": "sum"},
         ]
 
         volume_last_row = len(self.volume_data) + 1
@@ -363,6 +384,7 @@ class SpaceUsageReport:
                                                         f"=SUMIFS(Volumes!$N$2:$N${volume_last_row},{func_filter}",
                                                         f"=SUMIFS(Volumes!$O$2:$O${volume_last_row},{func_filter}",
                                                         "",
+                                                        f'=SUMIFS(Volumes!$N$2:$N${volume_last_row},Volumes!$O$2:$O${volume_last_row},"<>",{func_filter}',
                                                     ]
                                                 )
 
@@ -420,6 +442,13 @@ class SpaceUsageReport:
         extra = sorted(seen - {"azure", "aws"})
         return ["azure", "aws", *extra]
 
+    def _totals_cluster_types(self, provider: str) -> list[str]:
+        """Cluster types to total for *provider*: those found, plus CVO and CVO HA for Azure/AWS."""
+        found = {str(r[8]) for r in self.volume_data if str(r[6]).lower() == provider}
+        if provider in ("azure", "aws"):
+            found |= {"CVO", "CVO HA"}
+        return [t for t in _CLUSTER_TYPES if t in found] or ["CVO", "CVO HA"]
+
     def build_totals_sheet(self) -> None:
         """Build the Totals worksheet with SUMIFS formulas, one block per cloud."""
         ws = self.totals_ws
@@ -431,19 +460,22 @@ class SpaceUsageReport:
         ws.set_column(2, 2, 14)
         ws.write("D1", "Percent Used")  # pyright: ignore[reportArgumentType]
         ws.set_column(3, 3, 13)
+        ws.write("E1", "Provisioned, Used Known (TiB)")  # pyright: ignore[reportArgumentType]
+        ws.set_column(4, 4, 30)
 
         row = 2  # 1-based worksheet row of the next line
         for provider in self._totals_providers():
             label = _PROVIDER_LABELS.get(provider, provider.upper() if provider else "On-prem")
             first = row
-            for cluster_type in ("CVO", "CVO HA"):
+            for cluster_type in self._totals_cluster_types(provider):
                 for data_type in ("RW", "DP"):
                     crit = (
                         f"usage_table[Cloud],{_criterion(provider)},"
                         f"usage_table[Cluster Type],{_criterion(cluster_type)},"
                         f"usage_table[Data Type],{_criterion(data_type)})"
                     )
-                    ws.write(f"A{row}", f"{label} {cluster_type} {data_type}")  # pyright: ignore[reportArgumentType]
+                    prefix = "" if cluster_type.startswith(label) else f"{label} "
+                    ws.write(f"A{row}", f"{prefix}{cluster_type} {data_type}")  # pyright: ignore[reportArgumentType]
                     ws.write_formula(  # pyright: ignore[reportCallIssue]
                         f"B{row}",
                         formula=f"=SUMIFS(usage_table[Provisioned (Licensing) TiB],{crit}",
@@ -455,8 +487,13 @@ class SpaceUsageReport:
                         cell_format=self.cell_format_number,
                     )
                     ws.write_formula(  # pyright: ignore[reportCallIssue]
+                        f"E{row}",
+                        formula=f"=SUMIFS(usage_table[{_KNOWN_COL}],{crit}",
+                        cell_format=self.cell_format_number,
+                    )
+                    ws.write_formula(  # pyright: ignore[reportCallIssue]
                         f"D{row}",
-                        formula=f"=IFERROR($C${row}/$B${row}, 0)",
+                        formula=f"=IFERROR($C${row}/$E${row}, 0)",
                         cell_format=self.cell_format_percentage,
                     )
                     row += 1
@@ -469,8 +506,11 @@ class SpaceUsageReport:
                 f"C{row}", formula=f"=SUM($C{first}:$C{last})", cell_format=self.cell_format_number
             )
             ws.write_formula(  # pyright: ignore[reportCallIssue]
+                f"E{row}", formula=f"=SUM($E{first}:$E{last})", cell_format=self.cell_format_number
+            )
+            ws.write_formula(  # pyright: ignore[reportCallIssue]
                 f"D{row}",
-                formula=f"=IFERROR($C${row}/$B${row}, 0)",
+                formula=f"=IFERROR($C${row}/$E${row}, 0)",
                 cell_format=self.cell_format_percentage,
             )
             row += 2  # a blank spacer row between blocks
