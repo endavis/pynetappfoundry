@@ -15,6 +15,7 @@ from pynetappfoundry.cli.commands.reports.space_usage import (
     _cluster_type,
     _criterion,
 )
+from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.models.ontap.cluster.nodes.model import (
     OntapNodeResponse,
     OntapNodeResponseHa,
@@ -335,29 +336,45 @@ class TestGenerate:
         assert wb["Volumes"]["A1"].value == "Division"
 
     @patch(f"{_MOD}.print_success")
-    @patch(f"{_MOD}.print_error")
     @patch(f"{_MOD}.ONTAPAPIClient")
-    def test_generate_without_data_reports_error(
+    def test_generate_without_data_raises_and_writes_no_file(
         self,
         mock_client_cls: MagicMock,
-        mock_print_error: MagicMock,
         mock_print_success: MagicMock,
         mock_config: MagicMock,
         sample_clusters: dict[str, dict[str, Any]],
     ) -> None:
-        """No volume data prints an error, saves an empty workbook, and skips success."""
+        """No volume data raises CliError (exit 1), leaves no empty workbook, skips success."""
         mock_client_cls.side_effect = Exception("Connection refused")
 
         report = SpaceUsageReport(mock_config, sample_clusters)
-        report.generate()
+        with pytest.raises(CliError) as exc_info:
+            report.generate()
 
-        mock_print_error.assert_any_call("No volume data collected. Check cluster connectivity.")
+        assert exc_info.value.exit_code == 1
+        assert "could not read any cluster" in exc_info.value.message
         mock_print_success.assert_not_called()
-        wb = openpyxl.load_workbook(report.filename)
-        assert wb.sheetnames == ["Totals", "Usage Breakdown", "Volumes"]
-        assert wb["Totals"]["A1"].value is None
-        assert wb["Usage Breakdown"]["A1"].value is None
-        assert wb["Volumes"]["A1"].value is None
+        assert not report.filename.exists()
+
+    @patch(f"{_MOD}.print_success")
+    @patch(f"{_MOD}.ONTAPAPIClient")
+    def test_generate_no_volumes_and_no_failure_raises(
+        self,
+        mock_client_cls: MagicMock,
+        mock_print_success: MagicMock,
+        mock_config: MagicMock,
+        sample_clusters: dict[str, dict[str, Any]],
+    ) -> None:
+        """Clusters that answer with no volumes still produce a CliError, not an empty file."""
+        with patch(f"{_MOD}.QuerySet") as mock_qs_cls:
+            mock_qs_cls.return_value.all.return_value = []
+            mock_qs_cls.return_value.filter.return_value.all.return_value = []
+            report = SpaceUsageReport(mock_config, sample_clusters)
+            with pytest.raises(CliError, match="No volume data collected"):
+                report.generate()
+
+        mock_print_success.assert_not_called()
+        assert not report.filename.exists()
 
 
 class TestVolumesSheet:
@@ -865,3 +882,73 @@ class TestKnownUsageDenominator:
         totals = wb["Totals"]
         assert totals["E2"].value.startswith("=SUMIFS(usage_table[Provisioned (Used Known) TiB],")
         assert totals["D2"].value == "=IFERROR($C$2/$E$2, 0)"
+
+
+class TestPartialFailure:
+    """One unreadable cluster: others written, Missing clusters sheet, exit 1 (#1320)."""
+
+    @staticmethod
+    def _invoke(
+        tmp_path: Path, clusters: dict[str, dict[str, Any]], effects: list[Any]
+    ) -> tuple[Any, list[Path]]:
+        from click.testing import CliRunner
+
+        from pynetappfoundry.cli.commands.reports.space_usage import space_usage
+
+        config = MagicMock()
+        config.get_clusters.return_value = clusters
+        config.output_dir = tmp_path
+        it = iter(effects)
+
+        def side_effect(*args: Any, **kwargs: Any) -> MagicMock:
+            data = next(it)
+            if isinstance(data, Exception):
+                raise data
+            qs = MagicMock()
+            qs.all.return_value = data
+            qs.filter.return_value.all.return_value = data
+            return qs
+
+        with (
+            patch("pynetappfoundry.cli.decorators.Config", return_value=config),
+            patch(f"{_MOD}.ONTAPAPIClient"),
+            patch(f"{_MOD}.QuerySet", side_effect=side_effect),
+        ):
+            result = CliRunner().invoke(space_usage, ["--all"], obj={})
+        return result, sorted(tmp_path.glob("space_usage_*.xlsx"))
+
+    def test_failed_cluster_exits_one_with_missing_sheet(
+        self, tmp_path: Path, two_clusters: dict[str, dict[str, Any]]
+    ) -> None:
+        # az1 is read; aw1's node query works but its volume query fails mid-cluster.
+        effects = [
+            [_make_node(name="n1")],
+            [_make_volume(name="az_vol")],
+            [_make_node(name="n3")],
+            RuntimeError("volumes down"),
+        ]
+        result, files = self._invoke(tmp_path, two_clusters, effects)
+
+        assert result.exit_code == 1, result.output
+        assert "Space usage report incomplete: could not read 1 cluster(s): aw1" in result.output
+        (path,) = files
+        wb = openpyxl.load_workbook(path)
+        assert wb.sheetnames == ["Totals", "Usage Breakdown", "Volumes", "Missing clusters"]
+        missing = wb["Missing clusters"]
+        assert missing["A1"].value == "Cluster"
+        assert missing["A2"].value == "aw1"
+        assert "volumes down" in str(missing["B2"].value)
+        # No half rows from the failed cluster.
+        assert [row[2].value for row in wb["Volumes"].iter_rows(min_row=2, max_row=2)] == ["az1"]
+        assert wb["Volumes"].cell(row=3, column=3).value is None
+
+    def test_all_failed_exits_one_and_writes_no_file(
+        self, tmp_path: Path, two_clusters: dict[str, dict[str, Any]]
+    ) -> None:
+        effects: list[Any] = [RuntimeError("down"), RuntimeError("down")]
+        result, files = self._invoke(tmp_path, two_clusters, effects)
+
+        assert result.exit_code == 1, result.output
+        assert "could not read any cluster" in result.output
+        assert files == []
+        assert "Report saved" not in result.output

@@ -24,8 +24,9 @@ Commands left an error three ways: `print_error(...)` then `ctx.exit(n)` (the la
 2. **`CliError.show()` keeps the existing output**: the red escaped message on stdout through the shared console, and the same log record. Optional `hints` (Rich markup lines) print after the message; `exc=` logs the traceback and prints it under `--debug`.
 3. **`CliError` records the debug flag when it is constructed.** Click calls `show()` after the context is popped, so `is_debug_mode()` is always false there.
 4. **`ctx.exit(0)` stays** for early successful exits, and the grep-style result exits of `nf cache check` and `nf cache compliance` stay as `ctx.exit(...)` (0 none, 1 matches found, 2 error). Their error paths (code 2) raise `CliError(msg, exit_code=2)`.
-5. **Existing plain `ClickException` raises are kept** (decorators, CIFS session, locks, reports); switching them would move their output from stderr to stdout.
+5. **Existing plain `ClickException` raises are kept** (decorators, reports); the locks report and CIFS sessions now use the partial-failure `CliError` of item 7; switching them would move their output from stderr to stdout.
 6. **A `CliError` raised inside a broad `except Exception` is re-raised first** (`except CliError: raise`).
+7. **A multi-cluster command that cannot read some clusters finishes the rest, then exits 1.** It writes the output for the clusters that worked, names the failed clusters in that output (a `Missing clusters` worksheet or section for `reports space-usage` and `reports html`) and in the error message, then raises `CliError` (exit 1). When no cluster worked it writes no empty output and raises `CliError`. The shared helpers `incomplete_error` and `raise_if_incomplete` in `src/pynetappfoundry/cli/errors.py` build the message (`<what> incomplete: could not read N cluster(s): a, b`, or `<what> failed: could not read any cluster: a, b`). `licenses check` and `events get` follow the same rule with their own message text.
 
 ## Rationale
 
@@ -44,6 +45,7 @@ Commands left an error three ways: `print_error(...)` then `ctx.exit(n)` (the la
 
 - Issue #942: one CLI exit convention via CliError
 - Issue #904: CLI error handling and exit convention (parent)
+- Issue #1320: exit 1 when a selected cluster cannot be read (partial-failure rule)
 
 ## Related Documentation
 

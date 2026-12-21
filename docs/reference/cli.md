@@ -1077,6 +1077,8 @@ An explicit command-line option overrides its environment variable, so `--no-deb
 
 `nf licenses check` exits 1 when a selected cluster cannot be read or the notification email cannot be sent, and `nf events get` exits 1 when a selected cluster cannot be read. Both still finish the other clusters (and write the events CSV) first. A real licensing issue alone still exits 0.
 
+The same holds for `nf licenses get`, `nf licenses savings`, `nf events save-azure`, `nf cifs sessions`, `nf reports locks`, `nf reports space-usage` and `nf reports html`: when a selected cluster cannot be read, the remaining clusters are still processed and their output is written, the failed clusters are named in the error message, and the command exits 1. `nf reports space-usage` adds a `Missing clusters` worksheet to the workbook and `nf reports html` a `Missing clusters` section after the tree. When no selected cluster can be read, these commands write no empty file (`nf reports locks` still writes its workbook, which holds an error sheet per cluster) and exit 1 with `... failed: could not read any cluster: <names>`.
+
 Commands report an error by raising `CliError`, which prints the red message
 and exits with the code above (1 by default, 2 for the grep-style commands).
 See [ADR-0022](../decisions/0022-one-cli-error-exit-convention-raise-clierror.md).

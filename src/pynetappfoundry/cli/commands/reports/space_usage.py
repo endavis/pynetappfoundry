@@ -17,6 +17,7 @@ import xlsxwriter
 import xlsxwriter.utility
 
 from pynetappfoundry.cli.decorators import with_config
+from pynetappfoundry.cli.errors import CliError, incomplete_error, raise_if_incomplete
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_error, print_info, print_success
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
@@ -79,6 +80,8 @@ class SpaceUsageReport:
         self.cluster_details = clusters
         self.volume_data: list[list[Any]] = []
         self.divisions: dict[str, Any] = {}
+        # Clusters that could not be read, with the reason, in the order they failed.
+        self.failed: dict[str, str] = {}
 
         timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         self.filename = config.output_dir / f"space_usage_{timestamp}.xlsx"
@@ -149,6 +152,10 @@ class SpaceUsageReport:
         for name, details in self.cluster_details.items():
             print_info(f"Gathering data for {name}...")
 
+            # A cluster's rows are kept only when the whole cluster was read.
+            cluster_rows: list[list[Any]] = []
+            cluster_marks: list[tuple[str, str]] = []
+
             try:
                 cluster_config = ClusterConfig(**details)
                 client = ONTAPAPIClient(cluster=cluster_config, config=self.config)
@@ -192,10 +199,7 @@ class SpaceUsageReport:
 
                     data_type = volume.type_.upper()
 
-                    # Mark this combination as having data
-                    self.divisions[div][bu][app][env][subapp][cloud][region][cluster_type][
-                        data_type
-                    ] = True
+                    cluster_marks.append((cluster_type, data_type))
 
                     # Calculate percent used
                     percent_used: float | None
@@ -206,7 +210,7 @@ class SpaceUsageReport:
                     else:
                         percent_used = 0.0
 
-                    self.volume_data.append(
+                    cluster_rows.append(
                         [
                             div,
                             bu,
@@ -227,7 +231,15 @@ class SpaceUsageReport:
                         ]
                     )
 
+                self.volume_data.extend(cluster_rows)
+                for mark_type, mark_data in cluster_marks:
+                    # Mark this combination as having data
+                    self.divisions[div][bu][app][env][subapp][cloud][region][mark_type][
+                        mark_data
+                    ] = True
+
             except Exception as e:
+                self.failed[name] = str(e)
                 print_error(f"Could not retrieve data for {name}: {e}")
                 logging.error(f"Could not retrieve data for {name}: {e}", exc_info=e)
 
@@ -524,16 +536,38 @@ class SpaceUsageReport:
         self.gather_data()
 
         if not self.volume_data:
-            print_error("No volume data collected. Check cluster connectivity.")
+            # No empty report: close the workbook, then remove the file.
             self.workbook.close()
-            return
+            self.filename.unlink(missing_ok=True)
+            if self.failed:
+                raise incomplete_error(
+                    "Space usage report", list(self.failed), total=len(self.cluster_details)
+                )
+            raise CliError("No volume data collected. Check cluster connectivity.")
 
         self.build_volumes_sheet()
         self.build_usage_sheet()
         self.build_totals_sheet()
+        self.build_missing_clusters_sheet()
 
         self.workbook.close()
         print_success(f"Report saved to {self.filename}")
+        raise_if_incomplete(
+            "Space usage report", list(self.failed), total=len(self.cluster_details)
+        )
+
+    def build_missing_clusters_sheet(self) -> None:
+        """Add a Missing clusters worksheet when any cluster could not be read."""
+        if not self.failed:
+            return
+        ws = self.workbook.add_worksheet("Missing clusters")
+        ws.write(0, 0, "Cluster", self.cell_format)
+        ws.write(0, 1, "Error", self.cell_format)
+        width = max(len(name) for name in self.failed)
+        ws.set_column(0, 0, max(width, len("Cluster")) + 2)
+        for row_num, (name, error) in enumerate(self.failed.items(), start=1):
+            ws.write(row_num, 0, name, self.cell_format)
+            ws.write(row_num, 1, error, self.cell_format)
 
 
 @click.command("space-usage")

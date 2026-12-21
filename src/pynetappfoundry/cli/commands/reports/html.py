@@ -19,6 +19,7 @@ from yattag import Doc, indent
 
 from pynetappfoundry.cli.commands.reports._cloud_source import ReportCloudSource
 from pynetappfoundry.cli.decorators import with_config
+from pynetappfoundry.cli.errors import incomplete_error, raise_if_incomplete
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_debug, print_error, print_info, print_success
 from pynetappfoundry.core.fs import ensure_parent
@@ -291,6 +292,7 @@ class HTMLReportBuilder:
         self.divisions: dict[str, dict[str, Any]] = {}
         self.counts: dict[str, int] = {"ha": 0, "sn": 0, "aiqums": 0, "connectors": 0}
         self.button_ids: list[str] = []
+        self.failed_clusters: list[str] = []
 
         self.doc, self.tag, self.text = Doc().tagtext()
         self._build_hierarchy()
@@ -302,14 +304,18 @@ class HTMLReportBuilder:
 
         for item in self.cluster_details:
             entry = self.cluster_details[item]
-            self.clusterdata[item] = ClusterData(
+            cluster = ClusterData(
                 item,
                 self,
                 cluster_entry=entry,  # type: ignore[arg-type]
                 cloud_source=self.cloud_source,
                 **entry,
             )
-            cluster = self.clusterdata[item]
+            if cluster.failed is True:
+                # Listed in the "Missing clusters" section, not in the tree or the counts.
+                self.failed_clusters.append(item)
+                continue
+            self.clusterdata[item] = cluster
 
             # Count HA vs single-node clusters
             if len(cluster.nodes) > 1:
@@ -502,6 +508,13 @@ class HTMLReportBuilder:
             with self.tag("body"):
                 with self.tag("ul", ("class", "tree")):
                     self._format_divisions()
+                if self.failed_clusters:
+                    with self.tag("h2"):
+                        self.text("Missing clusters")
+                    with self.tag("ul", ("class", "missing-clusters")):
+                        for failed_name in self.failed_clusters:
+                            with self.tag("li"):
+                                self.text(failed_name)
                 with self.tag("script"):
                     self.doc.asis(JS_SCRIPT)
 
@@ -801,6 +814,8 @@ class ClusterData:
             ele_class = f"{div}-{bu}-{app}-{env}{f'-{subapp}' if subapp else ''}"
             self.ele_class = ele_class.replace("&", "").replace("/", "")
 
+        # Set by _gather_data when the cluster could not be read.
+        self.failed: bool = False
         self._gather_data()
 
     def _build_cloud_info(self) -> None:
@@ -869,6 +884,7 @@ class ClusterData:
         ip = getattr(self, "ip", None)
         if not ip:
             print_error(f"No IP address for cluster {self.name}")
+            self.failed = True
             return
 
         try:
@@ -892,6 +908,7 @@ class ClusterData:
                     continue
                 self.lif_home_node_by_uuid[iface.uuid] = home_node_name
         except Exception as e:
+            self.failed = True
             print_error(f"Could not gather data from {self.name}: {e}")
 
     def format(self) -> None:
@@ -1436,6 +1453,10 @@ def html(
 
     with ReportCloudSource.from_config(config) as source:
         builder = HTMLReportBuilder("NetApp Report", clusters, config, cloud_source=source)
+        if not builder.clusterdata:
+            raise incomplete_error(
+                "HTML report", builder.failed_clusters, total=len(builder.failed_clusters)
+            )
         html_content = builder.generate_html()
 
     ensure_parent(filename)
@@ -1445,3 +1466,4 @@ def html(
     print_success(f"Report saved to {filename}")
     print_info(f"   HA Clusters    : {builder.counts['ha']}")
     print_info(f"   Single-Node    : {builder.counts['sn']}")
+    raise_if_incomplete("HTML report", builder.failed_clusters, total=len(clusters))

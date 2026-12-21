@@ -281,3 +281,50 @@ class TestZeroUsedDisplay:
         _analyze_cluster_savings("cluster1", sample_details, mock_config)
 
         mock_table_cls.return_value.add_row.assert_called_once_with("nfs", "Standard", "0", "1000")
+
+
+class TestPartialFailure:
+    """A cluster that cannot be read exits 1 after the others are written (#1320)."""
+
+    @staticmethod
+    def _invoke(by_cluster: dict[str, list[Any] | None], *args: str) -> Any:
+        from click.testing import CliRunner
+
+        from pynetappfoundry.cli.commands.licenses.savings import savings
+
+        config = MagicMock()
+        config.get_clusters.return_value = {n: {"ip": "1"} for n in by_cluster}
+        with (
+            patch("pynetappfoundry.cli.decorators.Config", return_value=config),
+            patch("pynetappfoundry.cli.decorators.setup_logger"),
+            patch(
+                "pynetappfoundry.cli.commands.licenses.savings._collect_cluster_savings",
+                side_effect=lambda name, details, cfg: by_cluster[name],
+            ),
+        ):
+            return CliRunner().invoke(savings, ["--all", *args], obj={})
+
+    def test_machine_partial_failure_exits_one_and_writes_the_rest(self, tmp_path: Path) -> None:
+        target = tmp_path / "s.json"
+        rows: dict[str, list[Any] | None] = {"good": [("nfs", "Standard", 1, 2)], "bad": None}
+        result = self._invoke(rows, "--output", str(target))
+        assert result.exit_code == 1, result.output
+        assert "License savings incomplete: could not read 1 cluster(s): bad" in result.output
+        assert "good" in target.read_text(encoding="utf-8")
+
+    def test_table_partial_failure_exits_one(self) -> None:
+        rows: dict[str, list[Any] | None] = {"good": [("nfs", "Standard", 1, 2)], "bad": None}
+        with patch(
+            "pynetappfoundry.cli.commands.licenses.savings._analyze_cluster_savings",
+            side_effect=lambda name, details, cfg: rows[name] is not None,
+        ):
+            result = self._invoke(rows)
+        assert result.exit_code == 1, result.output
+        assert "could not read 1 cluster(s): bad" in result.output
+
+    def test_all_failed_writes_no_file(self, tmp_path: Path) -> None:
+        target = tmp_path / "s.csv"
+        result = self._invoke({"a": None, "b": None}, "--output", str(target))
+        assert result.exit_code == 1, result.output
+        assert "could not read any cluster: a, b" in result.output
+        assert not target.exists()
