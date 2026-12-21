@@ -789,7 +789,12 @@ When modifying the cache schema, work through this checklist:
 8. **Diff logic updates automatically** — tracked fields are derived at
    runtime from each model's `model_fields`, so new fields on cache models
    are picked up without manual changes to
-   `src/pynetappfoundry/cache/diff.py`.
+   `src/pynetappfoundry/cache/diff.py`. A **new model** needs a diff key that
+   is unique per cluster: `uuid`, else `name`. When the name repeats (across
+   SVMs or volumes), add the model to `_DIFF_OVERRIDES` with a composite key
+   (as for CIFS shares and qtrees). A duplicate or blank key never aborts a
+   refresh; `compute_diff` logs a warning naming the category and still
+   records added and removed entities.
 9. **Add tests** for new fields in `tests/unit/cache/`.
 10. **Run the full check suite**:
 
