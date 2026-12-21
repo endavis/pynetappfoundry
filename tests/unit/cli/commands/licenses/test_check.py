@@ -685,3 +685,143 @@ class TestCheckMachineOutput:
         )
         assert result.exit_code == 1
         assert len(json.loads(result.stdout)) == 2
+
+
+def _real_issues(
+    mock_config: MagicMock,
+    details: dict[str, Any],
+    *,
+    packages: list[OntapLicensePackageResponse],
+    nodes: list[OntapNodeResponse],
+    cluster: str = "cluster1",
+) -> list[dict[str, Any]]:
+    """Build issues through _check_cluster_licenses so tests track the real shape."""
+    with (
+        patch(f"{_CHECK}.QuerySet") as mock_qs_cls,
+        patch(f"{_CHECK}.ONTAPAPIClient"),
+    ):
+        qs_instance = MagicMock()
+        qs_instance.all.side_effect = [packages, nodes]
+        mock_qs_cls.return_value = qs_instance
+        return _check_cluster_licenses(cluster, details, mock_config)
+
+
+def _console(issue: dict[str, Any]) -> tuple[str, str]:
+    """Return (severity, text) printed by _print_issue."""
+    with (
+        patch(f"{_CHECK}.print_error") as mock_err,
+        patch(f"{_CHECK}.print_warning") as mock_warn,
+    ):
+        _print_issue(issue)
+    if mock_err.called:
+        mock_warn.assert_not_called()
+        return "error", str(mock_err.call_args.args[0])
+    return "warning", str(mock_warn.call_args.args[0])
+
+
+def _paragraphs(body: str) -> list[str]:
+    return [line.strip() for line in body.splitlines() if line.strip().startswith("<p ")]
+
+
+class TestIssueWording:
+    """Console and email wording for each issue kind (issue 1318)."""
+
+    def test_no_license_keeps_node_and_hides_sentinels(
+        self, mock_config: MagicMock, sample_details: dict[str, Any]
+    ) -> None:
+        expiry = (datetime.now(UTC) + timedelta(days=100)).isoformat()
+        pkg = _make_package(licenses=[_make_license(owner="node1", expiry=expiry)])
+        nodes = [_make_node(name="node1"), _make_node(name="node2", serial_number="SN-2")]
+        issues = _real_issues(mock_config, sample_details, packages=[pkg], nodes=nodes)
+        assert len(issues) == 1
+
+        severity, text = _console(issues[0])
+        assert severity == "error"
+        assert text == "  cluster1 - node2 - SN-2 has no license"
+
+        body = _build_styled_html(issues)
+        paras = _paragraphs(body)
+        assert paras == ["<p class='red-white'>cluster1 - node2 - SN-2 has no license</p>"]
+        for out in (text, *paras):
+            assert "-1" not in out
+            assert "None" not in out
+            assert "expired" not in out
+
+    def test_could_not_get_licenses(
+        self, mock_config: MagicMock, sample_details: dict[str, Any]
+    ) -> None:
+        issues = _real_issues(mock_config, sample_details, packages=[], nodes=[_make_node()])
+        assert len(issues) == 1
+
+        severity, text = _console(issues[0])
+        assert severity == "error"
+        assert text == "  cluster1 - licenses could not be listed"
+
+        paras = _paragraphs(_build_styled_html(issues))
+        assert paras == ["<p class='red-white'>cluster1 - licenses could not be listed</p>"]
+        for out in (text, *paras):
+            assert "-1" not in out
+            assert "None" not in out
+            assert "expired" not in out
+
+    def test_real_expired_with_minus_one_days_is_not_a_sentinel(self) -> None:
+        issue = {
+            "cluster": "c1",
+            "owner": "node1",
+            "error": "Expiring license",
+            "days_checked": -1,
+            "serial_number": "SN1",
+            "expires": datetime(2026, 1, 2, tzinfo=UTC),
+            "license_type": "ONTAP BYOL",
+        }
+        assert _console(issue) == ("error", "  c1 - node1 - SN1 has expired!")
+        assert _paragraphs(_build_styled_html([issue])) == [
+            "<p class='red-white'>c1 - node1 - SN1 - ONTAP BYOL "
+            "has expired 1 day ago on 2026-01-02!</p>"
+        ]
+
+    @pytest.mark.parametrize(
+        ("days", "phrase"),
+        [(0, "0 days"), (1, "1 day"), (5, "5 days")],
+    )
+    def test_expiring_day_counts(self, days: int, phrase: str) -> None:
+        issue = {
+            "cluster": "c1",
+            "owner": "node1",
+            "error": "Expiring license",
+            "days_checked": days,
+            "serial_number": "SN1",
+            "expires": datetime(2026, 1, 2, tzinfo=UTC),
+            "license_type": "ONTAP BYOL",
+        }
+        assert _console(issue) == ("warning", f"  c1 - node1 - expires in {phrase}")
+        assert _paragraphs(_build_styled_html([issue])) == [
+            f"<p class='yellow-black'>c1 - node1 - SN1 - ONTAP BYOL "
+            f"expires in {phrase} on 2026-01-02.</p>"
+        ]
+
+    def test_expired_two_days_plural(self) -> None:
+        issue = {"cluster": "c1", "owner": "n", "days_checked": -2, "serial_number": "S"}
+        assert "has expired 2 days ago" in _build_styled_html([issue])
+
+    def test_html_escapes_values(self) -> None:
+        issue = {
+            "cluster": "<b>&x",
+            "owner": "<i>n",
+            "error": "Expiring license",
+            "days_checked": 3,
+            "serial_number": "<s>",
+            "expires": datetime(2026, 1, 2, tzinfo=UTC),
+            "license_type": "<t>&",
+        }
+        body = _build_styled_html([issue])
+        assert "&lt;b&gt;&amp;x" in body
+        assert "&lt;i&gt;n" in body
+        assert "&lt;s&gt;" in body
+        assert "&lt;t&gt;&amp;" in body
+        assert "<b>" not in body
+        assert "<i>" not in body
+
+    def test_html_escapes_no_license_cluster(self) -> None:
+        issue = {"cluster": "<b>&x", "node": "n1", "error": "No License", "serial_number": "S"}
+        assert "&lt;b&gt;&amp;x - n1 - S has no license" in _build_styled_html([issue])
