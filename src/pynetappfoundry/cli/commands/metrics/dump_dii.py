@@ -7,10 +7,12 @@ script (``dump_cluster_metrics_dii.py``).
 Breaking change: ``--days`` is replaced by the required ``--date YYYY-MM-DD``
 option. The SQLite database filename now includes the date (e.g.
 ``<cluster>_2025-04-13_metrics.db``) and each table stores data for one
-SVM/volume pair. The table name is ``m_<svm>_s<volume>`` where, in each of the
-two names, ``_`` becomes ``__``, ``-`` becomes ``_h`` and ``.`` becomes ``_d``
-(see :func:`_table_name`). The mapping is injective, so two different
-SVM/volume pairs never share a table, and the result has no hyphen or dot.
+SVM/volume pair. The table name is ``m_<svm>_2<volume>`` where, in each of the
+two names, ``_`` becomes ``__``, ``-`` becomes ``_0``, ``.`` becomes ``_1`` and
+an ASCII uppercase letter ``X`` becomes ``_x`` (see :func:`_table_name`). The
+mapping is injective even case-insensitively (SQLite table names are), so two
+different SVM/volume pairs never share a table, and the result is lowercase
+with no hyphen or dot.
 Tables written by older versions (``{vserver_name}-{volume_name}``) are left
 untouched; they are never read, merged, renamed or dropped.
 
@@ -157,12 +159,17 @@ def dump(
 
 
 def _table_name(svm: str, vol: str) -> str:
-    """Return the injective per-volume table name ``m_<svm>_s<vol>``.
+    """Return the injective per-volume table name ``m_<svm>_2<vol>``.
 
-    In each name ``_`` becomes ``__``, ``-`` becomes ``_h`` and ``.`` becomes
-    ``_d``; other characters are kept. Distinct SVM/volume pairs therefore map
-    to distinct names, and the result never contains a hyphen or dot, so it can
-    not equal a legacy ``{svm}-{vol}`` table.
+    In each name ``_`` becomes ``__``, ``-`` becomes ``_0``, ``.`` becomes
+    ``_1`` and an ASCII uppercase letter ``X`` becomes ``_x``; other characters
+    are kept. A ``_`` is always followed by ``_``, a digit 0-2 or a letter, so
+    the name parses unambiguously left to right. Distinct SVM/volume pairs
+    therefore map to distinct names, also when compared case-insensitively as
+    SQLite does, and the result never contains a hyphen or dot, so it can not
+    equal a legacy ``{svm}-{vol}`` table. The worst case is 504 characters
+    (47-character SVM and 203-character volume, all escaped), within the
+    512-character table name limit.
 
     Args:
         svm: SVM (vserver) name.
@@ -172,10 +179,14 @@ def _table_name(svm: str, vol: str) -> str:
         The table name (not yet validated against ``_TABLE_NAME_PATTERN``).
     """
 
-    def esc(name: str) -> str:
-        return name.replace("_", "__").replace("-", "_h").replace(".", "_d")
+    codes = {"_": "__", "-": "_0", ".": "_1"}
 
-    return f"m_{esc(svm)}_s{esc(vol)}"
+    def esc(name: str) -> str:
+        return "".join(
+            codes.get(ch) or (f"_{ch.lower()}" if "A" <= ch <= "Z" else ch) for ch in name
+        )
+
+    return f"m_{esc(svm)}_2{esc(vol)}"
 
 
 def _compute_window(date_str: str, window_days: int = _DEFAULT_WINDOW_DAYS) -> tuple[int, int]:

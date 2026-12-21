@@ -24,7 +24,7 @@ class TestTableNameValidation:
             "cluster1_metrics",
             "metrics.2024",
             "cluster-01-data",
-            "A" * 128,  # Max length
+            "A" * 512,  # Max length
         ]
         for name in valid_names:
             _validate_table_name(name)  # Should not raise
@@ -42,7 +42,7 @@ class TestTableNameValidation:
             "has(parens)",
             "Robert'); DROP TABLE students;--",
             "",
-            "A" * 129,  # Too long
+            "A" * 513,  # Too long
         ]
         for name in invalid_names:
             with pytest.raises(ValueError, match="Invalid table name"):

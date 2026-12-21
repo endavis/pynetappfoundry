@@ -652,13 +652,17 @@ class TestTableName:
     """Tests for :func:`_table_name` (#1319)."""
 
     def test_format(self) -> None:
-        assert _table_name("svm1", "vol1") == "m_svm1_svol1"
+        assert _table_name("svm1", "vol1") == "m_svm1_2vol1"
 
     def test_issue_example_is_distinct(self) -> None:
         assert _table_name("a-b", "c") != _table_name("a", "b-c")
 
     def test_escapes(self) -> None:
-        assert _table_name("a_b", "c.d-e") == "m_a__b_sc_dd_he"
+        assert _table_name("a_b", "c.d-e") == "m_a__b_2c_1d_0e"
+        assert _table_name("Svm", "VoL") == "m__svm_2_vo_l"
+
+    def test_lowercase(self) -> None:
+        assert _table_name("AbC", "XyZ-1.Q_") == _table_name("AbC", "XyZ-1.Q_").lower()
 
     def test_no_hyphen_or_dot(self) -> None:
         name = _table_name("a-b.c", "d-e.f")
@@ -668,8 +672,8 @@ class TestTableName:
     def test_injective_on_small_alphabet(self) -> None:
         import itertools
 
-        names = ["".join(p) for n in range(4) for p in itertools.product("a_-.sh", repeat=n)]
-        tables = {_table_name(s, v) for s in names for v in names}
+        names = ["".join(p) for n in range(4) for p in itertools.product("aA_-.2", repeat=n)]
+        tables = {_table_name(s, v).lower() for s in names for v in names}
         assert len(tables) == len(names) ** 2
 
 
@@ -757,3 +761,57 @@ class TestDistinctTables:
             assert len(rows) == 1
             assert rows[0]["read_ops"] == expected
             assert rows[0]["write_latency"] == expected
+
+
+def _real_db(tmp_path: Path) -> Any:
+    from pynetappfoundry.db.metrics import MetricDB
+
+    class _Cfg:
+        db_dir = tmp_path
+
+    return MetricDB(_Cfg(), db_name="y.db")  # type: ignore[arg-type]
+
+
+def _query(value: float) -> MagicMock:
+    query = MagicMock()
+    query.invoke.return_value = [{"timeseries": [{"time": 1_744_502_400_000, "value": value}]}]
+    return query
+
+
+class TestCaseAndLengthTables:
+    """Case-insensitive collisions and maximum-length names (#1319)."""
+
+    def _check_distinct(self, db: Any, pairs: list[tuple[str, str]]) -> None:
+        from_ms, to_ms = _compute_window("2025-04-13")
+        for i, (svm, vol) in enumerate(pairs):
+            assert _dump_volume("c", vol, svm, _query(float(i + 1)), db, from_ms, to_ms) is True
+        names = [_table_name(svm, vol) for svm, vol in pairs]
+        assert len({n.lower() for n in names}) == len(pairs)
+        for i, name in enumerate(names):
+            rows = db.conn.execute(f'SELECT * FROM "{name}"').fetchall()
+            assert len(rows) == 1
+            assert rows[0]["read_ops"] == float(i + 1)
+
+    def test_volumes_differing_in_case(self, tmp_path: Path) -> None:
+        self._check_distinct(_real_db(tmp_path), [("svm", "Vol1"), ("svm", "vol1")])
+
+    def test_svms_differing_in_case(self, tmp_path: Path) -> None:
+        self._check_distinct(_real_db(tmp_path), [("Svm", "vol"), ("svm", "vol")])
+
+    @pytest.mark.parametrize(
+        ("svm", "vol"),
+        [
+            ("S" * 47, "V" * 203),
+            ("_-" * 23 + "_", "V" * 203),
+            ("-" * 47, "_" * 203),
+        ],
+    )
+    def test_maximum_length_names_are_stored(self, tmp_path: Path, svm: str, vol: str) -> None:
+        db = _real_db(tmp_path)
+        from_ms, to_ms = _compute_window("2025-04-13")
+        name = _table_name(svm, vol)
+        assert len(name) <= 512
+
+        assert _dump_volume("c", vol, svm, _query(1.0), db, from_ms, to_ms) is True
+
+        assert len(db.conn.execute(f'SELECT * FROM "{name}"').fetchall()) == 1

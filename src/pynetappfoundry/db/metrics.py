@@ -17,8 +17,8 @@ sqlite3.register_adapter(datetime, adapt_datetime)
 sqlite3.register_converter("timestamp", convert_datetime)
 
 # Pattern for valid table names: alphanumeric, underscores, hyphens, dots
-# Must start with a letter or underscore, max 128 characters
-_TABLE_NAME_PATTERN = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_.\-]{0,127}$")
+# Must start with a letter or underscore, max 512 characters
+_TABLE_NAME_PATTERN = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_.\-]{0,511}$")
 
 # Pattern for valid column names (identifiers interpolated into SQL)
 _COLUMN_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -38,7 +38,7 @@ def _validate_table_name(table_name: str) -> None:
             f"Invalid table name: {table_name!r}. "
             "Table names must start with a letter or underscore, "
             "contain only alphanumeric characters, underscores, hyphens, or dots, "
-            "and be at most 128 characters."
+            "and be at most 512 characters."
         )
 
 
