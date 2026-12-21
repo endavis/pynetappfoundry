@@ -1729,6 +1729,12 @@ class TestIdentifierFieldOverrides:
             "/snapmirror/relationships/{relationship.uuid}/transfers": "uuid",
             "/storage/volumes/{volume.uuid}/snapshots": "uuid",
             "/svm/migrations/{svm_migration.uuid}/volumes": "volume.uuid",
+            "/collector/datasources": "id",
+            "/collector/datasource_types": "id",
+            "/collector/datasourceTypes": "id",
+            "/users": "id",
+            "/users/invites": "id",
+            "/storage/snaplock/event-retention/policies": "name",
         }
 
     def test_override_emitted(self) -> None:

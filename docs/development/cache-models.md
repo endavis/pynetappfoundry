@@ -169,7 +169,28 @@ have uncommitted changes. CI runs it in the `generated-models` job; it is not pa
 
 The check reproduces the generator's own rules, so it cannot find a wrong one.
 `tests/unit/cache/test_mapping_spec_agreement.py` checks every registered mapping's response shape
-and `records_path` against its committed spec (#1310).
+and `records_path` against its committed spec (#1310). Since #1354 it also checks that each
+part of `identifier_field` is a property of the spec's record schema, found through the mapping's
+own field declarations. A path parameter's name is not always a record property (DII's `userId`
+is `id` in the record); `_IDENTIFIER_FIELD_OVERRIDES` in `tools/codegen/generators.py` pins the
+right one.
+
+### Recorded responses
+
+A spec cannot show what a server really returns. `tests/fixtures/recorded/<api>/<MappingName>.json`
+holds real responses that `tests/unit/cache/test_recorded_responses.py` parses with the named
+mapping, failing on any validation error. It skips while nothing is recorded. Recording needs a
+real system, so the maintainer supplies it: one read-only GET, then scrub with
+
+```bash
+uv run python tools/scripts/scrub_recording.py raw.json -o tests/fixtures/recorded/<api>/<MappingName>.json
+```
+
+The script replaces names, hostnames, IPv4 and IPv6 addresses, MACs, serials, UUIDs, e-mail
+addresses, WWNs and IQNs with consistent fakes (the same input gives the same fake within a run) and
+keeps keys, nesting, types, nulls and list lengths. It is a plain script like
+`tools/scripts/fetch_<api>_spec.py`, not a `doit` task. Read its output before committing: free
+text can still hold a private value. The full steps are in `tests/fixtures/recorded/README.md`.
 
 ### What Gets Generated
 

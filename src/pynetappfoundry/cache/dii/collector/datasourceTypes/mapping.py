@@ -15,7 +15,7 @@ DIICOLLECTORDATASOURCETYPES_MAPPING = TypeMapping(
     model_class=DiiCollectorDatasourceTypes,
     api_endpoint="/collector/datasourceTypes",
     api_type="dii",
-    identifier_field="dataSourceTypeId",
+    identifier_field="id",
     records_path="",
     fields=(
         FieldMapping(

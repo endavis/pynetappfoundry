@@ -167,6 +167,7 @@ ignore = []
 # is checked as upstream, so its `# noqa: ANN401` comments stay in use (#826).
 "src/**" = ["ANN401"]
 "tools/scripts/swagger12_to_20.py" = ["ANN401"]
+"tools/scripts/scrub_recording.py" = ["ANN401"]
 "tools/console_openapi/openapi/builder.py" = ["ANN401"]
 "tools/console_openapi/client_codegen.py" = ["ANN401"]
 "tests/*" = ["ANN"]
