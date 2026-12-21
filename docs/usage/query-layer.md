@@ -199,7 +199,7 @@ new_vol = m.create(
 
 ### `.update(uuid, **kwargs)`
 
-PATCH against `<collection>/<uuid>` with the same flat-to-nested body translation. PATCH uses the client's default retry behavior.
+PATCH against `<collection>/<uuid>` with the same flat-to-nested body translation. PATCH, like PUT and DELETE, is not repeated after a 5xx, a read timeout or a connection reset (the outcome is unknown); it is retried only on a 429 or when the request never reached the server.
 
 The identifier is validated and percent-encoded once, for `.update()` and `.delete()` alike ([#1324](https://github.com/endavis/pynetappfoundry/issues/1324)): an empty id, `.` or `..` raises `ValueError` before any request, and a `/`, `?`, `#` or `%` in it is encoded, so it cannot change the path. Both calls go through the spec's item path template (`<collection>/{uuid}`), so the body is validated against the spec. When the spec declares no item template for an ONTAP model, the literal `<collection>/<encoded id>` path is used and the body is not validated.
 

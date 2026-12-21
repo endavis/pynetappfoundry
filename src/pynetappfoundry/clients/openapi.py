@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import socket
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -16,11 +17,12 @@ from requests.adapters import HTTPAdapter
 from tenacity import (
     RetryCallState,
     retry,
-    retry_if_exception_type,
+    retry_if_exception,
     retry_if_result,
     stop_after_attempt,
     wait_exponential,
 )
+from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
 
 from pynetappfoundry.core.models import PaginationConfig, RetryConfig, ValidationConfig
 
@@ -30,6 +32,40 @@ NextPageExtractor = Callable[[dict[str, Any]], str | None]
 
 #: Request headers whose values are masked in debug logs.
 _REDACTED_HEADERS = frozenset({"authorization", "x-cloudinsights-apikey"})
+
+
+#: Methods that change server state; a repeat after an unknown outcome can act twice.
+_WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def _request_never_sent(exc: BaseException) -> bool:
+    """Return True when ``exc`` proves the request never reached the server.
+
+    That is a failure while connecting: a refused connection, a DNS failure or a
+    connect timeout. A read timeout, a reset or a dropped connection is
+    ambiguous (the server may have acted) and returns False.
+    """
+    if isinstance(exc, requests.ConnectTimeout):
+        return True
+    if not isinstance(exc, requests.ConnectionError):
+        return False
+    pending: list[BaseException] = [exc]
+    seen: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        if isinstance(
+            current,
+            (NewConnectionError, ConnectTimeoutError, ConnectionRefusedError, socket.gaierror),
+        ):
+            return True
+        for nxt in (current.__cause__, current.__context__, getattr(current, "reason", None)):
+            if isinstance(nxt, BaseException):
+                pending.append(nxt)
+        pending.extend(a for a in current.args if isinstance(a, BaseException))
+    return False
 
 
 def _describe_validation_error(error: Any) -> str:
@@ -707,6 +743,10 @@ class APIWrapper:
     ) -> requests.Response:
         """Execute an HTTP request with retry logic.
 
+        POST, PATCH, PUT and DELETE are repeated only on a 429 or when the request
+        provably never reached the server (refused connection, DNS failure, connect
+        timeout), unless ``retry_config.retry_ambiguous_writes`` is True.
+
         Args:
             method: HTTP method.
             url: Full URL to request.
@@ -735,16 +775,26 @@ class APIWrapper:
                 verify=self.verify_ssl,
             )
 
+        # A write whose outcome is unknown is never repeated unless the caller opts
+        # in: only a 429 (rejected before processing) and a failure to connect
+        # (the request never left) are safe to repeat. GET and HEAD keep every retry.
+        guarded = method.upper() in _WRITE_METHODS and not config.retry_ambiguous_writes
+
         # Build retry conditions
         def should_retry_result(response: requests.Response) -> bool:
+            if guarded:
+                return response.status_code == 429 and self._should_retry_response(response, config)
             return self._should_retry_response(response, config)
+
+        def should_retry_exception(exc: BaseException) -> bool:
+            if not isinstance(exc, (requests.ConnectionError, requests.Timeout)):
+                return False
+            return not guarded or _request_never_sent(exc)
 
         retry_conditions: Any = retry_if_result(should_retry_result)
 
         if config.retry_on_connection_error:
-            retry_conditions = retry_conditions | retry_if_exception_type(
-                (requests.ConnectionError, requests.Timeout)
-            )
+            retry_conditions = retry_conditions | retry_if_exception(should_retry_exception)
 
         def _return_last_outcome(state: RetryCallState) -> requests.Response:
             # A retryable status that survives every attempt comes back as the

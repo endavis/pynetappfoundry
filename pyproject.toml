@@ -424,6 +424,7 @@ pytest_add_cli_args_test_selection = [
     "tests/unit/test_db.py",
     "tests/unit/test_models.py",
     "tests/unit/test_openapi.py",
+    "tests/unit/test_openapi_write_retry.py",
     "tests/unit/test_perf_patches.py",
     "tests/unit/test_set_credential_console.py",
     "tests/unit/test_size_utils.py",

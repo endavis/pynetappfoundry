@@ -199,6 +199,12 @@ result = client.call_endpoint(
 )
 ```
 
+POST, PATCH, PUT and DELETE are repeated only on a 429 or when the request never
+reached the server (refused connection, DNS failure, connect timeout); a 5xx, a read
+timeout or a connection reset is not repeated because the write may have happened.
+GET and HEAD keep every retry. Opt in to retrying writes with
+`RetryConfig(retry_ambiguous_writes=True)`.
+
 ### Response Validation
 
 ```python

@@ -28,8 +28,10 @@ class AIQUMAPIClient(APIWrapper):
     follows the HAL ``_links.next.href`` links and merges ``records``. It raises
     ``PaginationLimitError`` if ``max_pages`` is reached with more data left.
 
-    POST is retried by default, so pass ``retry_config=RetryConfig(enabled=False)``
-    for non-idempotent calls.
+    POST, PATCH, PUT and DELETE are not repeated after a failure whose outcome is
+    unknown (5xx, read timeout, reset); only a 429 or a failure to connect is
+    retried. Pass ``retry_config=RetryConfig(enabled=False)`` to send a write once,
+    or ``RetryConfig(retry_ambiguous_writes=True)`` to opt in to repeating it.
     """
 
     def __init__(self, name: str, config: Config, **kwargs: Any) -> None:
