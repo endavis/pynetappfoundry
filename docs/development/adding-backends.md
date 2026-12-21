@@ -597,7 +597,7 @@ pipeline (ADR-0008):
 - **Models:** `src/pynetappfoundry/models/dii/` -- 191 `model.py` files
 - **Mappings:** `src/pynetappfoundry/cache/dii/` -- 191 `mapping.py` files
 
-All DII `TypeMapping` instances set `api_type="dii"`. `records_path` is `""` except for wrapper responses such as `{"users": [...]}`, which name their records key (`records_path="users"`); `DiiBackend.query()` reads it on dict responses before the envelope check. A mapping with `response_shape="singleton"` (`/au/oneTimeToken`) marks a single-object response: the whole dict is one record (see ADR-0015, #919, #935).
+All DII `TypeMapping` instances set `api_type="dii"`. `records_path` is `""` except for wrapper responses such as `{"users": [...]}`, which name their records key (`records_path="users"`); `DiiBackend.query()` reads it on dict responses before the envelope check. A mapping with `response_shape="singleton"` marks a single-object response: the whole dict is one record. Codegen sets it for every DII response that is not an array and has no array property (`/assets/storages/count`, `/search`), plus the hand-listed `/au/oneTimeToken` and `/au/installCommand/{platform}` (see ADR-0015, #919, #935, #1310).
 
 ### What DII does NOT need
 

@@ -11,6 +11,7 @@ DIIAUVERSIONAU_MAPPING = TypeMapping(
     model_class=DiiAuversionAu,
     api_endpoint="/au/auVersion/au/{auUuid}",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="auVersion",

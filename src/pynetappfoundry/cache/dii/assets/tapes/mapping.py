@@ -11,6 +11,7 @@ DIIASSETSTAPE_MAPPING = TypeMapping(
     model_class=DiiAssetsTape,
     api_endpoint="/assets/tapes/{id}",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="serialNumber",

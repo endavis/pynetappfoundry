@@ -11,6 +11,7 @@ DIIASSETSHOSTSCOUNT_MAPPING = TypeMapping(
     model_class=DiiAssetsHostsCount,
     api_endpoint="/assets/hosts/count",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="value",

@@ -11,6 +11,7 @@ DIIASSETSDATASTORESCOUNT_MAPPING = TypeMapping(
     model_class=DiiAssetsDatastoresCount,
     api_endpoint="/assets/dataStores/count",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="value",

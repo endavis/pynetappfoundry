@@ -11,6 +11,7 @@ DIIASSETSHOSTSDATACENTER_MAPPING = TypeMapping(
     model_class=DiiAssetsHostsDatacenter,
     api_endpoint="/assets/hosts/{id}/dataCenter",
     api_type="dii",
+    response_shape="singleton",
     parent_mapping="DiiAssetsHost",
     parent_id_field="id",
     fields=(

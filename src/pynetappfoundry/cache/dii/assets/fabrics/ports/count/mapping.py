@@ -11,6 +11,7 @@ DIIASSETSFABRICSPORTSCOUNT_MAPPING = TypeMapping(
     model_class=DiiAssetsFabricsPortsCount,
     api_endpoint="/assets/fabrics/{id}/ports/count",
     api_type="dii",
+    response_shape="singleton",
     parent_mapping="DiiAssetsFabric",
     parent_id_field="id",
     fields=(

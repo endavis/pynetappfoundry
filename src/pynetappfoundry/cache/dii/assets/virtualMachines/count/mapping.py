@@ -13,6 +13,7 @@ DIIASSETSVIRTUALMACHINESCOUNT_MAPPING = TypeMapping(
     model_class=DiiAssetsVirtualmachinesCount,
     api_endpoint="/assets/virtualMachines/count",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="value",

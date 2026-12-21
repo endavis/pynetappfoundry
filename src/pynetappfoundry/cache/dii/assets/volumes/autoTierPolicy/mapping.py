@@ -13,6 +13,7 @@ DIIASSETSVOLUMESAUTOTIERPOLICY_MAPPING = TypeMapping(
     model_class=DiiAssetsVolumesAutotierpolicy,
     api_endpoint="/assets/volumes/{id}/autoTierPolicy",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="value",

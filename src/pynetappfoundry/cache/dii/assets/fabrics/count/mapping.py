@@ -11,6 +11,7 @@ DIIASSETSFABRICSCOUNT_MAPPING = TypeMapping(
     model_class=DiiAssetsFabricsCount,
     api_endpoint="/assets/fabrics/count",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="value",

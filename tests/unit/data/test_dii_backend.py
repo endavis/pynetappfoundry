@@ -1154,3 +1154,68 @@ class TestDiiBackendCallerPathParams:
                     path = path.replace("{" + key + "}", value)
                 assert "{" not in path
                 assert "}" not in path
+
+
+class TestDiiBackendSingletonsFromSpec:
+    """Mappings the generator now marks singleton return one record (#1310)."""
+
+    def test_count_endpoint_yields_one_record(self, mock_config: Any) -> None:
+        from pynetappfoundry.cache.dii.assets.storages.count.mapping import (
+            DIIASSETSSTORAGESCOUNT_MAPPING,
+        )
+
+        m = DIIASSETSSTORAGESCOUNT_MAPPING
+
+        assert m.response_shape == "singleton"
+        backend = _make_backend(mock_config)
+        client = MagicMock()
+        client.get_all_pages.return_value = {"value": 42}
+        decision = RoutingDecision(cache_fields=(), live_fields=("value",))
+        with patch.object(backend, "_get_api_client", return_value=client):
+            results = backend.query(m.model_class, m, decision, "t", {})
+        assert [r.model_dump()["value"] for r in results] == [42]
+        assert _requested(client) == [("/assets/storages/count", {})]
+
+    def test_child_endpoint_yields_one_record_per_parent(self, mock_config: Any) -> None:
+        from pynetappfoundry.cache.dii.assets.hosts.dataCenter.mapping import (
+            DIIASSETSHOSTSDATACENTER_MAPPING,
+        )
+
+        child = DIIASSETSHOSTSDATACENTER_MAPPING
+
+        assert child.response_shape == "singleton"
+        assert "{id}" in child.api_endpoint
+        parent = model_registry.get_mapping(child.parent_mapping or "")
+        assert parent is not None
+        backend = _make_backend(mock_config)
+        client = _fake_client(
+            {
+                (parent.api_endpoint, ()): [{"id": 1}, {"id": 2}],
+                ("/assets/hosts/{id}/dataCenter", (("id", "1"),)): {"value": "dc-a"},
+                ("/assets/hosts/{id}/dataCenter", (("id", "2"),)): {"value": "dc-b"},
+            }
+        )
+        decision = RoutingDecision(cache_fields=(), live_fields=("value",))
+        with patch.object(backend, "_get_api_client", return_value=client):
+            results = backend.query(child.model_class, child, decision, "t", {})
+        assert [r.model_dump()["value"] for r in results] == ["dc-a", "dc-b"]
+
+    def test_child_endpoint_with_caller_path_params_yields_one_record(
+        self, mock_config: Any
+    ) -> None:
+        from pynetappfoundry.cache.dii.assets.hosts.dataCenter.mapping import (
+            DIIASSETSHOSTSDATACENTER_MAPPING,
+        )
+
+        child = DIIASSETSHOSTSDATACENTER_MAPPING
+
+        backend = _make_backend(mock_config)
+        client = _fake_client(
+            {("/assets/hosts/{id}/dataCenter", (("id", "7"),)): {"value": "dc-x"}}
+        )
+        decision = RoutingDecision(cache_fields=(), live_fields=("value",))
+        with patch.object(backend, "_get_api_client", return_value=client):
+            results = backend.query(
+                child.model_class, child, decision, "t", {}, path_params={"id": "7"}
+            )
+        assert [r.model_dump()["value"] for r in results] == ["dc-x"]

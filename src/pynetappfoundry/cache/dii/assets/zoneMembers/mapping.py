@@ -11,6 +11,7 @@ DIIZONEMEMBER_MAPPING = TypeMapping(
     model_class=DiiZonemember,
     api_endpoint="/assets/zoneMembers/{id}",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="simpleName",

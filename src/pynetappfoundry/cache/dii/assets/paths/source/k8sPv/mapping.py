@@ -11,6 +11,7 @@ DIIK8SPV_MAPPING = TypeMapping(
     model_class=DiiK8spv,
     api_endpoint="/assets/paths/{id}/source/k8sPv",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="phase",

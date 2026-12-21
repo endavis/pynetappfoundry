@@ -303,21 +303,31 @@ _SINGLE_OBJECT_ENDPOINTS: dict[str, frozenset[str]] = {
 
 Keyed by API type; the value is the set of spec paths.  They get
 ``response_shape="singleton"`` (the whole response is the single record) and the
-model is built from the whole response schema (#935).  DII only: ONTAP and
-AIQUM single-object responses are handled by the api_type rule in
-``_is_single_object_response`` (#925), not by this table.
+model is built from the whole response schema (#935).  This table is an
+override: every API's single-object responses, DII included, are detected from
+the spec by ``_is_single_object_response`` (#925, #1310); list a path here only
+when that detection misses it.
 """
 
 
-def _is_single_object_response(spec: dict[str, Any], response_schema: dict[str, Any]) -> bool:
+def _is_single_object_response(
+    spec: dict[str, Any],
+    response_schema: dict[str, Any],
+    api_type: str = "ontap",
+) -> bool:
     """Return True when a 200 response schema is one object, not a record list.
 
-    A response is single-object when it is not an array and has no ``records``
-    property of type array (#925).
+    For ONTAP and AIQUM a response is single-object when it is not an array and
+    has no ``records`` property of type array (#925).  Other APIs (DII) name
+    their envelope key freely (``users``, ``invites``, ``results``), so a
+    response there is single-object only when it is not an array and has no
+    array property at all, the case ``_detect_records_path`` would otherwise
+    resolve to a ``records`` key the response lacks (#1310).
 
     Args:
         spec: Full OpenAPI spec for ``$ref`` resolution.
         response_schema: The 200 response schema.
+        api_type: API type tag; selects the rule above.
 
     Returns:
         True for a single-object response, False for an envelope or array.
@@ -326,8 +336,14 @@ def _is_single_object_response(spec: dict[str, Any], response_schema: dict[str, 
         response_schema = _resolve_ref(spec, response_schema["$ref"])
     if response_schema.get("type") == "array":
         return False
-    records_prop = response_schema.get("properties", {}).get("records", {})
-    return bool(records_prop.get("type") != "array")
+    props = response_schema.get("properties", {})
+    if api_type not in ("ontap", "aiqum"):
+        return not any(
+            isinstance(prop, dict) and prop.get("type") == "array"
+            for name, prop in props.items()
+            if not name.startswith("_")
+        )
+    return bool(props.get("records", {}).get("type") != "array")
 
 
 def _detect_records_path(
@@ -517,7 +533,7 @@ def parse_openapi_spec(
         records_path = "records"
         response_shape: Literal["envelope", "singleton"] = "envelope"
         if path in _SINGLE_OBJECT_ENDPOINTS.get(api_type, frozenset()) or (
-            api_type in ("ontap", "aiqum") and _is_single_object_response(spec, response_schema)
+            _is_single_object_response(spec, response_schema, api_type)
         ):
             response_shape = "singleton"
             item_schema = response_schema

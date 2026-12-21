@@ -13,6 +13,7 @@ DIIASSETSISCSISESSIONSINITIATORDEVICE_MAPPING = TypeMapping(
     model_class=DiiAssetsIscsisessionsInitiatordevice,
     api_endpoint="/assets/iSCSISessions/{id}/initiatorDevice",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="simpleName",

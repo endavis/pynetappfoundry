@@ -11,6 +11,7 @@ DIIK8SNAMESPACE_MAPPING = TypeMapping(
     model_class=DiiK8snamespace,
     api_endpoint="/assets/paths/{id}/source/k8sNamespace",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="name",

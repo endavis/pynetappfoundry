@@ -11,6 +11,7 @@ DIIQTREEREPLICA_MAPPING = TypeMapping(
     model_class=DiiQtreereplica,
     api_endpoint="/assets/qtrees/{id}/sourceReplica",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="mode",

@@ -11,6 +11,7 @@ DIIISCSINETWORKPORTAL_MAPPING = TypeMapping(
     model_class=DiiIscsinetworkportal,
     api_endpoint="/assets/iSCSINetworkPortals/{id}",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="nicName",

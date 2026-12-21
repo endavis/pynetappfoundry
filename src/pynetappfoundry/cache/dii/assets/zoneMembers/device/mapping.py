@@ -11,6 +11,7 @@ DIIASSETSZONEMEMBERSDEVICE_MAPPING = TypeMapping(
     model_class=DiiAssetsZonemembersDevice,
     api_endpoint="/assets/zoneMembers/{id}/device",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="simpleName",
