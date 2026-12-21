@@ -56,11 +56,17 @@ def history() -> None:
 )
 @click.option(
     "--since",
-    help="Filter changes after this date (ISO format: YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS).",
+    help=(
+        "Filter changes at or after this time (ISO format: YYYY-MM-DD or "
+        "YYYY-MM-DDTHH:MM:SS). Times are UTC; a date alone means from 00:00 UTC that day."
+    ),
 )
 @click.option(
     "--until",
-    help="Filter changes before this date (ISO format).",
+    help=(
+        "Filter changes at or before this time (ISO format). Times are UTC; "
+        "a date alone includes that whole UTC day (through 23:59:59.999999)."
+    ),
 )
 @output_options("table", "json")
 @click.pass_context
@@ -370,7 +376,10 @@ def show_diff(
     "-d",
     "target_date",
     required=True,
-    help="Target date (ISO format: YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS).",
+    help=(
+        "Target date (ISO format: YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS). Times are UTC; "
+        "a date alone includes that whole UTC day (through 23:59:59.999999)."
+    ),
 )
 @output_options("table", "json")
 @click.option(
@@ -390,6 +399,8 @@ def snapshot_at_date(
 
     Returns the most recent snapshot recorded on or before the target date.
     This allows viewing what the cluster metadata looked like at any point in time.
+    Stored timestamps are UTC; a date-only value includes that whole UTC day.
+    --restore cannot be combined with --format json.
 
     Examples:
 
@@ -397,6 +408,12 @@ def snapshot_at_date(
         nf cache cluster history snapshot cluster1 -d 2024-06-01T12:00:00 --format json
         nf cache cluster history snapshot cluster1 -d 2024-01-15 --restore
     """
+    if restore and output.is_machine:
+        raise click.UsageError(
+            "--restore cannot be combined with --format json; "
+            "use the default table format to restore a snapshot."
+        )
+
     config_dir = ctx.obj.get("config_dir", "config")
     config_path = Path.cwd() / config_dir
     if not config_path.exists():
@@ -448,7 +465,7 @@ def snapshot_at_date(
             cache_db = ClusterMetadataDB(config=config)
             cache_db.set(cluster, metadata)
             cache_db.close()
-            snapshot_date = str(record["changed_at"])[:10]
+            snapshot_date = str(record["changed_at"])
             console.print(
                 f"[green]✓[/green] Restored cache for '{escape(cluster)}' "
                 f"from snapshot #{record['id']} ({snapshot_date})"

@@ -24,6 +24,27 @@ if TYPE_CHECKING:
 _CLUSTER_NAME_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9_\-]{0,127}$")
 
 
+_DATE_ONLY_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _end_of_day_if_date_only(value: str) -> str:
+    """Turn a date-only value into the last instant of that UTC day.
+
+    Stored ``changed_at`` values are full UTC ISO timestamps compared as text, so
+    a bare ``2026-12-19`` would sort before every timestamp of that day. Values
+    that carry a time are returned unchanged.
+
+    Args:
+        value: An ISO date (``YYYY-MM-DD``) or datetime string.
+
+    Returns:
+        ``<date>T23:59:59.999999+00:00`` for a date-only value, else ``value``.
+    """
+    if _DATE_ONLY_PATTERN.match(value):
+        return f"{value}T23:59:59.999999+00:00"
+    return value
+
+
 def _validate_cluster_name(cluster_name: str) -> None:
     """Validate a cluster name to prevent SQL injection.
 
@@ -175,8 +196,12 @@ class CacheHistoryDB(SQLiteDB):
             cluster_name: Filter by cluster name (None for all clusters).
             limit: Maximum number of records to return.
             offset: Number of records to skip.
-            since: ISO datetime string to filter changes after this time.
-            until: ISO datetime string to filter changes before this time.
+            since: ISO datetime string to filter changes at or after this time.
+                Stored timestamps are UTC; a date-only value (``YYYY-MM-DD``)
+                starts at 00:00 UTC of that day (inclusive).
+            until: ISO datetime string to filter changes at or before this time.
+                A date-only value (``YYYY-MM-DD``) includes the whole UTC day,
+                through 23:59:59.999999 UTC.
 
         Returns:
             List of change records with id, cluster_name, changed_at,
@@ -199,7 +224,7 @@ class CacheHistoryDB(SQLiteDB):
             params.append(since)
         if until:
             conditions.append("changed_at <= ?")
-            params.append(until)
+            params.append(_end_of_day_if_date_only(until))
 
         where_clause = ""
         if conditions:
@@ -292,6 +317,8 @@ class CacheHistoryDB(SQLiteDB):
         Args:
             cluster_name: Name of the cluster.
             target_date: ISO datetime string (e.g., "2024-01-15" or "2024-01-15T10:30:00").
+                Stored timestamps are UTC; a date-only value includes the whole
+                UTC day, through 23:59:59.999999 UTC.
 
         Returns:
             Dict with id, cluster_name, changed_at, and after_json if found,
@@ -309,7 +336,7 @@ class CacheHistoryDB(SQLiteDB):
             ORDER BY changed_at DESC
             LIMIT 1
             """,
-            (cluster_name, target_date),
+            (cluster_name, _end_of_day_if_date_only(target_date)),
         )
         row = cursor.fetchone()
         if row:
