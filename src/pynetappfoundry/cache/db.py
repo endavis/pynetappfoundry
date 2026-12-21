@@ -294,6 +294,7 @@ class ClusterMetadataDB(SQLiteDB):
     """
 
     SCHEMA_VERSION: ClassVar[int] = 12
+    REBUILDABLE: ClassVar[bool] = True
     TABLE_NAME: ClassVar[str] = "cluster_metadata"
 
     @staticmethod

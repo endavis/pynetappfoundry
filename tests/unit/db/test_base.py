@@ -243,16 +243,12 @@ class TestSQLiteDBMigrationErrors:
         with pytest.raises(SchemaUpgradeError):
             FailingUpgradeDB(db_path)
 
-        # Verify version is still 1 (or no version table)
+        # Version is still 1: either no version table or a row of 1.
         conn = sqlite3.connect(db_path)
-        cursor = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='_schema_version'"
-        )
-        if cursor.fetchone() is not None:
-            cursor = conn.execute("SELECT version FROM _schema_version")
-            row = cursor.fetchone()
-            if row:
-                assert row[0] == 1
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "_schema_version" in tables:
+            assert conn.execute("SELECT version FROM _schema_version").fetchall() == [(1,)]
+        assert tables - {"_schema_version"} == {"test_table"}
         conn.close()
 
     def test_downgrade_raises_error(self, tmp_path: Path) -> None:
@@ -356,3 +352,148 @@ class TestSQLiteDBDataPreservation:
         assert names == ["Alice", "Bob", "Charlie"]
 
         db.close()
+
+
+def _tables(db_path: Path) -> set[str]:
+    conn = sqlite3.connect(db_path)
+    try:
+        return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    finally:
+        conn.close()
+
+
+class HalfUpgradeDB(SQLiteDB):
+    """Upgrade that does DDL and DML, then fails."""
+
+    SCHEMA_VERSION: ClassVar[int] = 2
+
+    def __init__(self, db_path: Path | str) -> None:
+        self.conn = sqlite3.connect(db_path)
+        self._init_db()
+
+    def _create_schema(self) -> None:
+        self.conn.execute("CREATE TABLE t (id INTEGER)")
+
+    def _upgrade_to_v2(self) -> None:
+        self.conn.execute("CREATE TABLE new_t (id INTEGER)")
+        self.conn.execute("INSERT INTO new_t VALUES (1)")
+        self.conn.execute("DROP TABLE t")
+        raise RuntimeError("boom")
+
+
+class HalfCreateDB(SQLiteDB):
+    """Schema creation that fails midway."""
+
+    def __init__(self, db_path: Path | str) -> None:
+        self.conn = sqlite3.connect(db_path)
+        self._init_db()
+
+    def _create_schema(self) -> None:
+        self.conn.execute("CREATE TABLE a (id INTEGER)")
+        raise RuntimeError("create boom")
+
+
+class TestAtomicity:
+    """Upgrades and creation are all-or-nothing (issue 1301)."""
+
+    def test_failed_upgrade_rolls_back_ddl_and_dml(self, tmp_path: Path) -> None:
+        db_path = tmp_path / "half.db"
+        conn = sqlite3.connect(db_path)
+        conn.execute("CREATE TABLE t (id INTEGER)")
+        conn.commit()
+        conn.close()
+
+        for _ in range(2):  # the second open must fail identically
+            with pytest.raises(SchemaUpgradeError, match="boom") as exc:
+                HalfUpgradeDB(db_path)
+            assert "already exists" not in str(exc.value)
+            assert _tables(db_path) == {"t"}
+
+    def test_failed_create_leaves_nothing(self, tmp_path: Path) -> None:
+        db_path = tmp_path / "create.db"
+        with pytest.raises(RuntimeError, match="create boom"):
+            HalfCreateDB(db_path)
+        assert _tables(db_path) == set()
+
+    def test_isolation_level_restored(self, tmp_path: Path) -> None:
+        default = sqlite3.connect(":memory:").isolation_level
+        db = SimpleDB(tmp_path / "iso.db")
+        assert db.conn.isolation_level == default
+        db.close()
+
+        conn = sqlite3.connect(tmp_path / "v.db")
+        conn.execute("CREATE TABLE test_table (id INTEGER PRIMARY KEY, name TEXT)")
+        conn.commit()
+        conn.close()
+        db2 = VersionedDB(tmp_path / "v.db")
+        assert db2.conn.isolation_level == default
+        db2.close()
+
+    def test_data_methods_still_commit(self, tmp_path: Path) -> None:
+        db_path = tmp_path / "commit.db"
+        db = SimpleDB(db_path)
+        with db.conn:
+            db.conn.execute("INSERT INTO test_table (name) VALUES ('x')")
+        db.close()
+        conn = sqlite3.connect(db_path)
+        assert conn.execute("SELECT name FROM test_table").fetchall() == [("x",)]
+        conn.close()
+
+
+class TestDamagedVersionRow:
+    """A missing version row yields a clear error naming the file, with a hint."""
+
+    @pytest.mark.parametrize("keep_empty_table", [False, True])
+    def test_base_class_missing_row(self, tmp_path: Path, keep_empty_table: bool) -> None:
+        db_path = tmp_path / "damaged.db"
+        conn = sqlite3.connect(db_path)
+        conn.execute("CREATE TABLE test_table (id INTEGER PRIMARY KEY, name TEXT)")
+        if keep_empty_table:
+            conn.execute("CREATE TABLE _schema_version (version INTEGER NOT NULL)")
+        conn.commit()
+        conn.close()
+
+        with pytest.raises(SchemaUpgradeError) as exc:
+            FailingUpgradeDB(db_path)
+        assert str(db_path) in str(exc.value)
+        assert "no schema version row" in str(exc.value)
+        assert exc.value.hint is not None
+        assert str(db_path) in exc.value.hint
+        assert "never deleted automatically" in exc.value.hint
+        assert db_path.exists()
+
+    def test_cluster_metadata_rebuildable_hint(self, tmp_path: Path) -> None:
+        from pynetappfoundry.cache.db import ClusterMetadataDB
+
+        db_path = tmp_path / "cluster.db"
+        ClusterMetadataDB(db_path=db_path).close()
+        conn = sqlite3.connect(db_path)
+        conn.execute("DROP TABLE _schema_version")
+        conn.commit()
+        conn.close()
+
+        with pytest.raises(SchemaUpgradeError) as exc:
+            ClusterMetadataDB(db_path=db_path)
+        assert str(db_path) in str(exc.value)
+        assert "no schema version row" in str(exc.value)
+        assert exc.value.hint is not None
+        assert "rebuildable cache" in exc.value.hint
+        assert f"delete {db_path}" in exc.value.hint
+        assert db_path.exists()
+
+    def test_history_db_not_rebuildable_hint(self, tmp_path: Path) -> None:
+        from pynetappfoundry.cache.history_db import CacheHistoryDB
+
+        db_path = tmp_path / "history.db"
+        CacheHistoryDB(db_path=db_path).close()
+        conn = sqlite3.connect(db_path)
+        conn.execute("UPDATE _schema_version SET version = 999")
+        conn.commit()
+        conn.close()
+
+        with pytest.raises(SchemaUpgradeError, match="Downgrade not supported") as exc:
+            CacheHistoryDB(db_path=db_path)
+        assert str(db_path) in str(exc.value)
+        assert exc.value.hint is not None
+        assert "never deleted automatically" in exc.value.hint
+        assert db_path.exists()

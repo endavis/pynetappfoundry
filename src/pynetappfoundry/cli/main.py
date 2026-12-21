@@ -6,6 +6,7 @@ import logging
 from typing import Any
 
 import click
+from rich.markup import escape
 
 from pynetappfoundry._version import __version__
 from pynetappfoundry.cli.commands.cache import cache
@@ -19,7 +20,9 @@ from pynetappfoundry.cli.commands.licenses import licenses
 from pynetappfoundry.cli.commands.metrics import metrics
 from pynetappfoundry.cli.commands.reports import reports
 from pynetappfoundry.cli.commands.utils import utils
+from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.utils import console, is_debug_mode, print_exception
+from pynetappfoundry.db.base import SchemaUpgradeError
 
 
 class NfGroup(click.Group):
@@ -35,6 +38,9 @@ class NfGroup(click.Group):
             return super().invoke(ctx)
         except (click.ClickException, click.exceptions.Abort, click.exceptions.Exit, EOFError):
             raise
+        except SchemaUpgradeError as e:
+            hints = [escape(e.hint)] if e.hint else []
+            raise CliError(str(e), hints=hints, exc=e) from e
         except Exception as e:
             print_exception(f"Unexpected error: {e}", e)
             if not is_debug_mode():
