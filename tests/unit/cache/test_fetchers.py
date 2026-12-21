@@ -1267,10 +1267,10 @@ class TestPinnedParentIds:
 
         assert pinned_parent_ids(self._SINGLE, {"volume.uuid": value}) is None
 
-    def test_slash_is_percent_encoded(self) -> None:
+    def test_values_stay_raw_not_encoded(self) -> None:
         from pynetappfoundry.cache.fetchers import pinned_parent_ids
 
-        assert pinned_parent_ids(self._SINGLE, {"volume.uuid": "a/b"}) == [("a%2Fb",)]
+        assert pinned_parent_ids(self._SINGLE, {"volume.uuid": "a/b"}) == [("a/b",)]
 
     def test_no_parent_mapping_returns_none(self) -> None:
         from pynetappfoundry.cache.fetchers import pinned_parent_ids

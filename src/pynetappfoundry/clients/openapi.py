@@ -320,12 +320,27 @@ class APIWrapper:
 
         Also tolerates {{id}}: the double-brace form is replaced first, so the
         value does not end up wrapped in leftover braces.
+
+        Values must arrive already percent-encoded (see
+        :func:`~pynetappfoundry.utils.path_encoding.encode_path_value`); they are
+        substituted verbatim so nothing is encoded twice (#1324).
+
+        Raises:
+            ValueError: If a value is empty, ``.`` or ``..``, or still holds a
+                ``/``, ``?`` or ``#``, which a correctly encoded value never does.
         """
         path = f"{self._path_prefix(path_template, method)}{path_template}"
         if path_params:
             for k, v in path_params.items():
-                path = path.replace(f"{{{{{k}}}}}", str(v))  # tolerate double braces first
-                path = path.replace(f"{{{k}}}", str(v))  # OpenAPI style
+                text = str(v)
+                if text in ("", ".", "..") or any(c in text for c in "/?#"):
+                    msg = (
+                        f"path parameter {{{k}}} value {text!r} is empty, a dot segment, or "
+                        "holds '/', '?' or '#'; percent-encode path values before the call"
+                    )
+                    raise ValueError(msg)
+                path = path.replace(f"{{{{{k}}}}}", text)  # tolerate double braces first
+                path = path.replace(f"{{{k}}}", text)  # OpenAPI style
         return path
 
     def _extract_parameters(

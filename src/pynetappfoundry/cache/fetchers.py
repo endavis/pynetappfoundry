@@ -40,7 +40,6 @@ import logging
 import re
 from functools import partial
 from typing import TYPE_CHECKING, Any, cast
-from urllib.parse import quote
 
 import requests
 from pydantic import BaseModel
@@ -386,7 +385,9 @@ def iter_parent_urls(
     """Yield ``(parent, resolved_url)`` for each parent that fills the placeholders.
 
     A parent with no value for one of ``mapping``'s parent id fields is
-    skipped with a ``SKIP_PARENT`` warning.
+    skipped with a ``SKIP_PARENT`` warning.  A value that cannot be used in a
+    path (empty, ``.`` or ``..``) raises :class:`ValueError`, so a result is
+    never silently short.
 
     Args:
         mapping: Child TypeMapping with ``parent_id_field(s)`` set.
@@ -395,6 +396,9 @@ def iter_parent_urls(
 
     Yields:
         Each usable parent and the child endpoint URL resolved for it.
+
+    Raises:
+        ValueError: If a parent's value is empty, ``.`` or ``..``.
     """
     for parent, values in iter_parent_ids(mapping, parent_objects, log_prefix):
         yield parent, mapping.build_parameterized_url(values[0] if len(values) == 1 else values)
@@ -453,14 +457,15 @@ def pinned_parent_ids(
     each value, split on ``|``, holds only non-empty literal parts (none with
     an ONTAP query operator). Parts are de-duplicated in order and, with
     several placeholders, the result is the cartesian product. Values are
-    percent-encoded for the URL path.
+    returned raw (stripped); :meth:`TypeMapping.build_parameterized_url`
+    percent-encodes them once when it fills the path.
 
     Args:
         mapping: Child TypeMapping.
         filters: Query filters.
 
     Returns:
-        One tuple of encoded values per target, or ``None`` when the query
+        One tuple of raw values per target, or ``None`` when the query
         is not fully pinned (the caller then fetches the parents).
     """
     if not mapping.parent_mapping:
@@ -475,7 +480,7 @@ def pinned_parent_ids(
         parts = [part.strip() for part in str(filters[name]).split("|")]
         if any(not part or any(op in part for op in _ONTAP_QUERY_OPERATORS) for part in parts):
             return None
-        options.append([quote(part, safe="") for part in dict.fromkeys(parts)])
+        options.append(list(dict.fromkeys(parts)))
     return list(itertools.product(*options))
 
 

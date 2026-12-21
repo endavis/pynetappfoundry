@@ -541,7 +541,7 @@ two or more placeholders are fetchable again.
   exclusive with `parent_id_field`, and `__post_init__` checks its length against the placeholder
   count. `effective_parent_id_fields()` returns whichever is set.
   `build_parameterized_url` takes a `str` (fills the first placeholder, as before) or a tuple (fills
-  all). `src/pynetappfoundry/cache/fetchers.py`, `src/pynetappfoundry/cache/_collector_api.py` and
+  all); each value is validated and percent-encoded there, once ([#1324](https://github.com/endavis/pynetappfoundry/issues/1324)). `src/pynetappfoundry/cache/fetchers.py`, `src/pynetappfoundry/cache/_collector_api.py` and
   `src/pynetappfoundry/data/backends.py` resolve every field, log `SKIP_PARENT` when one has no
   value, and group children by tuple key.
 - **Generator rule (ONTAP only, two or more placeholders):** `resolve_multi_parent_link` in

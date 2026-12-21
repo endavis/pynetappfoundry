@@ -266,6 +266,7 @@ class ApiPhasesMixin(_CollectorState):
                 )
                 continue
 
+            # A value that cannot be used in a path (empty, "." or "..") raises.
             url = mapping.build_parameterized_url(values[0] if len(values) == 1 else values)
             try:
                 response = self._cached_api_call(url)
