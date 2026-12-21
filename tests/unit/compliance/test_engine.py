@@ -195,3 +195,42 @@ class TestRunComplianceChecks:
         rules = {"a": ComplianceRule(name="a", model="nodes", where="x = 1")}
 
         assert run_compliance_checks(db, "cluster1", rules) == []
+
+
+class TestRunComplianceChecksRealDb:
+    """End to end against a real cache: a volume with no autosize is reported (#1312)."""
+
+    def test_volume_without_autosize_is_reported(self) -> None:
+        from pynetappfoundry.cache import CachedClusterMetadata
+        from pynetappfoundry.cache.db import ClusterMetadataDB
+
+        db = ClusterMetadataDB(db_path=":memory:")
+        db.set(
+            "c1",
+            CachedClusterMetadata.model_validate(
+                {
+                    "cluster_name": "c1",
+                    "storage": {
+                        "volumes": [
+                            {"name": "ok_vol", "uuid": "u1", "autosize": {"mode": "grow_shrink"}},
+                            {"name": "off_vol", "uuid": "u2", "autosize": {"mode": "off"}},
+                            {"name": "no_autosize_vol", "uuid": "u3", "autosize": {}},
+                        ]
+                    },
+                }
+            ),
+        )
+        db.conn.execute("UPDATE ontapvolume SET autosize = NULL WHERE name = 'no_autosize_vol'")
+        db.conn.commit()
+        rules = {
+            "vol_autosize": ComplianceRule(
+                name="vol_autosize",
+                model="storage.volumes",
+                where="autosize.mode != 'grow_shrink'",
+            ),
+        }
+
+        results = run_compliance_checks(db, "c1", rules)
+
+        assert len(results) == 1
+        assert sorted(m["name"] for m in results[0].matches) == ["no_autosize_vol", "off_vol"]

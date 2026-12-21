@@ -236,7 +236,7 @@ class TestBuildSqlCondition:
     def test_inequality(self) -> None:
         parsed = ParsedFilter(field_path="name", operator="!=", value="vol1")
         result = build_sql_condition(parsed, _TestVolume)
-        assert result == SQLCondition(clause='"name" != ?', params=("vol1",))
+        assert result == SQLCondition(clause='("name" != ? OR "name" IS NULL)', params=("vol1",))
 
     def test_greater_than(self) -> None:
         parsed = ParsedFilter(field_path="size", operator=">", value=100)
@@ -271,7 +271,43 @@ class TestBuildSqlCondition:
     def test_not_in_operator(self) -> None:
         parsed = ParsedFilter(field_path="state", operator="not in", value=["offline"])
         result = build_sql_condition(parsed, _TestVolume)
-        assert result == SQLCondition(clause='"state" NOT IN (?)', params=("offline",))
+        assert result == SQLCondition(
+            clause='("state" NOT IN (?) OR "state" IS NULL)', params=("offline",)
+        )
+
+    def test_inequality_json_field_includes_missing(self) -> None:
+        parsed = ParsedFilter(field_path="autosize.mode", operator="!=", value="grow_shrink")
+        result = build_sql_condition(parsed, _TestVolume)
+        expr = """json_extract("autosize", '$.mode')"""
+        assert result == SQLCondition(
+            clause=f"({expr} != ? OR {expr} IS NULL)", params=("grow_shrink",)
+        )
+
+    def test_inequality_bool_is_coerced_and_includes_null(self) -> None:
+        parsed = ParsedFilter(field_path="access_time_enabled", operator="!=", value=True)
+        result = build_sql_condition(parsed, _TestVolume)
+        assert result == SQLCondition(
+            clause='("access_time_enabled" != ? OR "access_time_enabled" IS NULL)', params=(1,)
+        )
+
+    def test_not_in_with_null_item_excludes_missing(self) -> None:
+        parsed = ParsedFilter(field_path="state", operator="not in", value=["offline", None])
+        result = build_sql_condition(parsed, _TestVolume)
+        assert result == SQLCondition(
+            clause='("state" NOT IN (?) AND "state" IS NOT NULL)', params=("offline",)
+        )
+
+    def test_not_in_only_null_is_is_not_null(self) -> None:
+        parsed = ParsedFilter(field_path="state", operator="not in", value=[None])
+        result = build_sql_condition(parsed, _TestVolume)
+        assert result == SQLCondition(clause='"state" IS NOT NULL', params=())
+
+    def test_in_with_null_item_includes_missing(self) -> None:
+        parsed = ParsedFilter(field_path="state", operator="in", value=["online", None])
+        result = build_sql_condition(parsed, _TestVolume)
+        assert result == SQLCondition(
+            clause='("state" IN (?) OR "state" IS NULL)', params=("online",)
+        )
 
     def test_boolean_coercion_true(self) -> None:
         parsed = ParsedFilter(field_path="access_time_enabled", operator="=", value=True)

@@ -963,6 +963,9 @@ class ClusterMetadataDB(SQLiteDB):
         Supports equality, comparison, in/not in, null checks, and
         nested JSON field filtering via ``json_extract()``.
 
+        ``!=`` and ``not in`` also match rows whose field is missing or
+        NULL (a missing value is not equal to, and not in, anything).
+
         Filter expression format::
 
             name = 'vol1'

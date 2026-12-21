@@ -868,6 +868,90 @@ class TestQueryWithFilters:
         assert [n.name for n in results] == ["node1"]
 
 
+class TestQueryWithFiltersMissingValues:
+    """``!=`` and ``not in`` match rows whose field is missing or NULL (#1312)."""
+
+    @pytest.fixture
+    def db(self) -> ClusterMetadataDB:
+        db = ClusterMetadataDB(db_path=":memory:")
+        db.set(
+            "c1",
+            CachedClusterMetadata.model_validate(
+                {
+                    "cluster_name": "c1",
+                    "storage": {
+                        "volumes": [
+                            {
+                                "name": name,
+                                "uuid": f"u-{name}",
+                                "state": "online",
+                                "autosize": {"mode": mode} if mode else {},
+                            }
+                            for name, mode in (
+                                ("off_vol", "off"),
+                                ("null_vol", None),
+                                ("empty_vol", None),
+                                ("ok_vol", "grow_shrink"),
+                            )
+                        ]
+                    },
+                }
+            ),
+        )
+        # Real stored shapes for "missing": SQL NULL column, and an empty object.
+        table = OntapVolume.__name__.lower()
+        db.conn.execute(f"UPDATE {table} SET autosize = NULL WHERE name = 'null_vol'")
+        db.conn.execute(f"UPDATE {table} SET autosize = '{{}}' WHERE name = 'empty_vol'")
+        db.conn.execute(f"UPDATE {table} SET state = NULL WHERE name = 'null_vol'")
+        db.conn.commit()
+        return db
+
+    @staticmethod
+    def _names(db: ClusterMetadataDB, flt: str) -> list[str]:
+        found = db.query_with_filters("c1", "storage.volumes", [flt])
+        return sorted(cast("OntapVolume", v).name for v in found)
+
+    def test_not_equal_json_field_includes_null_and_empty(self, db: ClusterMetadataDB) -> None:
+        assert self._names(db, "autosize.mode != 'grow_shrink'") == [
+            "empty_vol",
+            "null_vol",
+            "off_vol",
+        ]
+
+    def test_not_in_json_field_includes_null_and_empty(self, db: ClusterMetadataDB) -> None:
+        assert self._names(db, "autosize.mode not in ('grow_shrink')") == [
+            "empty_vol",
+            "null_vol",
+            "off_vol",
+        ]
+
+    def test_not_equal_scalar_column_includes_null(self, db: ClusterMetadataDB) -> None:
+        assert self._names(db, "state != 'offline'") == [
+            "empty_vol",
+            "null_vol",
+            "off_vol",
+            "ok_vol",
+        ]
+
+    def test_not_in_scalar_column_includes_null(self, db: ClusterMetadataDB) -> None:
+        assert self._names(db, "state not in ('offline', 'mixed')") == [
+            "empty_vol",
+            "null_vol",
+            "off_vol",
+            "ok_vol",
+        ]
+
+    def test_not_equal_still_excludes_equal_rows(self, db: ClusterMetadataDB) -> None:
+        assert self._names(db, "state != 'online'") == ["null_vol"]
+
+    def test_not_in_with_null_item_excludes_missing(self, db: ClusterMetadataDB) -> None:
+        assert self._names(db, "autosize.mode not in ('grow_shrink', null)") == ["off_vol"]
+
+    def test_null_checks_unchanged(self, db: ClusterMetadataDB) -> None:
+        assert self._names(db, "autosize.mode = null") == ["empty_vol", "null_vol"]
+        assert self._names(db, "autosize.mode != null") == ["off_vol", "ok_vol"]
+
+
 class TestClusterMetadataDBMigration:
     """Tests for v1 → v2 migration."""
 
