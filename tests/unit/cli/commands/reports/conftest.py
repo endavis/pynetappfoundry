@@ -23,6 +23,7 @@ from pynetappfoundry.models.ontap.protocols.cifs.services.model import (
     OntapCifsService,
     OntapCifsServiceAdDomain,
     OntapCifsServiceSecurity,
+    OntapCifsServiceSvm,
 )
 from pynetappfoundry.models.ontap.svm.svms.model import (
     OntapSvm,
@@ -251,6 +252,7 @@ def comprehensive_ontap_models() -> dict[str, Any]:
         "cifs_services": [
             OntapCifsService(
                 name="CIFS-SVM01",
+                svm=OntapCifsServiceSvm(name="svm-data-01"),
                 enabled=True,
                 ad_domain=OntapCifsServiceAdDomain(
                     fqdn="ad.corp.example.com",

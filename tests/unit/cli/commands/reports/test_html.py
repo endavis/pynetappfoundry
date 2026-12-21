@@ -25,6 +25,7 @@ from pynetappfoundry.models.ontap.protocols.cifs.services.model import (
     OntapCifsService,
     OntapCifsServiceAdDomain,
     OntapCifsServiceSecurity,
+    OntapCifsServiceSvm,
 )
 from pynetappfoundry.models.ontap.svm.svms.model import (
     OntapSvm,
@@ -162,6 +163,7 @@ def mock_cifs_services() -> list[OntapCifsService]:
     return [
         OntapCifsService(
             name="cifs1",
+            svm=OntapCifsServiceSvm(name="svm1"),
             enabled=True,
             ad_domain=OntapCifsServiceAdDomain(
                 fqdn="ad.example.com",

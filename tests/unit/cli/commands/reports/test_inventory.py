@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import openpyxl
+import pytest
 
 from pynetappfoundry.cli.commands.reports.inventory import (
     _COL_WIDTHS,
@@ -63,9 +64,24 @@ class TestCloudType:
         info = ClusterTraits(is_cloud=True, is_ha=False)
         assert _cloud_type(info) == "CVO"
 
-    def test_on_prem(self) -> None:
+    def test_unknown_without_node_data(self) -> None:
         info = ClusterTraits(is_cloud=False)
-        assert _cloud_type(info) == "OnTap Select"
+        assert _cloud_type(info) == "Unknown"
+
+    @pytest.mark.parametrize(
+        ("model", "expected"),
+        [
+            ("FAS8200", "On-prem FAS"),
+            ("AFF-A400", "On-prem AFF"),
+            ("ASA-A250", "On-prem ASA"),
+            ("ONTAP-SELECT-STD", "ONTAP Select"),
+            ("", "Unknown"),
+            ("SomethingNew", "Unknown"),
+        ],
+    )
+    def test_on_prem_type_from_node_model(self, model: str, expected: str) -> None:
+        node = OntapNodeResponse(model_=model)
+        assert _cloud_type(ClusterTraits(), [node]) == expected
 
 
 class TestNodeMgmtIp:
@@ -250,8 +266,8 @@ class TestInventoryClusterType:
             report.build()
         return report.rows[0]
 
-    def test_missing_traits_row_is_on_prem(self) -> None:
-        assert "OnTap Select" in self._row(None)
+    def test_missing_traits_row_is_unknown(self) -> None:
+        assert "Unknown" in self._row(None)
 
     def test_cloud_ha_traits(self) -> None:
         assert "CVO HA" in self._row(ClusterTraits(is_cloud=True, is_ha=True))

@@ -254,3 +254,30 @@ class TestCollectClusterSavings:
         assert result.stdout.splitlines()[0] == (
             "Cluster,Package,License Type,Used Capacity,Entitled Capacity"
         )
+
+
+class TestZeroUsedDisplay:
+    """A used or entitled value of 0 is shown as 0; only a missing value is N/A (#1340)."""
+
+    @patch("pynetappfoundry.cli.commands.licenses.savings.Table")
+    @patch("pynetappfoundry.cli.commands.licenses.savings.console")
+    @patch("pynetappfoundry.cli.commands.licenses.savings.QuerySet")
+    @patch("pynetappfoundry.cli.commands.licenses.savings.ONTAPAPIClient")
+    def test_zero_is_not_na(
+        self,
+        mock_client_cls: MagicMock,
+        mock_qs_cls: MagicMock,
+        mock_console: MagicMock,
+        mock_table_cls: MagicMock,
+        mock_config: MagicMock,
+        sample_details: dict[str, Any],
+    ) -> None:
+        pkg = _make_package(
+            name="nfs",
+            licenses=[_make_license(capacity_used_size=0, capacity_maximum_size=1000)],
+        )
+        mock_qs_cls.return_value.all.return_value = [pkg]
+
+        _analyze_cluster_savings("cluster1", sample_details, mock_config)
+
+        mock_table_cls.return_value.add_row.assert_called_once_with("nfs", "Standard", "0", "1000")
