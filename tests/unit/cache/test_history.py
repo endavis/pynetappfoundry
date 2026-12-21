@@ -561,28 +561,196 @@ class TestHistoryCLI:
         assert result.exit_code != 0
         assert "Configuration directory not found" in result.output
 
-    def test_display_snapshot_summary(self) -> None:
-        """Test _display_snapshot_summary function."""
-        from pynetappfoundry.cli.commands.cache.cluster.history import _display_snapshot_summary
+    @staticmethod
+    def _real_snapshot() -> dict[str, object]:
+        """Snapshot data shaped exactly as the cache writer stores it."""
+        metadata = CachedClusterMetadata.model_validate(
+            {
+                "cluster_name": "c1",
+                "nodes": [{"name": "n1"}, {"name": "n2"}],
+                "storage": {
+                    "aggregates": [{"name": "a1"}],
+                    "volumes": [{"name": "v1"}, {"name": "v2"}, {"name": "v3"}],
+                    "svms": [{"name": "s1"}, {"name": "s2"}],
+                },
+                "network": {
+                    "ip_interfaces": [{"name": "l1"}, {"name": "l2"}, {"name": "l3"}],
+                    "ethernet_broadcast_domains": [{"name": "Default"}],
+                },
+            }
+        )
+        db = CacheHistoryDB(db_path=":memory:")
+        db.record_change("c1", None, metadata.model_dump_json(), [])
+        snapshot = db.get_latest_snapshot("c1")
+        assert snapshot is not None
+        loaded = json.loads(str(snapshot["after_json"]))
+        assert isinstance(loaded, dict)
+        return loaded
 
-        # Should not raise with valid data
-        data: dict[str, object] = {
-            "cluster_name": "test-cluster",
-            "nodes": [{"name": "node1"}],
-            "storage": {"aggregates": [], "volumes": [{"name": "vol1"}]},
-            "network": {"interfaces": [], "ports": []},
-            "svms": [],
+    def test_snapshot_counts_from_real_stored_snapshot(self) -> None:
+        """Counts come from the paths the cache really stores (#1338)."""
+        from pynetappfoundry.cli.commands.cache.cluster.history import _snapshot_counts
+
+        assert dict(_snapshot_counts(self._real_snapshot())) == {
+            "Cluster Name": "c1",
+            "Nodes": 2,
+            "Aggregates": 1,
+            "Volumes": 3,
+            "SVMs": 2,
+            "IP Interfaces": 3,
+            "Broadcast Domains": 1,
         }
-        # Just verify it doesn't raise
-        _display_snapshot_summary(data)
 
-    def test_display_snapshot_summary_empty(self) -> None:
-        """Test _display_snapshot_summary with empty data."""
-        from pynetappfoundry.cli.commands.cache.cluster.history import _display_snapshot_summary
+    def test_display_snapshot_summary_shows_counts(self) -> None:
+        """The rendered table shows the non-zero counts."""
+        import importlib
 
-        # Should handle empty/missing data gracefully
-        data: dict[str, object] = {}
-        _display_snapshot_summary(data)
+        from rich.console import Console
+
+        history_mod = importlib.import_module("pynetappfoundry.cli.commands.cache.cluster.history")
+
+        rec = Console(record=True, width=80)
+        with patch.object(history_mod, "console", rec):
+            history_mod._display_snapshot_summary(self._real_snapshot())
+        rows = {
+            line.strip("│ ").split("│")[0].strip(): line.strip("│ ").split("│")[-1].strip()
+            for line in rec.export_text().splitlines()
+            if "│" in line
+        }
+        assert rows["Nodes"] == "2"
+        assert rows["SVMs"] == "2"
+        assert rows["IP Interfaces"] == "3"
+        assert rows["Broadcast Domains"] == "1"
+
+    def test_snapshot_counts_tolerates_bad_shapes(self) -> None:
+        """Missing, null or non-list values count as zero."""
+        from pynetappfoundry.cli.commands.cache.cluster.history import _snapshot_counts
+
+        counts = dict(
+            _snapshot_counts({"nodes": None, "storage": [], "network": {"ip_interfaces": "x"}})
+        )
+        assert counts["Nodes"] == 0
+        assert counts["Volumes"] == 0
+        assert counts["IP Interfaces"] == 0
+        assert counts["Cluster Name"] == "N/A"
+        assert all(v == 0 for k, v in _snapshot_counts({}) if k != "Cluster Name")
+
+
+class TestHistoryRetention:
+    """Bounded history and pruning (#1338)."""
+
+    @staticmethod
+    def _fill(db: CacheHistoryDB, cluster: str, n: int) -> None:
+        for i in range(n):
+            db.record_change(cluster, None, f'{{"i": {i}}}', [])
+
+    def test_default_is_50(self) -> None:
+        assert CacheHistoryDB.DEFAULT_MAX_RECORDS_PER_CLUSTER == 50
+        db = CacheHistoryDB(db_path=":memory:")
+        self._fill(db, "c1", 55)
+        assert db.get_history_count("c1") == 50
+        newest = db.get_latest_snapshot("c1")
+        assert newest is not None
+        assert newest["after_json"] == '{"i": 54}'
+
+    def test_retention_is_per_cluster(self) -> None:
+        db = CacheHistoryDB(db_path=":memory:", max_records_per_cluster=3)
+        self._fill(db, "other", 2)
+        self._fill(db, "c1", 6)
+        assert db.get_history_count("c1") == 3
+        assert db.get_history_count("other") == 2
+
+    def test_none_is_unlimited(self) -> None:
+        db = CacheHistoryDB(db_path=":memory:", max_records_per_cluster=None)
+        self._fill(db, "c1", 60)
+        assert db.get_history_count("c1") == 60
+
+    @pytest.mark.parametrize("value", [0, -1])
+    def test_invalid_limit_raises(self, value: int) -> None:
+        with pytest.raises(ValueError, match="max_records_per_cluster"):
+            CacheHistoryDB(db_path=":memory:", max_records_per_cluster=value)
+
+    def test_prune_keep(self) -> None:
+        db = CacheHistoryDB(db_path=":memory:", max_records_per_cluster=None)
+        self._fill(db, "c1", 5)
+        self._fill(db, "c2", 5)
+        assert db.prune("c1", keep=2) == 3
+        assert db.get_history_count("c1") == 2
+        assert db.get_history_count("c2") == 5
+        assert db.prune(None, keep=1) == 5  # 1 from c1, 4 from c2
+        assert db.get_history_count() == 2
+
+    def test_prune_before_keeps_newest(self) -> None:
+        db = CacheHistoryDB(db_path=":memory:", max_records_per_cluster=None)
+        self._fill(db, "c1", 3)
+        assert db.prune("c1", before="2999-01-01") == 2
+        assert db.get_history_count("c1") == 1
+        assert db.prune("c1", before="2999-01-01") == 0
+
+    def test_prune_before_old_date_deletes_nothing(self) -> None:
+        db = CacheHistoryDB(db_path=":memory:", max_records_per_cluster=None)
+        self._fill(db, "c1", 3)
+        assert db.prune("c1", before="2000-01-01") == 0
+        assert db.get_history_count("c1") == 3
+
+    def test_prune_both(self) -> None:
+        db = CacheHistoryDB(db_path=":memory:", max_records_per_cluster=None)
+        self._fill(db, "c1", 6)
+        assert db.prune("c1", keep=4, before="2999-01-01") == 5
+        assert db.get_history_count("c1") == 1
+
+    def test_prune_validates(self) -> None:
+        db = CacheHistoryDB(db_path=":memory:")
+        with pytest.raises(ValueError, match="keep"):
+            db.prune("c1", keep=0)
+        with pytest.raises(ValueError, match="Invalid cluster name"):
+            db.prune("bad name; --", keep=1)
+
+
+class TestPruneCLI:
+    """nf cache cluster history prune (#1338)."""
+
+    @pytest.fixture
+    def config_dir(self, tmp_path: Path) -> Path:
+        cfg = tmp_path / "config"
+        cfg.mkdir()
+        (cfg / "settings.toml").write_text(
+            '[ontapapi]\n[ontapapi.general]\nbase_api_path = "/api"\n'
+        )
+        return cfg
+
+    def _args(self, config_dir: Path, *extra: str) -> list[str]:
+        return ["-c", str(config_dir), "cache", "cluster", "history", "prune", *extra]
+
+    def test_requires_an_option(self, config_dir: Path) -> None:
+        from pynetappfoundry.cli.main import nf
+
+        result = CliRunner().invoke(nf, self._args(config_dir, "c1"))
+        assert result.exit_code == 2
+        assert "--keep" in result.output
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
+    def test_prune_calls_db_and_prints_count(
+        self, mock_db_class: MagicMock, config_dir: Path
+    ) -> None:
+        from pynetappfoundry.cli.main import nf
+
+        mock_db_class.return_value.prune.return_value = 4
+        result = CliRunner().invoke(
+            nf, self._args(config_dir, "c1", "--keep", "2"), catch_exceptions=False
+        )
+        assert result.exit_code == 0
+        assert "Deleted 4" in result.output
+        mock_db_class.return_value.prune.assert_called_once_with("c1", keep=2, before=None)
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
+    def test_invalid_keep_is_reported(self, mock_db_class: MagicMock, config_dir: Path) -> None:
+        from pynetappfoundry.cli.main import nf
+
+        mock_db_class.return_value.prune.side_effect = ValueError("keep must be at least 1")
+        result = CliRunner().invoke(nf, self._args(config_dir, "--keep", "0"))
+        assert result.exit_code != 0
+        assert "keep must be at least 1" in result.output
 
 
 class TestSnapshotRestoreCLI:
