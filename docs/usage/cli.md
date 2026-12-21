@@ -121,7 +121,10 @@ in [ADR-9014: Use click for application CLI](../decisions/9014-use-click-for-app
 - **`@cluster_selector()`** declares the cluster selector, `-C, --cluster`,
   `-f, --filter` and `-a, --all`. Exactly one is required; with none, or with
   more than one, the command exits 2. A filter that is empty, has a non-string
-  value or matches no configured cluster also exits 2
+  value or matches no configured cluster also exits 2. Commands that read the
+  cache call `resolve_cached_clusters()`, which also exits 2 for a name that is
+  neither cached nor configured and returns the configured clusters with no
+  cached data, for the command to warn about and exit non-zero
   ([ADR-0042](../decisions/0042-one-cluster-selector-for-every-multi-cluster-command.md)).
 - **`@output_options(*formats, default="table")`** declares `--format` and
   `--output FILE` and passes the command an `output: OutputSpec`. Write data

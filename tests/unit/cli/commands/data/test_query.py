@@ -82,6 +82,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -112,6 +113,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -193,6 +195,7 @@ base_api_path = "/api"
         )
         mock_db.get_lazy.return_value = _make_lazy_mock(metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "prod-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -225,6 +228,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -257,6 +261,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -309,6 +314,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -330,6 +336,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -570,6 +577,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -610,6 +618,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -642,6 +651,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -672,6 +682,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -701,6 +712,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -726,6 +738,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -765,6 +778,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -797,6 +811,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -829,6 +844,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -913,6 +929,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -949,6 +966,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -986,6 +1004,7 @@ base_api_path = "/api"
         )
         mock_db.get_lazy.return_value = _make_lazy_mock(metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -1020,6 +1039,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -1046,6 +1066,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -1078,6 +1099,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -1116,6 +1138,7 @@ base_api_path = "/api"
         """Test --live fetches data via _fetch_live_groups."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         mock_fetch_live.return_value = {
             "cluster_name": "test-cluster",
@@ -1152,6 +1175,7 @@ base_api_path = "/api"
         """Test --live emits warning when >3 field groups are requested."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         mock_fetch_live.return_value = {
             "cluster_name": "test-cluster",
@@ -1194,6 +1218,7 @@ base_api_path = "/api"
         """Test --live with JSON output."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         mock_fetch_live.return_value = {
             "cluster_name": "test-cluster",
@@ -1232,6 +1257,7 @@ base_api_path = "/api"
         """Test --live with raw output."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         mock_fetch_live.return_value = {
             "cluster_name": "test-cluster",
@@ -1268,6 +1294,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -1298,6 +1325,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -1328,6 +1356,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -1368,6 +1397,7 @@ base_api_path = "/api"
         )
         mock_db.get_lazy.return_value = _make_lazy_mock(metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -1407,6 +1437,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(sample_metadata)
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -1440,6 +1471,7 @@ base_api_path = "/api"
         """Wildcard results use svm.name as the identifier (issue #848 example)."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         mock_fetch_live.return_value = {
             "cluster_name": "test-cluster",
@@ -1490,6 +1522,7 @@ base_api_path = "/api"
         """Filter predicate field resolves as a dotted path (issue #850 example)."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         mock_fetch_live.return_value = {
             "cluster_name": "test-cluster",
@@ -1549,6 +1582,7 @@ base_api_path = "/api"
         lazy.model_dump.return_value = dumped
         mock_db.get_lazy.return_value = lazy
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         result = runner.invoke(
             nf,
@@ -1589,6 +1623,7 @@ base_api_path = "/api"
         """Nested wildcards compose identifiers with '/' (e.g. svm1/vol1)."""
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "test-cluster"}]
 
         mock_fetch_live.return_value = {
             "cluster_name": "test-cluster",
@@ -1671,6 +1706,7 @@ base_api_path = "/api"
         mock_db = MagicMock()
         mock_db.get_lazy.return_value = _make_lazy_mock(self._metadata("c1", ["node-01"]))
         mock_db_class.return_value = mock_db
+        mock_db.list_clusters.return_value = [{"cluster_name": "c1"}]
 
         result = runner.invoke(
             nf,

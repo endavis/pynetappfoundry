@@ -33,7 +33,14 @@ Every command that runs across a set of clusters takes the same selector, declar
 - Exactly one selector is required. With none, or with two or more, the command exits 2 with a usage error, before any configuration is loaded. Invalid filter JSON also exits 2.
 - A filter must be a non-empty JSON object whose keys and values are strings. An empty object, which would select every cluster, and a non-string value exit 2. A filter that matches no configured cluster exits 2 with a message naming the filter, before any client is built or email sent (issue #1300). A filter always matches against the configuration, including for the commands that read the cache.
 - `-C` replaces the positional `CLUSTER`. Duplicate names are removed and their order is kept.
-- Commands that work on configured clusters check `-C` names against the configuration (an unknown name exits 2 and lists the available clusters). Commands that read the cache (`data query|check|compliance`, `cache cluster clear`) take `--all` to mean every cached cluster and do not check `-C` names against the configuration, so a cluster removed from the configuration can still be cleared.
+- Commands that work on configured clusters check `-C` names against the configuration (an unknown name exits 2 and lists the available clusters).
+- Commands that read the cache (`data query|find|compliance`, `cache cluster clear`) take `--all` to mean every cached cluster, and check each `-C` name against the cache and the configuration (issue #1313), through `resolve_cached_clusters()`:
+    - A name that is neither cached nor configured exits 2 before any output, with a hint listing the cached and configured clusters. A mistyped name used to look like "nothing found".
+    - A cluster that is configured but not cached, selected with `-C` or `-f`, gets a warning naming it. The cached clusters are still processed and printed, then the command exits non-zero: 2 for `data find` and `data compliance` (1 already means matches or violations, and 2 wins over 1 as rule errors already do), 1 for `data query` and `cache cluster clear` (their existing error code). `clear` still clears the cached clusters first, and also exits 1 when the user cancels the prompt.
+    - A cluster that is cached but no longer configured is accepted, so a cluster removed from the configuration can still be cleared.
+    - `--all` is every cached cluster, unchanged. An empty cache warns and exits 0.
+    - With `--live` (`data query`, `data find`) a configured cluster with no cached data is valid and gets no warning, because nothing is read from the cache. An unknown name still exits 2.
+    - `cache cluster refresh` does not read the cache, so it keeps accepting a configured cluster that is not cached.
 - A command that runs across a set of clusters takes the selector. A command that reads one cluster's record keeps a positional `CLUSTER`: `cache cluster show`, `cache cluster inspect`, `cache cluster history list|snapshot`.
 - `--force` on `cache cluster|aiqum|occm clear` becomes `--force/-y`, because `-f` now means `--filter`.
 - `nf doctor` is excluded. It keeps its optional `-C` and `-f`, which narrow the checks (intersecting with each other and `--scope`); with neither it checks every cluster (issue #1244).
@@ -68,12 +75,15 @@ There is no deprecation period. The change is breaking and carries a `BREAKING C
 | `nf reports *`, `licenses *`, `events *`, `cifs session`, `metrics dump-dii`, `utils run-cmd` with no option | add `--all`, `-C` or `-f`; with none they exit 2 |
 | `nf utils validate [--ssh]` | removed in #1244: `nf doctor --api ontap [-C NAME] [--ssh]` |
 | Unknown cluster on `refresh`, no selection on `data query`, invalid filter JSON | exit code 1 becomes 2 |
+| `nf data query\|find\|compliance -C X` and `nf cache cluster clear -C X` with `X` neither cached nor configured (#1313) | exit code 0 (find, compliance, clear) or 1 (query) becomes 2 |
+| The same commands with `-C` or `-f` naming a configured cluster that is not cached (#1313) | warning as before, but the exit code is now 2 (`find`, `compliance`) or 1 (`query`, `clear`) instead of 0 |
 | `cache cluster show`, `inspect`, `history list`, `history snapshot`, `nf doctor -f` | unchanged (`nf doctor` also gains `-C`) | |
 
 ## Related Issues
 
 - Issue #1242: one shared cluster selector for every multi-cluster command
 - Issue #1300: a filter that matches nothing, or an empty filter, is a usage error
+- Issue #1313: an uncached or mistyped cluster, and an unknown `-k` rule or `--fields` name, are reported
 - Issues #1243, #1244, #1245, #1246 and #1247: the rest of the CLI usability review
 
 ## Related Documentation

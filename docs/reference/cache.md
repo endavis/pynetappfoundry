@@ -618,7 +618,11 @@ The `find`, `compliance` and `query` commands live in the `nf data` group ([CLI 
 `nf data find` runs ad-hoc filter expressions against cached model data
 using the same filter language as `query_with_filters`. Exit codes follow
 grep conventions (0 = no matches, 1 = matches found, 2 = error), which
-makes it suitable for CI scripts.
+makes it suitable for CI scripts. A `-C` name that is neither cached nor
+configured, an unknown `-F` field name, and a selected cluster that is
+configured but not cached all exit 2 (the cached clusters are still queried
+and printed). With `--format json|csv`, an empty result writes `{}` or a CSV
+header, so `--output` is rewritten.
 
 ```bash
 # Find volumes where autosize mode is not grow_shrink on one cluster
@@ -639,7 +643,11 @@ nf data find -f '{"env":"Prod"}' storage.volumes \
 `nf data compliance` evaluates compliance rules (defined in TOML config)
 against cached cluster metadata. Each rule specifies a model and a filter
 expression; any matching records are reported as violations. Exit codes
-match `nf data find` (0 = clean, 1 = violations, 2 = error).
+match `nf data find` (0 = clean, 1 = violations, 2 = error). Error includes an
+unknown `-k` rule, a `-C` name that is neither cached nor configured, and a
+selected cluster that is configured but not cached (the other clusters are
+still checked). With `--format json|csv`, a run with no violations writes `[]`
+or a CSV header, so `--output` is rewritten.
 
 ```bash
 # Run all compliance rules against one cluster

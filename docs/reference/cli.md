@@ -46,8 +46,20 @@ The commands are `data query|find|compliance`, `cache cluster refresh|clear`,
 `events get|save-azure`, `cifs sessions`, `metrics dump --source dii` and
 `cluster exec`. `cluster spi get|list` also takes the selector but needs the selection to
 resolve to exactly one cluster (exit 2 otherwise). `data query|find|compliance` and `cache cluster clear`
-read the cache, so `--all` means every cached cluster there, and `--cluster`
-names are not checked against the configuration.
+read the cache, so there `--all` means every cached cluster and a `--cluster` name is checked
+against the cache and the configuration:
+
+| Selection | Result |
+|-----------|--------|
+| `-C` name neither cached nor configured | Exit 2 before any output, with a hint listing the cached and configured clusters |
+| `-C` or `-f` cluster configured but not cached | A warning names it. The cached clusters are still processed and printed, then the exit code is non-zero: 2 for `data find` and `data compliance`, 1 for `data query` and `cache cluster clear` |
+| Cached but no longer configured | Accepted, so `cache cluster clear` can still remove it |
+| `--all` | Every cached cluster. An empty cache warns and exits 0 |
+| `--live` (`data query`, `data find`) | A configured cluster with no cached data is valid, with no warning. An unknown name still exits 2 |
+
+`cache cluster clear` clears the cached clusters first and then exits 1; it also exits 1 when you cancel
+the prompt and a selected cluster had no cached data. `cache cluster refresh` does not read the cache,
+so it accepts a configured cluster that has none.
 
 A command that reads one cluster's record keeps a positional `CLUSTER`:
 `cache cluster show`, `cache cluster inspect`, `cache cluster history list` and
@@ -94,6 +106,8 @@ The format is resolved in this order:
 The command exits 2 when `--output` has any other extension (and no `--format`), when the inferred format is not one the command offers, when `--output` is combined with `--format table`, and when `--output` names a directory. An error writing the file exits 1.
 
 JSON and CSV are written as plain text. In such a run (`--format json|csv` or any `--output`) warnings, errors and progress lines go to stderr, so stdout holds only the data. With the table format they stay on stdout.
+
+JSON and CSV are written even when there is nothing to report, and `--output FILE` is rewritten on every run, so a stale file never survives a run that found nothing: `data find` writes `{}` (or a CSV header), `data compliance` writes `[]` (or a CSV header), and `data query` writes `{}` (or a CSV header) before it exits 1 with "No results found.". A usage error (an unknown cluster, rule or field, a bad selector) writes nothing and leaves the file untouched.
 
 `--raw` (`data query`), `--count` (`data find`) and `--flat` (`cache schema`) only work with the table format. With `--format json|csv` or `--output` they exit 2.
 
@@ -409,7 +423,15 @@ nf data [OPTIONS] COMMAND [ARGS]...
 | `compliance` | Run config-driven compliance checks against cached data |
 
 All three take the [cluster selector](#cluster-selection) (`-C, --cluster`, `-f, --filter` or
-`-a, --all`). `--raw` on `data query` needs exactly one `-C`.
+`-a, --all`). `--raw` on `data query` needs exactly one `-C`. A `-C` name that is neither cached nor
+configured exits 2, and a configured cluster with no cached data is named in a warning and makes the
+run exit non-zero (see [cluster selection](#cluster-selection)).
+
+`data compliance -k NAME` checks `NAME` against the rules in effect for the selected clusters (global rules
+and per-cluster overrides); an unknown name exits 2 and lists the available rules. `data find -F FIELDS`
+checks each field against the model's declared fields and exits 2 for an unknown name; list the valid
+ones with `nf cache schema --flat`. A list field needs an index or wildcard before a sub-field, such as
+`management_interfaces[0].name`.
 
 ### config
 
@@ -1022,8 +1044,8 @@ An explicit command-line option overrides its environment variable, so `--no-deb
 | Code | Description |
 |------|-------------|
 | 0 | Success |
-| 1 | Error, including unexpected errors caught by the top-level handler, `ClickException` and aborted prompts. For `nf data find` and `nf data compliance`: matches or violations found |
-| 2 | Usage error (bad option or argument). For `nf data find` and `nf data compliance`: an error occurred |
+| 1 | Error, including unexpected errors caught by the top-level handler, `ClickException` and aborted prompts. For `nf data find` and `nf data compliance`: matches or violations found. `nf data query` and `nf cache cluster clear` also exit 1 when a selected cluster is configured but not cached |
+| 2 | Usage error (bad option or argument, a `-C` name that is neither cached nor configured, an unknown `-k` rule or `--fields` name). For `nf data find` and `nf data compliance`: an error occurred, including a selected cluster that is configured but not cached |
 
 `nf licenses check` exits 1 when a selected cluster cannot be read or the notification email cannot be sent, and `nf events get` exits 1 when a selected cluster cannot be read. Both still finish the other clusters (and write the events CSV) first. A real licensing issue alone still exits 0.
 

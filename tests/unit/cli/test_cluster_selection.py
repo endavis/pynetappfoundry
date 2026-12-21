@@ -6,7 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
+from pynetappfoundry.cli.cluster_selection import (
+    CachedSelection,
+    ClusterSelection,
+    resolve_cached_clusters,
+    resolve_clusters,
+)
 from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.core.config import Config
 
@@ -161,9 +166,70 @@ class TestResolveCached:
 
     def test_unconfigured_name_passes_through(self, config: Config) -> None:
         sel = ClusterSelection.from_params(("removed",), None, False)
-        assert list(resolve_clusters(config, sel, cached_names=[])) == ["removed"]
+        assert list(resolve_clusters(config, sel, cached_names=["removed"])) == ["removed"]
+
+    def test_unknown_name_exits_2_with_hint(self, config: Config) -> None:
+        sel = ClusterSelection.from_params(("removed",), None, False)
+        with pytest.raises(CliError, match="No cached data found for cluster 'removed'") as exc:
+            resolve_clusters(config, sel, cached_names=["gone"])
+        assert exc.value.exit_code == 2
+        assert "not in the configuration" in str(exc.value)
+        hints = " ".join(exc.value.hints)
+        assert "gone" in hints
+        assert "alpha" in hints
+
+    def test_mixed_known_and_unknown_exits_2(self, config: Config) -> None:
+        sel = ClusterSelection.from_params(("alpha", "x1", "x2"), None, False)
+        with pytest.raises(CliError, match="clusters 'x1', 'x2'") as exc:
+            resolve_clusters(config, sel, cached_names=[])
+        assert exc.value.exit_code == 2
+
+    def test_configured_uncached_name_is_accepted(self, config: Config) -> None:
+        sel = ClusterSelection.from_params(("alpha",), None, False)
+        assert list(resolve_clusters(config, sel, cached_names=[])) == ["alpha"]
 
     def test_filter_matches_against_config(self, config: Config) -> None:
         sel = ClusterSelection.from_params((), '{"env": "Prod"}', False)
         result = resolve_clusters(config, sel, cached_names=["beta"])
         assert sorted(result) == ["alpha", "in-scope"]
+
+
+class TestResolveCachedClusters:
+    """``resolve_cached_clusters`` splits cached and uncached clusters."""
+
+    def test_splits_in_order_and_warns(
+        self, config: Config, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        sel = ClusterSelection.from_params(("beta", "alpha", "gone"), None, False)
+        result = resolve_cached_clusters(config, sel, ["alpha", "gone"])
+        assert result == CachedSelection(names=("alpha", "gone"), uncached=("beta",))
+        out = capsys.readouterr()
+        assert "No cached data found for cluster 'beta'." in out.out + out.err
+
+    def test_filter_splits(self, config: Config) -> None:
+        sel = ClusterSelection.from_params((), '{"env": "Prod"}', False)
+        result = resolve_cached_clusters(config, sel, ["alpha"])
+        assert result.names == ("alpha",)
+        assert result.uncached == ("in-scope",)
+
+    def test_live_has_no_uncached(self, config: Config, capsys: pytest.CaptureFixture[str]) -> None:
+        sel = ClusterSelection.from_params(("alpha",), None, False)
+        result = resolve_cached_clusters(config, sel, [], live=True)
+        assert result == CachedSelection(names=("alpha",), uncached=())
+        out = capsys.readouterr()
+        assert "No cached data" not in out.out + out.err
+
+    def test_live_unknown_name_exits_2(self, config: Config) -> None:
+        sel = ClusterSelection.from_params(("nope",), None, False)
+        with pytest.raises(CliError) as exc:
+            resolve_cached_clusters(config, sel, [], live=True)
+        assert exc.value.exit_code == 2
+
+    def test_all_is_every_cached_cluster(self, config: Config) -> None:
+        sel = ClusterSelection.from_params((), None, True)
+        result = resolve_cached_clusters(config, sel, ["gone", "alpha"])
+        assert result == CachedSelection(names=("gone", "alpha"), uncached=())
+
+    def test_all_with_empty_cache(self, config: Config) -> None:
+        sel = ClusterSelection.from_params((), None, True)
+        assert resolve_cached_clusters(config, sel, []) == CachedSelection()

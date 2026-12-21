@@ -154,7 +154,7 @@ cluster3,vol_autosize,warning,1,Volumes must have autosize set to grow_shrink
 | :--- | :--- |
 | `0` | No violation, after the `-s` filter. Nothing is printed. |
 | `1` | One or more violations. They are printed. |
-| `2` | An error: no cluster selected, an invalid or failing rule, or no usable config. Violations from valid rules are still printed. |
+| `2` | An error: no cluster selected, a cluster that is neither cached nor configured, a selected cluster with no cached data, an unknown `-k` rule, an invalid or failing rule, or no usable config. Violations from valid rules and cached clusters are still printed. |
 
 Treat `1` and `2` as failures in a schedule. See [Run nf unattended](run-unattended.md).
 
@@ -197,7 +197,10 @@ A row for each rule you expect, with the severity you set, shows that the rules 
 | `Compliance rule 'node_down' [load]: where: Field required; wher: Extra inputs are not permitted` (exit 2) | A misspelled key, or a missing `where` | Fix the key. Valid rules still run. | <!-- codespell:ignore wher -->
 | `Compliance rule 'vol_autosize' [load]: severity: Input should be 'info', 'warning' or 'error'` (exit 2) | `severity` is not one of the three, or is not lower case | Use `info`, `warning` or `error`. |
 | `No cached clusters found. Use 'nf cache cluster refresh' to populate.` | The cache is empty | `nf cache cluster refresh --all` |
-| No output and exit 0 for a cluster you expected to violate a rule | The cluster name has no cache, or its records do not match the `where` expression. A name that does not exist is not an error. | `nf cache cluster status` lists the cached clusters. `nf cache schema --flat` lists the field paths. |
+| `No cached data found for cluster 'X', and it is not in the configuration.` (exit 2) | The name is mistyped, or the cluster was never configured or cached | Check the spelling against the hint, or `nf cache cluster status` for the cached clusters. |
+| `No cached data found for cluster 'X'.` (exit 2) | `X` is configured but has not been refreshed. The other clusters are still checked | `nf cache cluster refresh -C X` |
+| `Compliance rule 'X' is not defined.` (exit 2) | `-k X` names no rule, or the name is misspelled | Pick a name from the `Available rules` hint. |
+| No output and exit 0 for a cached cluster you expected to violate a rule | Its records do not match the `where` expression | `nf cache schema --flat` lists the field paths. |
 | `Must specify CLUSTER, --all, or --filter/-f` (exit 2) | No cluster selection | Add `--all`, a cluster name or `-f`. |
 
 An invalid rule is never silent. Its reason is printed to stderr and the run exits 2, while the other rules still run. `-k RULE` limits the reported errors to that rule.

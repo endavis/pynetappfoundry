@@ -9,7 +9,7 @@ from rich.console import Console
 from rich.markup import escape
 
 from pynetappfoundry.cache import ClusterMetadataDB
-from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
+from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
 from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_success, print_warning
@@ -62,19 +62,20 @@ def clear(
     db = ClusterMetadataDB(config=config)
 
     if not selection.select_all:
-        # -C names are not checked against the config, so a cluster removed
-        # from it can still be cleared.
+        # A -C name must be cached or configured, so a cluster removed from the
+        # config can still be cleared. A configured cluster with no cached data
+        # is warned about and makes the command exit 1 after the rest is cleared.
         cached_names = [str(c["cluster_name"]) for c in db.list_clusters()]
-        targets = list(resolve_clusters(config, selection, cached_names=cached_names))
-        targets_cached: list[str] = []
-        for name in targets:
-            if db.get(name):
-                targets_cached.append(name)
-            else:
-                print_warning(f"No cached data found for cluster '{escape(name)}'.")
+        try:
+            picked = resolve_cached_clusters(config, selection, cached_names)
+        except CliError:
+            db.close()
+            raise
+        targets_cached = list(picked.names)
+        exit_code = 1 if picked.uncached else 0
         if not targets_cached:
             db.close()
-            ctx.exit(0)
+            ctx.exit(exit_code)
 
         if not force:
             if len(targets_cached) == 1:
@@ -87,7 +88,7 @@ def clear(
             if not click.confirm(prompt):
                 console.print("Cancelled.")
                 db.close()
-                ctx.exit(0)
+                ctx.exit(exit_code)
 
         for name in targets_cached:
             deleted = db.clear(name)
@@ -96,6 +97,8 @@ def clear(
             else:
                 print_warning(f"No cache entry found for '{escape(name)}'.")
         db.close()
+        if exit_code:
+            ctx.exit(exit_code)
 
     else:
         # Clear all

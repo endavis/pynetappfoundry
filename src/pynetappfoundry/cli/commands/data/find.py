@@ -7,7 +7,12 @@ specific fields.
 Exit codes follow grep conventions:
 - 0: no matches found
 - 1: matches found
-- 2: error
+- 2: error, including a selected cluster that is configured but not cached
+  (the cached clusters are still queried and printed), a cluster that is
+  neither cached nor configured, and an unknown ``--fields`` name
+
+JSON (``{}``) and CSV (header only) output is written even when nothing
+matches, so ``--output`` is rewritten each run.
 """
 
 from __future__ import annotations
@@ -15,8 +20,10 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
+import types
 from pathlib import Path
-from typing import Any
+from typing import Any, Union, get_args, get_origin
 
 import click
 from pydantic import BaseModel
@@ -25,8 +32,9 @@ from rich.markup import escape
 from rich.table import Table
 
 from pynetappfoundry.cache import ClusterMetadataDB
+from pynetappfoundry.cache.db_schema import _unwrap_annotation
 from pynetappfoundry.cache.query_engine import parse_filter
-from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
+from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
 from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.options import ALL_HELP, cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_text
@@ -34,7 +42,7 @@ from pynetappfoundry.cli.utils import print_warning
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.data._routing import SourceMode
 from pynetappfoundry.data.source import DataSource
-from pynetappfoundry.utils.dict_path import get_nested_value
+from pynetappfoundry.utils.dict_path import _split_path, get_nested_value
 
 console = Console()
 
@@ -62,6 +70,80 @@ def _resolve_model_class(metadata_path: str) -> type[BaseModel]:
         msg = f"Unknown model name: '{metadata_path}'. Available models: {available}"
         raise ValueError(msg)
     return spec.model_class
+
+
+def _is_model_field_path(model_class: type[BaseModel], path: str) -> bool:
+    """Return True if ``path`` names a declared field of ``model_class``.
+
+    Walks the model's declared fields. A list field needs a bracket (``[0]``,
+    ``[*]`` or a filter predicate) before going deeper, a bracket on a non-list
+    field is invalid, a sub-path on a scalar is invalid, and anything below a
+    ``dict``, ``Any`` or union field is accepted.
+
+    Args:
+        model_class: The Pydantic model the path starts from.
+        path: Dot-notation field path, as given to ``--fields``.
+
+    Returns:
+        Whether the path is valid for the model.
+    """
+    segments = _split_path(path)
+    current: Any = model_class
+    for index, segment in enumerate(segments):
+        if not (isinstance(current, type) and issubclass(current, BaseModel)):
+            # Any/dict below here accepts anything; a scalar does not.
+            return current is Any or current is dict or get_origin(current) is dict
+        name = re.split(r"\[", segment, maxsplit=1)[0]
+        has_bracket = "[" in segment
+        info = current.model_fields.get(name)
+        if info is None:
+            return False
+        annotation = _unwrap_annotation(info.annotation)
+        origin = get_origin(annotation)
+        if (
+            annotation is Any
+            or annotation is dict
+            or origin is dict
+            or origin is Union
+            or origin is types.UnionType
+        ):
+            return True
+        if annotation is list or origin is list:
+            args = get_args(annotation)
+            if has_bracket:
+                current = _unwrap_annotation(args[0]) if args else Any
+            else:
+                # An unindexed list is a whole value; going deeper needs a bracket.
+                return index == len(segments) - 1
+        elif has_bracket:
+            return False
+        else:
+            current = annotation
+    return True
+
+
+def _write_empty(
+    output: OutputSpec,
+    model_class: type[BaseModel],
+    where_exprs: tuple[str, ...],
+    fields: list[str] | None,
+) -> None:
+    """Write the empty result for JSON or CSV output, rewriting ``--output``.
+
+    Args:
+        output: Output options.
+        model_class: The queried model, for the default CSV header.
+        where_exprs: ``--where`` expressions, for the default CSV header.
+        fields: Fields from ``--fields``, or None.
+    """
+    if output.format is OutputFormat.JSON:
+        write_text(output, "{}")
+    elif output.format is OutputFormat.CSV:
+        header = fields
+        if header is None:
+            all_fields = dict.fromkeys(model_class.model_fields)
+            header = _resolve_default_fields(where_exprs, all_fields) or list(all_fields)
+        write_text(output, _output_csv({}, header))
 
 
 def _extract_where_fields(where_exprs: tuple[str, ...]) -> list[str]:
@@ -340,17 +422,6 @@ def find(
     except Exception as e:
         raise CliError(f"Failed to load configuration: {e}", exit_code=2, exc=e) from e
 
-    db = ClusterMetadataDB(config=config)
-
-    # Determine which clusters to query
-    cached_names = [c["cluster_name"] for c in db.list_clusters()]
-    resolved = resolve_clusters(config, selection, cached_names=cached_names)
-    if not resolved:
-        print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
-        db.close()
-        ctx.exit(0)
-    target_names = list(resolved)
-
     # Parse field list
     fields: list[str] | None = None
     if fields_str:
@@ -360,8 +431,32 @@ def find(
     try:
         model_class = _resolve_model_class(effective_model)
     except ValueError as e:
-        db.close()
         raise CliError(str(e), exit_code=2) from e
+
+    if fields:
+        unknown_fields = [f for f in fields if not _is_model_field_path(model_class, f)]
+        if unknown_fields:
+            raise CliError(
+                f"Unknown field(s) for model '{effective_model}': {', '.join(unknown_fields)}",
+                exit_code=2,
+                hints=["List the valid fields with: nf cache schema --flat"],
+            )
+
+    db = ClusterMetadataDB(config=config)
+
+    # Determine which clusters to query
+    cached_names = [c["cluster_name"] for c in db.list_clusters()]
+    try:
+        picked = resolve_cached_clusters(config, selection, cached_names, live=live)
+    except CliError:
+        db.close()
+        raise
+    target_names = list(picked.names)
+    if not target_names and not picked.uncached:
+        print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
+        db.close()
+        _write_empty(output, model_class, where_exprs, fields)
+        ctx.exit(0)
 
     # Build DataSource for query routing
     source: SourceMode = "live" if live else "cache"
@@ -418,14 +513,16 @@ def find(
         effective_fields_for_output = list(first_rows[0].keys()) if first_rows else []
 
     # Output
+    exit_code = 2 if picked.uncached else (1 if total_matches > 0 else 0)
     if output_count:
         for name in target_names:
             count = len(all_rows.get(name, []))
             console.print(f"{escape(name)}: {count}")
-        ctx.exit(1 if total_matches > 0 else 0)
+        ctx.exit(exit_code)
 
     if not all_rows:
-        ctx.exit(0)
+        _write_empty(output, model_class, where_exprs, fields)
+        ctx.exit(exit_code)
 
     if output.format is OutputFormat.JSON:
         write_text(output, _output_json(all_rows))
@@ -435,4 +532,4 @@ def find(
         table = _output_table(all_rows, effective_fields_for_output)
         console.print(table)
 
-    ctx.exit(1 if total_matches > 0 else 0)
+    ctx.exit(exit_code)
