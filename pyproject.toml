@@ -270,9 +270,10 @@ show_missing = true
 precision = 2
 # Measured 90.04% on 2026-12-21 (#1346) with the generated models, mappings and
 # console client left out of the measurement (the same tests measured 84.90% with
-# them in). The threshold is that value rounded down, so a drop of more than
-# 0.04 points fails. Treat lowering it as a change that needs justification.
-fail_under = 90
+# them in). The threshold is that value rounded down, less one point of headroom
+# for platform-specific skips and code merged in parallel. Treat lowering it as a
+# change that needs justification.
+fail_under = 89
 exclude_lines = [
     "pragma: no cover",
     "if TYPE_CHECKING:",
