@@ -86,6 +86,16 @@ def _result_json(result: CheckResult) -> dict[str, Any]:
     }
 
 
+def _skipped(groups: list[_Group]) -> list[dict[str, str]]:
+    """List every skipped row, so skipped work is visible in table and JSON output."""
+    return [
+        {"section": section.title, "subject": result.subject, "label": result.label}
+        for _group, section in groups
+        for result in section.results
+        if result.status is CheckStatus.SKIPPED
+    ]
+
+
 def _render(groups: list[_Group], tree: Tree) -> tuple[list[str], list[str]]:
     """Draw the results into ``tree``; return the error lines and hints of the errors."""
     errors: list[str] = []
@@ -147,8 +157,14 @@ def doctor(
 
     Runs the static checks of 'nf config validate', then checks sops, the age
     key, every SOPS value and the caches, that config clusters match
-    Console's by name, then sends one read-only request to
-    each configured API. Warnings do not fail; any error exits 1.
+    Console's by name, then sends read-only requests to each configured API.
+    The requests change nothing remotely, but a first contact with an ONTAP or
+    AIQUM host records its TLS certificate fingerprint, and with --ssh the SSH
+    host key, in the local trust store. The Console OAuth token request is a
+    POST, and a Digital Advisor refresh token is written back when it rotates.
+    Warnings and skipped checks do not fail, and skipped checks are listed; any
+    error exits 1, including a missing API spec file. A -f or -C selection that
+    matches no cluster exits 2.
 
     -C NAME (repeatable) narrows the ONTAP checks to the named clusters; it
     combines with -f and --scope by intersection. --ssh also runs 'node show'
@@ -185,6 +201,18 @@ def doctor(
             config, ClusterSelection(names=tuple(dict.fromkeys(cluster_names)))
         )
         clusters = {name: clusters[name] for name in named if name in clusters}
+    if (
+        "ontap" in apis
+        and (filter_dict or cluster_names)
+        and not clusters
+        and config.get_clusters({})
+    ):
+        raise CliError(
+            "no cluster matches the -f/-C selection"
+            + (f" and --scope {scope}" if scope is not None else "")
+            + "; nothing was checked",
+            exit_code=2,
+        )
 
     groups: list[_Group] = []
     from pynetappfoundry.doctor.selection import select_sections
@@ -230,6 +258,7 @@ def doctor(
                 for group, section in groups
             ],
             "summary": counts,
+            "skipped": _skipped(groups),
             "offline": offline,
         }
         write_json(output, document, indent=2)
@@ -242,6 +271,8 @@ def doctor(
     console.print(tree)
     console.print()
     console.print(f"Summary: {summary}" + (" (offline)" if offline else ""))
+    for item in _skipped(groups):
+        console.print(f"[dim]Skipped: {escape(item['section'])}: {escape(item['label'])}[/dim]")
     if errors:
         console.print(
             Panel(

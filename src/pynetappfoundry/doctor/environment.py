@@ -221,6 +221,32 @@ def _age_key_location() -> tuple[bool, str]:
     return path.is_file(), f"key file {path}"
 
 
+def _age_key_permission_rows() -> list[CheckResult]:
+    """Warn when the age key file is readable by group or others; never reads the key."""
+    import sys
+
+    from pynetappfoundry.utils.sops import get_age_key_path
+
+    # Windows has no POSIX mode bits to check.
+    if sys.platform == "win32" or os.environ.get("SOPS_AGE_KEY"):
+        return []
+    path = get_age_key_path()
+    try:
+        mode = path.stat().st_mode
+    except OSError:
+        return []
+    if not mode & 0o077:
+        return []
+    return [
+        CheckResult(
+            "env.age_key_permissions",
+            CheckStatus.WARNING,
+            f"age key file is readable by group or others (mode {mode & 0o777:o})",
+            hint=f"Run: chmod 600 {shlex.quote(str(path))}",
+        )
+    ]
+
+
 def check_sops(
     config: Config,
     scope: str | None = None,
@@ -285,6 +311,7 @@ def check_sops(
         key_hint += " (it writes SOPS_AGE_KEY_FILE to .envrc.local)"
     if present:
         results.append(CheckResult("env.age_key", CheckStatus.OK, f"age key: {where}"))
+        results.extend(_age_key_permission_rows())
     elif values:
         results.append(
             CheckResult(

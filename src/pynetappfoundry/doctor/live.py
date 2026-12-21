@@ -126,7 +126,8 @@ def _failure(
                 "see docs/getting-started/configuration.md."
             )
         )
-        return "spec file missing", hint, CheckStatus.SKIPPED
+        # A configured API whose probe could not run is unverified: an error, not a skip.
+        return "spec file missing", hint, CheckStatus.ERROR
     if isinstance(exc, (ConfigurationError, ConsoleAuthError)):
         return str(exc), "See nf config validate.", CheckStatus.ERROR
     logger.debug("Live check failed", exc_info=exc)
@@ -268,9 +269,10 @@ def check_ontap_ssh(
             results.append(
                 CheckResult(
                     subject,
-                    CheckStatus.SKIPPED,
+                    CheckStatus.ERROR,
                     f"{name}: no ip configured; SSH not checked",
-                    hint=f"Add `ip` to [clusters.{name}].",
+                    (f"{name}: no ip configured; SSH not checked",),
+                    f"Add `ip` to [clusters.{name}].",
                 )
             )
             continue
@@ -802,9 +804,18 @@ def run_live_checks(
     f = factories or Factories()
     sections: list[CheckSection] = []
     if "ontap" in apis:
-        sections.append(
-            CheckSection("ONTAP", tuple(check_ontap(config, clusters, client_factory=f.ontap)))
-        )
+        ontap_rows = check_ontap(config, clusters, client_factory=f.ontap)
+        if not clusters and config.get_clusters({}):
+            # The selection (--scope) left nothing to probe; say so instead of a silent pass.
+            ontap_rows = [
+                CheckResult(
+                    "live.ontap",
+                    CheckStatus.SKIPPED,
+                    "ONTAP: no clusters selected",
+                    hint="No configured cluster is in the selected scope; check --scope.",
+                )
+            ]
+        sections.append(CheckSection("ONTAP", tuple(ontap_rows)))
     if ssh and "ontap" in apis:
         sections.append(
             CheckSection(

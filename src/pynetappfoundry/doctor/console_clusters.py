@@ -288,8 +288,9 @@ def check_console_clusters(
         return [
             CheckResult(
                 _SUBJECT,
-                CheckStatus.SKIPPED,
+                CheckStatus.ERROR,
                 "Console accounts not resolvable; see nf config validate",
+                ("Console accounts not resolvable; see nf config validate",),
             )
         ]
     if scope is not None:

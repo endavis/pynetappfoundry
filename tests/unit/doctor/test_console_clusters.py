@@ -375,12 +375,12 @@ def test_missing_ontap_cache_still_matches_by_ip(tmp_path: Path) -> None:
     assert _run(config)["console_clusters.root.c1"].status is CheckStatus.ERROR
 
 
-def test_unresolvable_accounts_are_skipped(tmp_path: Path) -> None:
+def test_unresolvable_accounts_are_an_error(tmp_path: Path) -> None:
     config = _config(tmp_path, {"inv.toml": _inv(c1="192.0.2.1"), **CONSOLE})
     with patch.object(Config, "console_account_scopes", side_effect=ConfigurationError("x")):
         rows = check_console_clusters(config, {}, scope=None, cluster_filter_active=False)
 
-    assert [r.status for r in rows] == [CheckStatus.SKIPPED]
+    assert [r.status for r in rows] == [CheckStatus.ERROR]
 
 
 def test_no_console_account_gives_no_rows(tmp_path: Path) -> None:
