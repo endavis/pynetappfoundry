@@ -314,7 +314,9 @@ nf metrics [OPTIONS] COMMAND [ARGS]...
 | `--interval TEXT` | Aggregation interval forwarded to DII (default: `60s`; accepts e.g. `5m`, `1h`) |
 | `--window-days INTEGER` | Total UTC days in the query window centered on `--date` (default: `3`, yielding `(date - 1 day)` through `(date + 2 days)`) |
 
-`metrics dump --source dii` writes one SQLite database per cluster per date (`{cluster}_{date}_metrics.db`) and stores each SVM/volume pair in its own table (`{vserver_name}-{volume_name}`).
+`metrics dump --source dii` writes one SQLite database per cluster per date (`{cluster}_{date}_metrics.db`) and stores each SVM/volume pair in its own table named `m_<svm>_s<volume>`. In each of the two names `_` becomes `__`, `-` becomes `_h` and `.` becomes `_d`, so different pairs never share a table (for example SVM `a-b` volume `c` is `m_a_hb_sc` and SVM `a` volume `b-c` is `m_a_sb_hc`). Tables from older versions (`{vserver_name}-{volume_name}`) stay in existing databases untouched: they are never read, merged, renamed or dropped.
+
+The command processes every selected cluster, then exits 1 if the DII client cannot be created, the window is invalid, or any cluster or volume failed; the message names each failure and how many clusters succeeded. `Metrics saved to database` is printed only when nothing failed. A cluster with no volumes is a warning, not a failure.
 
 ### cache
 

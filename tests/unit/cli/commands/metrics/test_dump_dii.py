@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 from unittest.mock import DEFAULT, MagicMock, patch
 
@@ -21,6 +22,7 @@ from pynetappfoundry.cli.commands.metrics.dump_dii import (
     _dump_cluster,
     _dump_volume,
     _parse_timeseries,
+    _table_name,
     _validate_and_clean,
 )
 from pynetappfoundry.cli.main import nf
@@ -354,7 +356,7 @@ class TestDumpVolume:
         assert db.upsert_many.call_count == 1
 
     def test_table_name_format(self) -> None:
-        """Table name must be ``{svm_name}-{vol_name}``."""
+        """Table name must be ``_table_name(svm, vol)``."""
         ts_ms = 1_744_502_400_000
         dii_query = self._make_dii_query(ts_ms)
         db = self._make_db()
@@ -362,9 +364,10 @@ class TestDumpVolume:
 
         _dump_volume("cluster1", "vol1", "svm1", dii_query, db, from_ms, to_ms)
 
-        db.create_table.assert_called_once_with("svm1-vol1")
+        expected = _table_name("svm1", "vol1")
+        db.create_table.assert_called_once_with(expected)
         upsert_call = db.upsert_many.call_args
-        assert upsert_call[0][0] == "svm1-vol1"
+        assert upsert_call[0][0] == expected
 
     def test_invalid_table_name_skips_volume(self) -> None:
         """Volumes whose names produce an invalid table name skip with no POSTs."""
@@ -373,8 +376,9 @@ class TestDumpVolume:
         from_ms, to_ms = _compute_window("2025-04-13")
 
         # Spaces are not in the _TABLE_NAME_PATTERN allowed character set.
-        _dump_volume("cluster1", "bad name", "svm1", dii_query, db, from_ms, to_ms)
+        ok = _dump_volume("cluster1", "bad name", "svm1", dii_query, db, from_ms, to_ms)
 
+        assert ok is False
         dii_query.invoke.assert_not_called()
         db.create_table.assert_not_called()
         db.upsert_many.assert_not_called()
@@ -386,9 +390,17 @@ class TestDumpVolume:
         db = self._make_db()
         from_ms, to_ms = _compute_window("2025-04-13")
 
-        _dump_volume("cluster1", "vol1", "svm1", dii_query, db, from_ms, to_ms)
+        ok = _dump_volume("cluster1", "vol1", "svm1", dii_query, db, from_ms, to_ms)
 
+        assert ok is True
         db.upsert_many.assert_not_called()
+
+    def test_stored_volume_returns_true(self) -> None:
+        """A stored volume reports success."""
+        dii_query = self._make_dii_query(1_744_502_400_000)
+        from_ms, to_ms = _compute_window("2025-04-13")
+
+        assert _dump_volume("c", "vol1", "svm1", dii_query, self._make_db(), from_ms, to_ms)
 
     def test_per_volume_exception_is_isolated(self) -> None:
         """An exception during one volume's POSTs is caught; no re-raise."""
@@ -397,9 +409,10 @@ class TestDumpVolume:
         db = self._make_db()
         from_ms, to_ms = _compute_window("2025-04-13")
 
-        # Should not raise
-        _dump_volume("cluster1", "vol1", "svm1", dii_query, db, from_ms, to_ms)
+        # Should not raise, but reports the failure
+        ok = _dump_volume("cluster1", "vol1", "svm1", dii_query, db, from_ms, to_ms)
 
+        assert ok is False
         db.upsert_many.assert_not_called()
 
     def test_upsert_rows_contain_all_metrics(self) -> None:
@@ -531,8 +544,7 @@ class TestDumpCluster:
         """An exception while building the ONTAP client is caught and logged."""
         cluster_mocks["ClusterConfig"].side_effect = RuntimeError("bad cluster details")
 
-        # Should not raise
-        _dump_cluster(
+        failures = _dump_cluster(
             MagicMock(),
             "broken",
             {"name": "broken"},
@@ -541,6 +553,34 @@ class TestDumpCluster:
             0,
             60_000,
             "60s",
+        )
+
+        assert failures == ["broken"]
+        cluster_mocks["_dump_volume"].assert_not_called()
+
+    def test_failed_volume_is_reported(self, cluster_mocks: dict[str, MagicMock]) -> None:
+        """A volume whose dump returns False is listed as ``cluster:svm:vol``."""
+        good, bad = MagicMock(), MagicMock()
+        good.name, good.svm.name = "v1", "s1"
+        bad.name, bad.svm.name = "v2", "s2"
+        cluster_mocks["QuerySet"].return_value.filter.return_value.all.return_value = [good, bad]
+        cluster_mocks["_dump_volume"].side_effect = [True, False]
+
+        failures = _dump_cluster(
+            MagicMock(), "c1", {"name": "c1"}, MagicMock(), "2025-04-13", 0, 60_000, "60s"
+        )
+
+        assert failures == ["c1:s2:v2"]
+
+    def test_no_volumes_is_not_a_failure(self, cluster_mocks: dict[str, MagicMock]) -> None:
+        """A cluster without volumes is a warning, not a failure."""
+        cluster_mocks["QuerySet"].return_value.filter.return_value.all.return_value = []
+
+        assert (
+            _dump_cluster(
+                MagicMock(), "c1", {"name": "c1"}, MagicMock(), "2025-04-13", 0, 60_000, "60s"
+            )
+            == []
         )
 
 
@@ -606,3 +646,114 @@ class TestDumpCommand:
         result = CliRunner().invoke(nf, ["metrics", "dump", "--help"])
         assert result.exit_code == 0
         assert "--source [dii]" in result.output
+
+
+class TestTableName:
+    """Tests for :func:`_table_name` (#1319)."""
+
+    def test_format(self) -> None:
+        assert _table_name("svm1", "vol1") == "m_svm1_svol1"
+
+    def test_issue_example_is_distinct(self) -> None:
+        assert _table_name("a-b", "c") != _table_name("a", "b-c")
+
+    def test_escapes(self) -> None:
+        assert _table_name("a_b", "c.d-e") == "m_a__b_sc_dd_he"
+
+    def test_no_hyphen_or_dot(self) -> None:
+        name = _table_name("a-b.c", "d-e.f")
+        assert "-" not in name
+        assert "." not in name
+
+    def test_injective_on_small_alphabet(self) -> None:
+        import itertools
+
+        names = ["".join(p) for n in range(4) for p in itertools.product("a_-.sh", repeat=n)]
+        tables = {_table_name(s, v) for s in names for v in names}
+        assert len(tables) == len(names) ** 2
+
+
+_DUMP_ARGS = ["metrics", "dump", "--source", "dii", "--date", "2025-04-13", "-a"]
+_DECORATORS = "pynetappfoundry.cli.decorators"
+
+
+@pytest.fixture
+def dump_env() -> Iterator[dict[str, MagicMock]]:
+    """Run ``nf metrics dump`` against two fake clusters, collaborators patched."""
+    clusters = {"c1": {"name": "c1"}, "c2": {"name": "c2"}}
+    with (
+        patch(f"{_DECORATORS}.Config"),
+        patch(f"{_DECORATORS}.setup_logger"),
+        patch(f"{_DECORATORS}.resolve_clusters", return_value=clusters),
+        patch.multiple(_DUMP_DII_MODULE, DIIAPIClient=DEFAULT, _dump_cluster=DEFAULT) as mocks,
+    ):
+        mocks["_dump_cluster"].return_value = []
+        yield mocks
+
+
+class TestDumpExit:
+    """Exit behaviour of ``nf metrics dump`` per ADR-0022 (#1319)."""
+
+    def test_client_init_failure_exits_1(self, dump_env: dict[str, MagicMock]) -> None:
+        dump_env["DIIAPIClient"].side_effect = RuntimeError("no token")
+        result = CliRunner().invoke(nf, _DUMP_ARGS)
+        assert result.exit_code == 1
+        assert "no token" in result.output
+        assert "Metrics saved" not in result.output
+        dump_env["_dump_cluster"].assert_not_called()
+
+    def test_invalid_window_exits_1(self, dump_env: dict[str, MagicMock]) -> None:
+        result = CliRunner().invoke(nf, [*_DUMP_ARGS, "--window-days", "0"])
+        assert result.exit_code == 1
+        assert "Invalid window" in result.output
+        assert "Metrics saved" not in result.output
+
+    def test_all_clusters_failing_exits_1(self, dump_env: dict[str, MagicMock]) -> None:
+        dump_env["_dump_cluster"].side_effect = [["c1"], ["c2"]]
+        result = CliRunner().invoke(nf, _DUMP_ARGS)
+        assert result.exit_code == 1
+        assert "c1" in result.output
+        assert "c2" in result.output
+        assert "Metrics saved" not in result.output
+
+    def test_partial_failure_exits_1_and_names_failure(
+        self, dump_env: dict[str, MagicMock]
+    ) -> None:
+        dump_env["_dump_cluster"].side_effect = [[], ["c2:svm:vol"]]
+        result = CliRunner().invoke(nf, _DUMP_ARGS)
+        assert result.exit_code == 1
+        assert "c2:svm:vol" in result.output
+        assert "Metrics saved for 1 of 2 cluster(s)" in result.output
+        assert dump_env["_dump_cluster"].call_count == 2
+
+    def test_all_ok_exits_0(self, dump_env: dict[str, MagicMock]) -> None:
+        result = CliRunner().invoke(nf, _DUMP_ARGS)
+        assert result.exit_code == 0
+        assert "Metrics saved to database" in result.output
+
+
+class TestDistinctTables:
+    """Colliding SVM/volume pairs keep separate tables with a real MetricDB (#1319)."""
+
+    def test_colliding_names_get_two_tables(self, tmp_path: Path) -> None:
+        from pynetappfoundry.db.metrics import MetricDB
+
+        class _Cfg:
+            db_dir = tmp_path
+
+        db = MetricDB(_Cfg(), db_name="x.db")  # type: ignore[arg-type]
+        from_ms, to_ms = _compute_window("2025-04-13")
+        q1, q2 = MagicMock(), MagicMock()
+        q1.invoke.return_value = [{"timeseries": [{"time": 1_744_502_400_000, "value": 1.0}]}]
+        q2.invoke.return_value = [{"timeseries": [{"time": 1_744_502_400_000, "value": 2.0}]}]
+
+        assert _dump_volume("c", "c", "a-b", q1, db, from_ms, to_ms) is True
+        assert _dump_volume("c", "b-c", "a", q2, db, from_ms, to_ms) is True
+
+        t1, t2 = _table_name("a-b", "c"), _table_name("a", "b-c")
+        assert t1 != t2
+        for table, expected in ((t1, 1.0), (t2, 2.0)):
+            rows = db.conn.execute(f'SELECT * FROM "{table}"').fetchall()
+            assert len(rows) == 1
+            assert rows[0]["read_ops"] == expected
+            assert rows[0]["write_latency"] == expected
