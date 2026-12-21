@@ -517,6 +517,19 @@ class TestClusterDataProcessData:
 
         mock_db.upsert_event.assert_called_once()
 
+    def test_lookup_is_scoped_to_cluster(self, mock_config: MagicMock, mock_db: MagicMock) -> None:
+        """The read-back uses this cluster's row, not another cluster's (#1337)."""
+        cluster = ClusterData(
+            "test-cluster", {"ip": "10.0.0.1"}, mock_config, mock_db, datetime.now()
+        )
+        cluster.cluster_type = "CVO"
+        cluster.azmaints = {"event-123": {"event_id": "event-123"}}
+
+        cluster.process_data()
+
+        mock_db.get_event_by_id.assert_called_once_with("event-123", "test-cluster")
+        assert mock_db.upsert_event.call_args[0][0]["cluster"] == "test-cluster"
+
     def test_creates_error_db_for_unknown_event_id(
         self, mock_config: MagicMock, mock_db: MagicMock
     ) -> None:
@@ -803,6 +816,49 @@ class TestOutOfOrderEvents:
 
         # Both events should be tracked
         assert "event-1" in cluster.azmaints
+
+    def test_unknown_update_status_is_ignored(self, mock_config: MagicMock) -> None:
+        """An update whose status is not allowlisted never becomes a column (#1337)."""
+        cluster = ClusterData(
+            "test-cluster", {"ip": "10.0.0.1"}, mock_config, MagicMock(), datetime.now()
+        )
+
+        def create_event(name: str, status: str, time: str) -> OntapEmsEventResponse:
+            return create_mock_emsevent(
+                {
+                    "message": {"name": name, "severity": "notice"},
+                    "log_message": f"{name}: test",
+                    "node": {"name": "node-01"},
+                    "time": time,
+                    "parameters": [
+                        {"name": "event_id", "value": "event-1"},
+                        {"name": "event_type", "value": "Freeze"},
+                        {"name": "node", "value": "node-01"},
+                        {"name": "status", "value": status},
+                        {"name": "not_before_time", "value": "01/15/2024 12:00:00"},
+                    ],
+                }
+            )
+
+        scheduled = create_event(
+            "vsa.scheduledEvent.scheduled", "scheduled", "2024-01-15T10:00:00Z"
+        )
+        bad = create_event("vsa.scheduledEvent.update", "x) VALUES (1); --", "2024-01-15T11:00:00Z")
+        complete = create_event("vsa.scheduledEvent.update", "complete", "2024-01-15T12:00:00Z")
+
+        with (
+            ontap_reads(
+                [make_node(ha_enabled=False)],
+                [[scheduled], [scheduled, bad, complete]],
+            ),
+            patch("pynetappfoundry.cli.commands.events.azevents.print_warning") as warn,
+        ):
+            cluster.gather_data()
+
+        event = cluster.azmaints["event-1"]
+        assert all(not key.startswith("az_maint_x") for key in event)
+        assert "az_maint_complete" in event
+        assert any("unknown status" in str(c) for c in warn.call_args_list)
 
 
 class TestParseCifsTransitionMs:
