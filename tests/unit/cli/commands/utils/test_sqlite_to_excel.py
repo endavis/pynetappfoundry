@@ -14,9 +14,10 @@ from pynetappfoundry.cli.commands.utils.sqlite_to_excel import sqlite_to_excel
 def _make_db(path: Path, tables: dict[str, str], rows: dict[str, list[tuple[object, ...]]]) -> None:
     conn = sqlite3.connect(path)
     for name, ddl in tables.items():
-        conn.execute(f'CREATE TABLE "{name}" ({ddl})')
+        quoted = name.replace('"', '""')
+        conn.execute(f'CREATE TABLE "{quoted}" ({ddl})')
         for row in rows.get(name, []):
-            conn.execute(f'INSERT INTO "{name}" VALUES ({",".join("?" * len(row))})', row)
+            conn.execute(f'INSERT INTO "{quoted}" VALUES ({",".join("?" * len(row))})', row)
     conn.commit()
     conn.close()
 
@@ -60,6 +61,31 @@ def test_long_table_name_truncated(tmp_path: Path) -> None:
     wb = openpyxl.load_workbook(out)
     assert wb.sheetnames == ["t" * 31]
     assert wb["t" * 31].cell(row=2, column=1).value == "v"
+
+
+def test_awkward_table_names_all_exported(tmp_path: Path) -> None:
+    long_a = "a" * 35
+    long_b = "a" * 40  # truncates to the same 31 characters as long_a
+    # SQLite table names are case-insensitive, so the case collision comes from truncation
+    long_c = "A" * 36
+    names = ["svm-vol", 'we"ird', "with space", long_a, long_b, long_c, "bad[]:*?/\\name"]
+    _make_db(
+        tmp_path / "t.db",
+        dict.fromkeys(names, "a TEXT"),
+        {n: [(f"v-{i}",)] for i, n in enumerate(names)},
+    )
+    result, out = _convert(tmp_path)
+    assert result.exit_code == 0, result.output  # type: ignore[attr-defined]
+    wb = openpyxl.load_workbook(out)
+    assert len(wb.sheetnames) == len(names)
+    assert len({n.lower() for n in wb.sheetnames}) == len(names)
+    for n in wb.sheetnames:
+        assert len(n) <= 31
+        assert not set("[]:*?/\\") & set(n)
+    values = {wb[n].cell(row=2, column=1).value for n in wb.sheetnames}
+    assert values == {f"v-{i}" for i in range(len(names))}
+    for expected in ("svm-vol", 'we"ird', "with space"):
+        assert expected in wb.sheetnames
 
 
 def test_no_tables_fails(tmp_path: Path) -> None:

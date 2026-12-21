@@ -11,6 +11,11 @@ from pynetappfoundry.cli.utils import print_error, print_exception, print_info, 
 from pynetappfoundry.utils.excel import ExcelWorkbook
 
 
+def _quote_identifier(name: str) -> str:
+    """Quote a SQLite identifier, doubling embedded double quotes."""
+    return '"' + name.replace('"', '""') + '"'
+
+
 @click.command("sqlite-to-excel")
 @click.argument("db_path", type=click.Path(exists=True))
 @click.option(
@@ -49,11 +54,11 @@ def sqlite_to_excel(db_path: str, output: str | None) -> None:
             print_info(f"  Processing table: {table}")
 
             # Get column names
-            cursor.execute(f"PRAGMA table_info({table})")
+            cursor.execute(f"PRAGMA table_info({_quote_identifier(table)})")
             columns = [row[1] for row in cursor.fetchall()]
 
             # Get data
-            cursor.execute(f"SELECT * FROM {table}")
+            cursor.execute(f"SELECT * FROM {_quote_identifier(table)}")
             rows = cursor.fetchall()
 
             # Create worksheet
