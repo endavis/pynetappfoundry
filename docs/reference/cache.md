@@ -980,7 +980,8 @@ status = db.get_status(ttl_days=30)
 # Targeted query against a single per-model table (equality filters)
 volumes = db.query_model("cluster1", "storage.volumes", state="online")
 
-# Expressive filter expressions (comparison, in/not in, null, json_extract)
+# Expressive filter expressions (comparison, in/not in, null, json_extract).
+# "!=" and "not in" also match rows whose field is missing or NULL.
 volumes = db.query_with_filters(
     "cluster1",
     "storage.volumes",

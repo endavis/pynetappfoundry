@@ -7,11 +7,11 @@ via SQLite ``json_extract()``.
 Filter expression format::
 
     name = 'vol1'
-    autosize.mode != 'grow_shrink'
+    autosize.mode != 'grow_shrink'   (also matches a missing/null mode)
     size > 1073741824
     autosize.grow_threshold >= 85
     state in ('online', 'mixed')
-    state not in ('offline')
+    state not in ('offline')         (also matches a missing/null state)
     comment = null
     access_time_enabled = true
 """
@@ -341,6 +341,11 @@ def build_sql_condition(
         parsed: A ParsedFilter instance.
         model_class: The Pydantic model class for field resolution.
 
+    ``!=`` and ``not in`` also match a missing or NULL field (SQL's own
+    ``!=`` and ``NOT IN`` yield NULL for it, so the clause adds ``OR col IS
+    NULL``). A null item inside an ``in`` / ``not in`` list is handled with
+    ``IS [NOT] NULL`` rather than passed to SQL.
+
     Returns:
         SQLCondition with clause and params.
 
@@ -361,19 +366,29 @@ def build_sql_condition(
 
     # Handle in / not in
     if parsed.operator in ("in", "not in"):
-        values = parsed.value
-        placeholders = ", ".join("?" for _ in values)
-        keyword = "IN" if parsed.operator == "in" else "NOT IN"
-        # Coerce booleans in list if targeting a bool field
-        is_bool = _is_bool_field(parsed.field_path, model_class)
-        coerced = [
-            int(v) if isinstance(v, bool) or (is_bool and isinstance(v, bool)) else v
-            for v in values
-        ]
-        return SQLCondition(
-            clause=f"{col_expr} {keyword} ({placeholders})",
-            params=tuple(coerced),
-        )
+        is_negated = parsed.operator == "not in"
+        keyword = "NOT IN" if is_negated else "IN"
+        # A null item cannot go into the SQL list (``NOT IN`` with a NULL item
+        # matches no row), so it is split out and handled with IS [NOT] NULL.
+        has_null = any(v is None for v in parsed.value)
+        # Coerce booleans in the list (SQLite stores them as 1/0)
+        coerced = [int(v) if isinstance(v, bool) else v for v in parsed.value if v is not None]
+        if not coerced:
+            return SQLCondition(
+                clause=f"{col_expr} {'IS NOT NULL' if is_negated else 'IS NULL'}",
+                params=(),
+            )
+        placeholders = ", ".join("?" for _ in coerced)
+        in_clause = f"{col_expr} {keyword} ({placeholders})"
+        if is_negated and not has_null:
+            # A missing value is not in the list, so it matches.
+            in_clause = f"({in_clause} OR {col_expr} IS NULL)"
+        elif is_negated:
+            # An explicit null in the list excludes missing values.
+            in_clause = f"({in_clause} AND {col_expr} IS NOT NULL)"
+        elif has_null:
+            in_clause = f"({in_clause} OR {col_expr} IS NULL)"
+        return SQLCondition(clause=in_clause, params=tuple(coerced))
 
     # Handle boolean coercion for scalar bool columns
     value = parsed.value
@@ -389,6 +404,14 @@ def build_sql_condition(
         ">=": ">=",
     }
     sql_op = op_map[parsed.operator]
+
+    if parsed.operator == "!=":
+        # ``col != ?`` is NULL, not true, for a missing value; a missing field
+        # is not equal to the value, so include it.
+        return SQLCondition(
+            clause=f"({col_expr} != ? OR {col_expr} IS NULL)",
+            params=(value,),
+        )
 
     return SQLCondition(
         clause=f"{col_expr} {sql_op} ?",

@@ -263,6 +263,12 @@ Supported operators (from `src/pynetappfoundry/cache/query_engine.py`):
 | `in (...)` | `state in ('offline', 'mixed')` |
 | `not in (...)` | `state not in ('online')` |
 
+`!=` and `not in` also match a record whose field is missing or null: a
+volume with no `autosize` data is reported by `autosize.mode != 'grow_shrink'`.
+To exclude such records, add a second condition or use `!= null`
+(`autosize.mode != null` matches only records that have a value). A `null`
+inside a list (`state not in ('online', null)`) excludes missing values too.
+
 Value types:
 
 - **Strings** — single-quoted: `'grow_shrink'`
@@ -318,8 +324,9 @@ where       = "snapshot_policy.name != 'default'"
 severity    = "warning"
 ```
 
-Verified field: `storage.volumes[N].snapshot_policy.name`. To catch volumes
-with no policy attached at all, add a second rule using `null`:
+Verified field: `storage.volumes[N].snapshot_policy.name`. A volume with no
+policy attached is reported by this rule too, because `!=` matches a missing
+value. To report only the missing case, use a rule with `null`:
 
 ```toml
 [vol_snapshot_policy_missing]
