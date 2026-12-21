@@ -71,11 +71,13 @@ def _run_cluster_command(
             trust_store=config.get_trust_store(),
         )
 
-        output = cli.run_command(command)
+        result = cli.run_command_with_stderr(command)
 
         console.print(f"\n[bold]{escape(name)}:[/bold]")
-        for line in output:
+        for line in result.output:
             console.print(f"  {escape(line)}")
+        for line in result.stderr:
+            console.print(f"  [yellow]stderr:[/yellow] {escape(line)}")
         return True
 
     except Exception as e:

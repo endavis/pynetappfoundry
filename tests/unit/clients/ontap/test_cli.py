@@ -990,8 +990,45 @@ class TestRunCommandOutcome:
             _run_with(_FakeChannel([b"Error: bad\n"]))
 
     def test_error_text_inside_data_is_not_a_failure(self) -> None:
-        out = _run_with(_FakeChannel([b"Comment: Error: seen earlier\n  Error: indented\n"]))
-        assert out == ["Comment: Error: seen earlier", "  Error: indented"]
+        out = _run_with(_FakeChannel([b"Comment: Error: seen earlier\n"]))
+        assert out == ["Comment: Error: seen earlier"]
+
+    @pytest.mark.parametrize(
+        "raw",
+        [
+            b"\x07Error: bell first\n",
+            b"   Error: indented\n",
+            b"\r\x07 \tError: mixed\n",
+            b"ok\n\x07\x07Error: later line\n",
+        ],
+    )
+    def test_error_line_after_control_chars_or_whitespace_fails(self, raw: bytes) -> None:
+        with pytest.raises(CLICommandError, match=r"^Error: "):
+            _run_with(_FakeChannel([raw]))
+
+    @pytest.mark.parametrize("raw", [b"\x07Error: on stderr\n", b"  Error: on stderr\n"])
+    def test_stderr_error_line_after_noise_fails(self, raw: bytes) -> None:
+        with pytest.raises(CLICommandError, match=r"^Error: on stderr"):
+            _run_with(_FakeChannel([b"x\n"], err=[raw]))
+
+    def test_error_line_containing_a_skipped_text_is_still_an_error(self) -> None:
+        raw = b"Error: Last login time: failed to read\n"
+        with pytest.raises(CLICommandError, match="Last login time"):
+            _run_with(_FakeChannel([raw]))
+
+    def test_skipped_and_bell_lines_still_dropped(self) -> None:
+        raw = b"Last login time: yesterday\n\x07\nData: 1\n"
+        assert _run_with(_FakeChannel([raw])) == ["Data: 1"]
+
+    def test_stderr_returned_to_caller_with_output_list_unchanged(self) -> None:
+        ch = _FakeChannel([b"x\n"], err=[b"\x07warning text\n"])
+        with patch("paramiko.SSHClient") as ssh_cls:
+            transport = ssh_cls.return_value.get_transport.return_value
+            transport.open_session.return_value = ch
+            cli = ONTAPCLI("c", "h", "u", "p")
+            result = cli.run_command_with_stderr("cmd")
+        assert result.output == ["x"]
+        assert result.stderr == ["warning text"]
 
     def test_error_line_on_stderr_fails_with_zero_status(self) -> None:
         with pytest.raises(CLICommandError, match="Error: on stderr"):

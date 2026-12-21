@@ -9,6 +9,7 @@ from rich.errors import MarkupError
 
 from pynetappfoundry.cli.commands.cluster.exec import exec_command
 from pynetappfoundry.cli.main import nf
+from pynetappfoundry.clients.ontap.cli import CommandResult
 
 
 def _cfg() -> MagicMock:
@@ -23,7 +24,7 @@ class TestClusterExecExitCode:
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_failure_exits_nonzero(self, mock_config_cls: MagicMock, cli_cls: MagicMock) -> None:
         mock_config_cls.return_value = _cfg()
-        cli_cls.return_value.run_command.side_effect = RuntimeError("unreachable")
+        cli_cls.return_value.run_command_with_stderr.side_effect = RuntimeError("unreachable")
 
         result = CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
 
@@ -34,7 +35,7 @@ class TestClusterExecExitCode:
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_success_exits_zero(self, mock_config_cls: MagicMock, cli_cls: MagicMock) -> None:
         mock_config_cls.return_value = _cfg()
-        cli_cls.return_value.run_command.return_value = ["line"]
+        cli_cls.return_value.run_command_with_stderr.return_value = CommandResult(["line"], [])
 
         result = CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
 
@@ -62,7 +63,7 @@ class TestClusterExecArguments:
     ) -> None:
         cfg = _cfg_multi()
         mock_config_cls.return_value = cfg
-        cli_cls.return_value.run_command.return_value = ["line"]
+        cli_cls.return_value.run_command_with_stderr.return_value = CommandResult(["line"], [])
 
         result = CliRunner().invoke(exec_command, ["-C", "c2", "-C", "c3", "vol show"], obj={})
 
@@ -81,8 +82,8 @@ class TestClusterExecArguments:
             ("clusters", "c2"),
             ("clusters", "c3"),
         ]
-        cli_cls.return_value.run_command.assert_called_with("vol show")
-        assert cli_cls.return_value.run_command.call_count == 2
+        cli_cls.return_value.run_command_with_stderr.assert_called_with("vol show")
+        assert cli_cls.return_value.run_command_with_stderr.call_count == 2
         assert "Running command on c1" not in result.output
 
 
@@ -101,12 +102,12 @@ class TestClusterExecIsolation:
 
         cfg.get_user.side_effect = get_user
         mock_config_cls.return_value = cfg
-        cli_cls.return_value.run_command.return_value = ["line"]
+        cli_cls.return_value.run_command_with_stderr.return_value = CommandResult(["line"], [])
 
         result = CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
 
         assert result.exit_code != 0
-        assert cli_cls.return_value.run_command.call_count == 2
+        assert cli_cls.return_value.run_command_with_stderr.call_count == 2
         assert "Command failed on 1 cluster(s): c2" in result.output
         assert "Succeeded on 2 cluster(s): c1, c3" in result.output
 
@@ -116,7 +117,7 @@ class TestClusterExecIsolation:
         self, mock_config_cls: MagicMock, cli_cls: MagicMock
     ) -> None:
         mock_config_cls.return_value = _cfg()
-        cli_cls.return_value.run_command.side_effect = RuntimeError("boom")
+        cli_cls.return_value.run_command_with_stderr.side_effect = RuntimeError("boom")
 
         result = CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
 
@@ -130,11 +131,28 @@ class TestClusterExecIsolation:
         self, mock_config_cls: MagicMock, cli_cls: MagicMock
     ) -> None:
         mock_config_cls.return_value = _cfg()
-        cli_cls.return_value.run_command.return_value = ["x"]
+        cli_cls.return_value.run_command_with_stderr.return_value = CommandResult(["x"], [])
 
         CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
 
         cli_cls.return_value.disconnect.assert_called_once_with()
+
+
+class TestClusterExecStderr:
+    @patch("pynetappfoundry.cli.commands.cluster.exec.ONTAPCLI")
+    @patch("pynetappfoundry.cli.decorators.Config")
+    def test_stderr_shown_per_cluster_and_escaped_on_success(
+        self, mock_config_cls: MagicMock, cli_cls: MagicMock
+    ) -> None:
+        mock_config_cls.return_value = _cfg()
+        cli_cls.return_value.run_command_with_stderr.return_value = CommandResult(
+            ["line"], ["careful [/x] here"]
+        )
+
+        result = CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
+
+        assert result.exit_code == 0, result.output
+        assert "stderr: careful [/x] here" in result.output
 
 
 class TestClusterExecMarkupEscaping:
@@ -146,7 +164,9 @@ class TestClusterExecMarkupEscaping:
         self, mock_config_cls: MagicMock, cli_cls: MagicMock
     ) -> None:
         mock_config_cls.return_value = _cfg()
-        cli_cls.return_value.run_command.return_value = ["foo [/x] bar"]
+        cli_cls.return_value.run_command_with_stderr.return_value = CommandResult(
+            ["foo [/x] bar"], []
+        )
 
         result = CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
 
@@ -159,7 +179,7 @@ class TestClusterExecMarkupEscaping:
         self, mock_config_cls: MagicMock, cli_cls: MagicMock
     ) -> None:
         mock_config_cls.return_value = _cfg()
-        cli_cls.return_value.run_command.side_effect = RuntimeError("bad [/x]")
+        cli_cls.return_value.run_command_with_stderr.side_effect = RuntimeError("bad [/x]")
 
         result = CliRunner().invoke(exec_command, ["--all", "vol show"], obj={})
 
@@ -188,7 +208,7 @@ class TestClusterGroup:
         self, mock_config_cls: MagicMock, mock_setup: MagicMock, cli_cls: MagicMock
     ) -> None:
         mock_config_cls.return_value = _cfg()
-        cli_cls.return_value.run_command.return_value = ["line"]
+        cli_cls.return_value.run_command_with_stderr.return_value = CommandResult(["line"], [])
 
         result = CliRunner().invoke(nf, ["cluster", "exec", "--all", "vol show"])
 

@@ -9,7 +9,7 @@ import re
 import threading
 import time
 import warnings
-from typing import Any
+from typing import Any, NamedTuple
 
 import paramiko
 from netapp_ontap import HostConnection
@@ -147,6 +147,21 @@ def _ends_with_confirmation_prompt(raw: bytes) -> bool:
     tail = raw[-200:].decode("utf-8", errors="replace")
     last_line = tail.rsplit("\n", 1)[-1]
     return bool(_CONFIRMATION_PROMPT.search(last_line))
+
+
+_LEADING_NOISE = re.compile(r"^[\x00-\x20\x7f]+")
+
+
+def _strip_leading_noise(line: str) -> str:
+    """Drop leading control characters (such as a bell) and whitespace."""
+    return _LEADING_NOISE.sub("", line)
+
+
+class CommandResult(NamedTuple):
+    """Outcome of a successful command: its output lines and its standard error lines."""
+
+    output: list[str]
+    stderr: list[str]
 
 
 def _stderr_suffix(stderr_lines: list[str]) -> str:
@@ -313,7 +328,28 @@ class ONTAPCLI:
         arguments: str = "",
         timeout: float | None = None,
     ) -> list[str]:
-        """Run a command through the CLI and return the output.
+        """Run a command through the CLI and return the output lines.
+
+        See :meth:`run_command_with_stderr` for the failure rules; this returns only
+        the output lines.
+
+        Args:
+            cmd: The command to run.
+            arguments: Arguments to the command.
+            timeout: Command timeout in seconds. Uses instance default if not specified.
+
+        Returns:
+            List of output lines.
+        """
+        return self.run_command_with_stderr(cmd, arguments, timeout).output
+
+    def run_command_with_stderr(
+        self,
+        cmd: str,
+        arguments: str = "",
+        timeout: float | None = None,
+    ) -> CommandResult:
+        """Run a command through the CLI and return its output and standard error.
 
         The outcome is decided by the SSH exit status, not by the output text. A
         non-zero or missing exit status is a failure. Because how ONTAP sets the
@@ -328,7 +364,8 @@ class ONTAPCLI:
             timeout: Command timeout in seconds. Uses instance default if not specified.
 
         Returns:
-            List of output lines.
+            The output lines and the (non-empty) standard error lines of a command
+            that succeeded.
 
         Raises:
             CLICommandError: If the command fails, reports an error line, has no
@@ -416,7 +453,11 @@ class ONTAPCLI:
 
             decoded_output = raw_output.decode("utf-8", errors="replace")
             decoded_stderr = raw_stderr.decode("utf-8", errors="replace")
-            stderr_lines = [ln.rstrip() for ln in decoded_stderr.splitlines() if ln.strip()]
+            stderr_lines = [
+                _strip_leading_noise(ln).rstrip()
+                for ln in decoded_stderr.splitlines()
+                if _strip_leading_noise(ln).strip()
+            ]
             for ln in stderr_lines:
                 logging.warning(f"{self.log_prefix} stderr: {ln}")
 
@@ -426,14 +467,15 @@ class ONTAPCLI:
             for line in decoded_output.splitlines():
                 line = line.rstrip()
                 logging.info(f"{self.log_prefix} {line}")
+                # An error line is detected first, so no filter below can hide it.
+                if _strip_leading_noise(line).startswith("Error:"):
+                    raise CLICommandError(_strip_leading_noise(line))
+
                 if not line or line == "\x07":
                     continue
 
                 if any(line_to_skip in line for line_to_skip in self.lines_to_skip):
                     continue
-
-                if line.startswith("Error:"):
-                    raise CLICommandError(line)
 
                 output.append(line)
 
@@ -456,7 +498,7 @@ class ONTAPCLI:
         finally:
             channel.close()
 
-        return output
+        return CommandResult(output, stderr_lines)
 
     def _confirmation_error(self, cmd: str) -> CLICommandError:
         """Build the error for a command that waits for confirmation."""
