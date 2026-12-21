@@ -34,7 +34,7 @@ clusters = client.call_endpoint("/datacenter/cluster/clusters")
 all_clusters = client.get_all_records("/datacenter/cluster/clusters", "GET")
 ```
 
-Write calls are not idempotent, and POST is retried by default. Turn retries off for them:
+POST, PATCH, PUT and DELETE are not repeated automatically after an outcome that is unknown (a 5xx, a read timeout, a connection reset): the first attempt may have succeeded. They are repeated only on a 429, or when the request provably never reached the server (refused connection, DNS failure, connect timeout). GET and HEAD keep every retry. To retry writes on every failure anyway, pass `RetryConfig(retry_ambiguous_writes=True)`. To send a write exactly once, turn retries off:
 
 ```python
 from pynetappfoundry.core.models import RetryConfig

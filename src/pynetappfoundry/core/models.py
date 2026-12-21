@@ -288,6 +288,11 @@ class RetryConfig(BaseModel):
         exponential_base: Base for exponential backoff calculation. Default 2.
         retryable_status_codes: HTTP status codes that trigger a retry.
         retry_on_connection_error: Whether to retry on connection errors. Default True.
+        retry_ambiguous_writes: Opt in to repeating POST, PATCH, PUT and DELETE after
+            a failure whose outcome is unknown (a 5xx, a timeout after the request was
+            sent, a connection reset). Default False: such a write is only repeated on
+            a 429 or when the request provably never reached the server. GET and HEAD
+            always keep the full retry policy.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -299,6 +304,7 @@ class RetryConfig(BaseModel):
     exponential_base: int = Field(default=2, ge=2)
     retryable_status_codes: list[int] = Field(default_factory=lambda: [429, 500, 502, 503, 504])
     retry_on_connection_error: bool = True
+    retry_ambiguous_writes: bool = False
 
 
 class ValidationConfig(BaseModel):

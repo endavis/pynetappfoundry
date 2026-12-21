@@ -85,7 +85,7 @@ With both `personal_access_token` and `refresh_token` set, the PAT is sent first
 
 ## Rate limit and retries
 
-The service allows 300 requests per 5 minutes per IP and sends no rate-limit headers. The client keeps a sliding window of 300 requests per 300 seconds. A 429, 502, 503, 504 or connection error is retried up to 5 times with exponential backoff (5 s, doubling, at most 120 s); a `Retry-After` header is honoured. The last failure raises `DigitalAdvisorError`. A 400 is never retried.
+The service allows 300 requests per 5 minutes per IP and sends no rate-limit headers. The client keeps a sliding window of 300 requests per 300 seconds. A 429, 502, 503, 504 or connection error is retried up to 5 times with exponential backoff (5 s, doubling, at most 120 s); a `Retry-After` header is honoured. The last failure raises `DigitalAdvisorError`. This is safe because the client only sends read-only queries (a mutation is refused before any request); the token POSTs are never retried, since a refresh exchange rotates the refresh token. A 400 is never retried.
 
 ## Read only
 
