@@ -11,6 +11,7 @@ DIIK8SCLUSTER_MAPPING = TypeMapping(
     model_class=DiiK8scluster,
     api_endpoint="/assets/paths/{id}/source/k8sCluster",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="name",

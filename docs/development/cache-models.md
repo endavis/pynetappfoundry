@@ -154,6 +154,10 @@ modules in the same trees, such as `src/pynetappfoundry/models/ontap/cluster/mod
 deleted, new or stale generated file, then restores the paths. It refuses to run when those paths
 have uncommitted changes. CI runs it in the `generated-models` job; it is not part of `doit code_check`.
 
+The check reproduces the generator's own rules, so it cannot find a wrong one.
+`tests/unit/cache/test_mapping_spec_agreement.py` checks every registered mapping's response shape
+and `records_path` against its committed spec (#1310).
+
 ### What Gets Generated
 
 For each GET endpoint with a response schema, the codegen produces files

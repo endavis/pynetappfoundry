@@ -11,6 +11,7 @@ DIIAUACQUISITIONUNITSSUMMARY_MAPPING = TypeMapping(
     model_class=DiiAuAcquisitionunitssummary,
     api_endpoint="/au/acquisitionUnitsSummary",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="auVersion",

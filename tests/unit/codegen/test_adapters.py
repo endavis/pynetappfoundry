@@ -15,6 +15,7 @@ from tools.codegen.adapters import (
     _detect_parent_path,
     _detect_records_path,
     _flatten_schema,
+    _is_single_object_response,
     _resolve_ref,
     detect_shared_schemas,
     parse_openapi_spec,
@@ -713,7 +714,7 @@ class TestSingleObjectEndpoints:
 
 
 class TestOntapSingleObjectRule:
-    """ONTAP responses with no records array are singletons (#925)."""
+    """Single-object detection per API type (#925, #1310)."""
 
     @staticmethod
     def _op(schema: dict) -> dict:
@@ -785,10 +786,33 @@ class TestOntapSingleObjectRule:
         assert eps["/env"].records_path == "records"
         assert eps["/arr"].response_shape == "envelope"
 
-    def test_dii_not_covered_by_api_type_rule(self, tmp_path: Path) -> None:
+    def test_dii_arrayless_object_is_singleton(self, tmp_path: Path) -> None:
+        """A DII response with no array property is one object, not an empty envelope (#1310)."""
+        ep = self._parse(tmp_path, "dii")["/noarr"]
+        assert ep.response_shape == "singleton"
+        assert ep.records_path == "records"
+        assert {f.name for f in ep.fields} == {"state"}
+
+    def test_dii_wrapper_object_stays_envelope(self, tmp_path: Path) -> None:
+        """DII names its envelope key freely, so an array property keeps the envelope (#1310)."""
         eps = self._parse(tmp_path, "dii")
         assert eps["/single"].response_shape == "envelope"
-        assert eps["/noarr"].response_shape == "envelope"
+        assert eps["/single"].records_path == "nodes"
+        assert eps["/env"].response_shape == "envelope"
+        assert eps["/arr"].response_shape == "envelope"
+
+    @pytest.mark.parametrize("api_type", ["ontap", "aiqum", "dii"])
+    def test_is_single_object_response_per_api_type(self, api_type: str) -> None:
+        spec: dict = {}
+        item = {"type": "object", "properties": {"name": {"type": "string"}}}
+        array = {"type": "array", "items": item}
+        assert _is_single_object_response(spec, array, api_type) is False
+        env = {"type": "object", "properties": {"records": array}}
+        assert _is_single_object_response(spec, env, api_type) is False
+        assert _is_single_object_response(spec, item, api_type) is True
+        with_array = {"type": "object", "properties": {"nodes": array}}
+        expected = api_type != "dii"
+        assert _is_single_object_response(spec, with_array, api_type) is expected
 
     def test_dii_override_is_singleton(self, tmp_path: Path) -> None:
         ep = self._parse(tmp_path, "dii")["/au/oneTimeToken"]

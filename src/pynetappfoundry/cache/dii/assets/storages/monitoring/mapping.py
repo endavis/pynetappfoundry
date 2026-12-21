@@ -11,6 +11,7 @@ DIIASSETSSTORAGESMONITORING_MAPPING = TypeMapping(
     model_class=DiiAssetsStoragesMonitoring,
     api_endpoint="/assets/storages/{id}/monitoring",
     api_type="dii",
+    response_shape="singleton",
     parent_mapping="DiiAssetsStorage",
     parent_id_field="id",
     fields=(

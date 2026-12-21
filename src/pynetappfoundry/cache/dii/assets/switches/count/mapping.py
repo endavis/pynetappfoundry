@@ -11,6 +11,7 @@ DIIASSETSSWITCHESCOUNT_MAPPING = TypeMapping(
     model_class=DiiAssetsSwitchesCount,
     api_endpoint="/assets/switches/count",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="value",

@@ -13,6 +13,7 @@ DIIASSETSSTORAGENODESMONITORING_MAPPING = TypeMapping(
     model_class=DiiAssetsStoragenodesMonitoring,
     api_endpoint="/assets/storageNodes/{id}/monitoring",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="count",

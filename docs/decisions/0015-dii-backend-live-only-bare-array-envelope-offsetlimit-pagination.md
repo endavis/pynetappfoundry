@@ -92,6 +92,17 @@ Two options were considered for the unwired mappings. Option A, a curated table 
 
 See [DataSource usage](../usage/data-source.md).
 
+## Amendment (#1310): DII single-object responses are detected from the spec
+
+`_SINGLE_OBJECT_ENDPOINTS` listed two DII paths by hand. Every other DII endpoint whose 200 response is one object got the default `records_path="records"`, which `_records_at_path` does not find, so `DataSource.query()` returned `[]` with only a log warning. Thirty DII mappings were affected (the `/count` endpoints, `/search`, `/au/acquisitionUnitsSummary`, `/au/acquisitionUnit/{auUuid}`, single-asset lookups such as `/assets/tapes/{id}`).
+
+- **Codegen:** `_is_single_object_response` in `tools/codegen/adapters.py` now runs for every API type, as it did for ONTAP and AIQUM (#925). The DII rule differs because DII names its envelope key freely (`users`, `invites`, `results`): a DII response is a singleton only when it is not an array and has no array property at all, the case where `_detect_records_path` would fall back to a `records` key the response lacks. ONTAP and AIQUM keep the "no `records` array" rule. `_SINGLE_OBJECT_ENDPOINTS` stays as an override for single objects that carry an array property (`InstallCommand`).
+- **Runtime:** unchanged. `DiiBackend.query()` already returns `[response]` for `response_shape="singleton"`, so the thirty models change from always empty to one record. This is a behaviour change for callers, not a breaking API change.
+- **Cache:** none. DII has no cache table, so there is no `SCHEMA_VERSION` bump or migration; the generated models are unchanged and only the thirty mappings gain `response_shape="singleton"`.
+- **Guard:** `tests/unit/cache/test_mapping_spec_agreement.py` checks every registered mapping of every API against its committed spec: shape, and `records_path` against the 200 response schema. `doit models_generate_check` cannot catch a wrong rule because the generator reproduces it. Mappings the spec cannot verify are listed with a reason, and the test fails when an entry stops being unverifiable.
+
+See [Adding Backends](../development/adding-backends.md) and [Cache Models](../development/cache-models.md#step-3-generating-models).
+
 ## Related Issues
 
 - Issue #600: feat: add DII API backend to DataSource
@@ -101,6 +112,7 @@ See [DataSource usage](../usage/data-source.md).
 - Issue #919: codegen models single-object responses as their first array property
 - Issue #925: ONTAP single-object responses use `TypeMapping.response_shape` via a codegen rule; DII kept `"."` until #935
 - Issue #935: refactor: replace DII `records_path="."` sentinel with `response_shape="singleton"`
+- Issue #1310: fix: return DII single-object responses instead of an empty list
 - Issue #985: bug: DiiBackend live queries request endpoints with unfilled path placeholders
 - Issue #990: feat: make the DII placeholder mappings without a parent queryable live
 - Issue #533: feat: DataSource non-ONTAP backends (partially addressed; DII is the first non-ONTAP backend)

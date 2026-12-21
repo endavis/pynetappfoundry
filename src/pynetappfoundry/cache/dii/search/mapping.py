@@ -11,6 +11,7 @@ DIISEARCHRESULTSUMMARY_MAPPING = TypeMapping(
     model_class=DiiSearchresultsummary,
     api_endpoint="/search",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="searchString",

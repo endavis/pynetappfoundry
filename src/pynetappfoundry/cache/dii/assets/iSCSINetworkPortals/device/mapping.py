@@ -13,6 +13,7 @@ DIIASSETSISCSINETWORKPORTALSDEVICE_MAPPING = TypeMapping(
     model_class=DiiAssetsIscsinetworkportalsDevice,
     api_endpoint="/assets/iSCSINetworkPortals/{id}/device",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="simpleName",

@@ -11,6 +11,7 @@ DIIRISK_MAPPING = TypeMapping(
     model_class=DiiRisk,
     api_endpoint="/assets/risks/{id}",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="severity",

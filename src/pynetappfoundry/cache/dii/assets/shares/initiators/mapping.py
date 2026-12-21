@@ -11,6 +11,7 @@ DIISHAREINITIATOR_MAPPING = TypeMapping(
     model_class=DiiShareinitiator,
     api_endpoint="/assets/shares/{id}/initiators",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="initiator",

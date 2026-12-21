@@ -11,6 +11,7 @@ DIIASSETSPORTSDEVICE_MAPPING = TypeMapping(
     model_class=DiiAssetsPortsDevice,
     api_endpoint="/assets/ports/{id}/device",
     api_type="dii",
+    response_shape="singleton",
     fields=(
         FieldMapping(
             cache_attr="simpleName",
