@@ -7,7 +7,17 @@ script (``dump_cluster_metrics_dii.py``).
 Breaking change: ``--days`` is replaced by the required ``--date YYYY-MM-DD``
 option. The SQLite database filename now includes the date (e.g.
 ``<cluster>_2025-04-13_metrics.db``) and each table stores data for one
-SVM/volume pair (``{vserver_name}-{volume_name}``).
+SVM/volume pair. The table name is ``m_<svm>_2<volume>`` where, in each of the
+two names, ``_`` becomes ``__``, ``-`` becomes ``_0``, ``.`` becomes ``_1`` and
+an ASCII uppercase letter ``X`` becomes ``_x`` (see :func:`_table_name`). The
+mapping is injective even case-insensitively (SQLite table names are), so two
+different SVM/volume pairs never share a table, and the result is lowercase
+with no hyphen or dot.
+Tables written by older versions (``{vserver_name}-{volume_name}``) are left
+untouched; they are never read, merged, renamed or dropped.
+
+Exit codes follow ADR-0022: a client or window error, or any cluster or volume
+that could not be dumped, exits 1 (after every cluster has been processed).
 
 The aggregation interval and total window length are configurable via
 ``--interval`` (default ``60s``) and ``--window-days`` (default ``3``,
@@ -23,6 +33,7 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
+from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import (
     print_debug,
@@ -104,28 +115,78 @@ def dump(
     Issues one POST per metric per volume (6 total per volume) to the DII
     ``/lake/query/timeseries`` endpoint and stores the results in a
     per-cluster SQLite database.
+
+    Every selected cluster is processed. Exits 1 when the DII client cannot be
+    created, the window is invalid, or any cluster or volume failed; the
+    message names each failure and how many clusters/volumes succeeded.
     """
     try:
         dii_client = DIIAPIClient(config)
     except Exception as e:
-        print_exception(f"Could not initialise DII client: {e}", e)
-        return
+        raise CliError(f"Could not initialise DII client: {e}", exc=e) from e
 
     try:
         from_ms, to_ms = _compute_window(date, window_days)
     except ValueError as e:
-        print_error(f"Invalid window: {e}")
+        raise CliError(f"Invalid window: {e}") from e
+
+    failures: list[str] = []
+    ok_clusters = 0
+    for name, details in clusters.items():
+        cluster_failures = _dump_cluster(
+            config, name, details, dii_client, date, from_ms, to_ms, interval
+        )
+        if not cluster_failures:
+            ok_clusters += 1
+        failures.extend(cluster_failures)
+
+    if not failures:
+        print_success("Metrics saved to database")
         return
 
-    for name, details in clusters.items():
-        _dump_cluster(config, name, details, dii_client, date, from_ms, to_ms, interval)
-
-    print_success("Metrics saved to database")
+    if ok_clusters:
+        print_success(f"Metrics saved for {ok_clusters} of {len(clusters)} cluster(s)")
+    raise CliError(
+        f"Metrics dump had {len(failures)} failure(s); "
+        f"{ok_clusters} of {len(clusters)} cluster(s) fully succeeded. Failed: "
+        + ", ".join(failures)
+    )
 
 
 # ---------------------------------------------------------------------------
 # Helper functions
 # ---------------------------------------------------------------------------
+
+
+def _table_name(svm: str, vol: str) -> str:
+    """Return the injective per-volume table name ``m_<svm>_2<vol>``.
+
+    In each name ``_`` becomes ``__``, ``-`` becomes ``_0``, ``.`` becomes
+    ``_1`` and an ASCII uppercase letter ``X`` becomes ``_x``; other characters
+    are kept. A ``_`` is always followed by ``_``, a digit 0-2 or a letter, so
+    the name parses unambiguously left to right. Distinct SVM/volume pairs
+    therefore map to distinct names, also when compared case-insensitively as
+    SQLite does, and the result never contains a hyphen or dot, so it can not
+    equal a legacy ``{svm}-{vol}`` table. The worst case is 504 characters
+    (47-character SVM and 203-character volume, all escaped), within the
+    512-character table name limit.
+
+    Args:
+        svm: SVM (vserver) name.
+        vol: Volume name.
+
+    Returns:
+        The table name (not yet validated against ``_TABLE_NAME_PATTERN``).
+    """
+
+    codes = {"_": "__", "-": "_0", ".": "_1"}
+
+    def esc(name: str) -> str:
+        return "".join(
+            codes.get(ch) or (f"_{ch.lower()}" if "A" <= ch <= "Z" else ch) for ch in name
+        )
+
+    return f"m_{esc(svm)}_2{esc(vol)}"
 
 
 def _compute_window(date_str: str, window_days: int = _DEFAULT_WINDOW_DAYS) -> tuple[int, int]:
@@ -296,20 +357,21 @@ def _dump_volume(
     from_ms: int,
     to_ms: int,
     interval: str = _DEFAULT_INTERVAL,
-) -> None:
+) -> bool:
     """Fetch and store metrics for a single volume.
 
     Issues one ``Query.invoke()`` POST per metric (6 total), merges the
-    responses into per-timestamp rows keyed by ``{svm_name}-{vol_name}``,
+    responses into per-timestamp rows stored in the table named by :func:`_table_name`,
     validates completeness, and upserts all rows into the ``MetricDB``.
 
-    The ``{svm_name}-{vol_name}`` table name is validated against
+    The table name is validated against
     :data:`pynetappfoundry.db.metrics._TABLE_NAME_PATTERN` *before* any
     POSTs are issued; volumes whose names produce an invalid table name
     are skipped with a logged error so the 6 wasted requests are avoided.
 
     Per-volume exceptions are caught and logged so that a failure for one
-    volume does not prevent sibling volumes from being processed.
+    volume does not prevent sibling volumes from being processed. ``CliError``
+    is re-raised first.
 
     Args:
         cluster: Cluster name (used in log messages only).
@@ -322,11 +384,15 @@ def _dump_volume(
         from_ms: Start of window in epoch milliseconds.
         to_ms: End of window in epoch milliseconds.
         interval: Aggregation interval forwarded to :func:`_build_body`.
+
+    Returns:
+        True when the data was stored or there was legitimately none; False
+        when the volume was skipped (invalid table name) or failed.
     """
-    table_name = f"{svm_name}-{vol_name}"
+    table_name = _table_name(svm_name, vol_name)
     if not _TABLE_NAME_PATTERN.match(table_name):
         print_error(f"Skipping {cluster}:{svm_name}:{vol_name} — invalid table name {table_name!r}")
-        return
+        return False
 
     logger.info("  Gathering data for %s:%s:%s", cluster, svm_name, vol_name)
     try:
@@ -343,13 +409,17 @@ def _dump_volume(
         rows = _validate_and_clean(current_metrics, _METRICS)
         if not rows:
             logger.info("No data for %s:%s:%s", cluster, svm_name, vol_name)
-            return
+            return True
 
         db.create_table(table_name)
         db.upsert_many(table_name, rows)
+        return True
 
+    except CliError:
+        raise
     except Exception as e:
         print_exception(f"Could not retrieve data for {cluster}:{svm_name}:{vol_name}: {e}", e)
+        return False
 
 
 def _dump_cluster(
@@ -361,13 +431,13 @@ def _dump_cluster(
     from_ms: int,
     to_ms: int,
     interval: str,
-) -> None:
+) -> list[str]:
     """Dump per-volume metrics for a single cluster.
 
     Builds an ONTAP client for *name*, lists non-root volumes, opens the
     per-cluster ``MetricDB``, and dispatches each volume to
     :func:`_dump_volume`. Per-cluster exceptions are caught so a failure
-    for one cluster does not abort the run.
+    for one cluster does not abort the run. ``CliError`` is re-raised first.
 
     Args:
         config: Top-level :class:`Config` instance.
@@ -378,6 +448,11 @@ def _dump_cluster(
         from_ms: Start of window in epoch milliseconds.
         to_ms: End of window in epoch milliseconds.
         interval: Aggregation interval forwarded to :func:`_dump_volume`.
+
+    Returns:
+        Failures: ``[name]`` when the cluster itself failed, otherwise one
+        ``cluster:svm:vol`` entry per failed volume. Empty on success. A
+        cluster with no volumes is a warning, not a failure.
     """
     from pynetappfoundry.models.ontap.storage.volumes.model import OntapVolume
 
@@ -392,13 +467,14 @@ def _dump_cluster(
 
         if not volumes:
             print_warning(f"No volumes found for {name}")
-            return
+            return []
 
         db = MetricDB(config, db_name=f"{name}_{date_str}_metrics.db")
         dii_query = Query(dii_client, "/lake/query/timeseries")
 
+        failures: list[str] = []
         for volume in volumes:
-            _dump_volume(
+            ok = _dump_volume(
                 name,
                 volume.name,
                 volume.svm.name,
@@ -408,8 +484,15 @@ def _dump_cluster(
                 to_ms,
                 interval,
             )
+            if not ok:
+                failures.append(f"{name}:{volume.svm.name}:{volume.name}")
 
-        print_debug(f"Metrics saved for {name}")
+        if not failures:
+            print_debug(f"Metrics saved for {name}")
+        return failures
 
+    except CliError:
+        raise
     except Exception as e:
         print_exception(f"Could not dump metrics for {name}: {e}", e)
+        return [name]

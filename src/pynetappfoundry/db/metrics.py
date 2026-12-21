@@ -17,8 +17,11 @@ sqlite3.register_adapter(datetime, adapt_datetime)
 sqlite3.register_converter("timestamp", convert_datetime)
 
 # Pattern for valid table names: alphanumeric, underscores, hyphens, dots
-# Must start with a letter or underscore, max 128 characters
-_TABLE_NAME_PATTERN = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_.\-]{0,127}$")
+# Must start with a letter or underscore, max 512 characters
+_TABLE_NAME_PATTERN = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_.\-]{0,511}$")
+
+# Pattern for valid column names (identifiers interpolated into SQL)
+_COLUMN_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 def _validate_table_name(table_name: str) -> None:
@@ -35,7 +38,7 @@ def _validate_table_name(table_name: str) -> None:
             f"Invalid table name: {table_name!r}. "
             "Table names must start with a letter or underscore, "
             "contain only alphanumeric characters, underscores, hyphens, or dots, "
-            "and be at most 128 characters."
+            "and be at most 512 characters."
         )
 
 
@@ -127,23 +130,51 @@ class MetricDB(SQLiteDB):
     def upsert_many(self, table_name: str, all_data: list[dict[str, Any]]) -> None:
         """Insert or update multiple rows of data.
 
+        The column list is the union of the keys of every row, in first-seen
+        order. A row missing a column is stored with NULL for it (the caller's
+        dicts are not modified). On a timestamp conflict a NULL incoming value
+        never overwrites a stored value: ``COALESCE(excluded.col, table.col)``
+        keeps the old one.
+
         Args:
             table_name: Target table name.
-            all_data: List of dictionaries with column/value pairs.
+            all_data: List of dictionaries with column/value pairs. Every row
+                must contain ``"timestamp"``. An empty list is a no-op.
 
         Raises:
-            ValueError: If the table name is invalid.
+            ValueError: If the table name or a column name is invalid, or a
+                row has no ``"timestamp"``.
         """
         _validate_table_name(table_name)
-        columns = list(all_data[0].keys())
-        placeholders = ", ".join(f":{key}" for key in columns)
-        updates = ", ".join(f"{key}=excluded.{key}" for key in columns)
+        if not all_data:
+            return
+        columns: list[str] = []
+        for row in all_data:
+            if "timestamp" not in row:
+                raise ValueError(f"Row is missing the 'timestamp' key: {row!r}")
+            for key in row:
+                if key not in columns:
+                    columns.append(key)
+        for column in columns:
+            if not _COLUMN_NAME_PATTERN.match(column):
+                raise ValueError(
+                    f"Invalid column name: {column!r}. "
+                    "Column names must start with a letter or underscore and "
+                    "contain only alphanumeric characters or underscores."
+                )
+        rows = [{column: row.get(column) for column in columns} for row in all_data]
+        placeholders = ", ".join(f":{column}" for column in columns)
+        updates = ", ".join(
+            f'{column}=COALESCE(excluded.{column}, "{table_name}".{column})'
+            for column in columns
+            if column != "timestamp"
+        )
+        conflict = f"DO UPDATE SET {updates}" if updates else "DO NOTHING"
 
         sql = f'''
             INSERT INTO "{table_name}" ({", ".join(columns)})
             VALUES ({placeholders})
-            ON CONFLICT(timestamp) DO UPDATE SET
-            {updates}
+            ON CONFLICT(timestamp) {conflict}
         '''
         with self.conn:
-            self.conn.executemany(sql, all_data)
+            self.conn.executemany(sql, rows)
