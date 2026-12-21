@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import multiprocessing
 import os
 import socket
 import ssl
 import stat
+import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import paramiko
@@ -21,15 +26,20 @@ from urllib3.exceptions import MaxRetryError
 from urllib3.exceptions import SSLError as Urllib3SSLError
 from urllib3.util.ssl_ import assert_fingerprint
 
+from pynetappfoundry.clients import trust as trust_module
 from pynetappfoundry.clients.trust import (
     FingerprintPinningAdapter,
     HostIdentityChangedError,
     HostTrustStore,
     KnownHostsStore,
+    PinNotAppliedError,
     TlsFingerprintStore,
     TrustOnFirstUsePolicy,
     _atomic_write,
     _lock_for,
+    _locked,
+    _read_text,
+    _replace_with_retry,
 )
 
 DER_A = b"certificate-a"
@@ -369,3 +379,319 @@ class TestHelpers:
         assert store.ssh.path == tmp_path / ".trust" / "known_hosts"
         assert store.tls.path == tmp_path / ".trust" / "tls_fingerprints.json"
         assert not (tmp_path / ".trust").exists()
+
+
+# --- inter-process locking, merge-on-write, Windows retries and the run-time pin check ---
+
+_POSIX_ONLY = pytest.mark.skipif(
+    sys.platform == "win32", reason="holds the lock with fcntl.flock semantics tested on POSIX"
+)
+
+
+def _det_fetcher(host: str, port: int) -> bytes:
+    """Deterministic certificate bytes per host (module level so spawn can import it)."""
+    return f"der-{host}:{port}".encode()
+
+
+def _record_ssh_worker(args: tuple[str, int]) -> int:
+    path, worker = args
+    store = KnownHostsStore(Path(path))
+    for i in range(4):
+        store.record(f"w{worker}h{i}", paramiko.ECDSAKey.generate())
+    return worker
+
+
+def _record_tls_worker(args: tuple[str, int]) -> int:
+    path, worker = args
+    store = TlsFingerprintStore(Path(path), _det_fetcher)
+    for i in range(4):
+        store.get_fingerprint(f"w{worker}h{i}", 443)
+    return worker
+
+
+def _hold_lock_worker(path: str, ready: Any, release: Any) -> None:
+    with _locked(Path(path)):
+        ready.set()
+        release.wait(30)
+
+
+class TestInterProcessLocking:
+    """Writers in separate processes lose no entries."""
+
+    def test_ssh_records_from_many_processes_are_all_kept(self, tmp_path: Path) -> None:
+        path = tmp_path / ".trust" / "known_hosts"
+        ctx = multiprocessing.get_context("spawn")
+        with ctx.Pool(6) as pool:
+            pool.map(_record_ssh_worker, [(str(path), w) for w in range(6)])
+        hosts = paramiko.HostKeys(str(path))
+        for w in range(6):
+            for i in range(4):
+                assert hosts.lookup(f"w{w}h{i}") is not None
+
+    def test_tls_fingerprints_from_many_processes_are_all_kept(self, tmp_path: Path) -> None:
+        path = tmp_path / ".trust" / "tls.json"
+        ctx = multiprocessing.get_context("spawn")
+        with ctx.Pool(6) as pool:
+            pool.map(_record_tls_worker, [(str(path), w) for w in range(6)])
+        hosts = json.loads(path.read_text())["hosts"]
+        assert len(hosts) == 24
+        expected = hashlib.sha256(_det_fetcher("w3h2", 443)).hexdigest()
+        assert hosts["w3h2:443"]["sha256"] == expected
+
+    def test_locked_blocks_until_released(self, tmp_path: Path) -> None:
+        path = tmp_path / "f"
+        ctx = multiprocessing.get_context("spawn")
+        ready, release = ctx.Event(), ctx.Event()
+        proc = ctx.Process(target=_hold_lock_worker, args=(str(path), ready, release))
+        proc.start()
+        try:
+            assert ready.wait(20)
+            acquired = threading.Event()
+
+            def contender() -> None:
+                with _locked(path):
+                    acquired.set()
+
+            thread = threading.Thread(target=contender)
+            thread.start()
+            assert not acquired.wait(0.5)
+            release.set()
+            assert acquired.wait(10)
+            thread.join()
+        finally:
+            release.set()
+            proc.join(10)
+
+    def test_locked_times_out_instead_of_proceeding(self, tmp_path: Path) -> None:
+        path = tmp_path / "f"
+        ctx = multiprocessing.get_context("spawn")
+        ready, release = ctx.Event(), ctx.Event()
+        proc = ctx.Process(target=_hold_lock_worker, args=(str(path), ready, release))
+        proc.start()
+        try:
+            assert ready.wait(20)
+            with (
+                patch.object(trust_module, "_LOCK_TIMEOUT_SECONDS", 0.2),
+                pytest.raises(TimeoutError, match=r"f\.lock"),
+                _locked(path),
+            ):
+                raise AssertionError("must not run unlocked")
+        finally:
+            release.set()
+            proc.join(10)
+
+    def test_locked_creates_private_lock_file(self, tmp_path: Path) -> None:
+        path = tmp_path / ".trust" / "f"
+        with _locked(path):
+            pass
+        lock = path.with_name("f.lock")
+        assert lock.exists()
+        if _POSIX_MODES:
+            assert stat.S_IMODE(lock.stat().st_mode) == 0o600
+
+    def test_known_entry_and_load_into_create_no_lock_file(self, tmp_path: Path) -> None:
+        tls = TlsFingerprintStore(tmp_path / "t" / "tls.json", _fetcher())
+        tls.get_fingerprint("h", 443)
+        (tmp_path / "t" / "tls.json.lock").unlink()
+        TlsFingerprintStore(tls.path, _fetcher(DER_B)).get_fingerprint("h", 443)
+        assert not (tmp_path / "t" / "tls.json.lock").exists()
+        ssh = KnownHostsStore(tmp_path / "s" / "known_hosts")
+        ssh.record("h", paramiko.ECDSAKey.generate())
+        (tmp_path / "s" / "known_hosts.lock").unlink()
+        ssh.load_into(paramiko.SSHClient())
+        KnownHostsStore(tmp_path / "missing" / "known_hosts").load_into(paramiko.SSHClient())
+        assert not (tmp_path / "s" / "known_hosts.lock").exists()
+        assert not (tmp_path / "missing").exists()
+
+    def _rival_writes_before_lock(self, rival: TlsFingerprintStore, host: str) -> Any:
+        """Patch ``_locked`` so *rival* records *host* after our lock-free read."""
+        real_locked = trust_module._locked
+        fired: list[bool] = []
+
+        @contextmanager
+        def locked_after_rival_write(p: Path) -> Iterator[None]:
+            if not fired:
+                fired.append(True)
+                with patch.object(trust_module, "_locked", real_locked):
+                    rival.get_fingerprint(host, 443)
+            with real_locked(p):
+                yield
+
+        return patch.object(trust_module, "_locked", locked_after_rival_write)
+
+    def test_write_rereads_under_lock_and_merges(self, tmp_path: Path) -> None:
+        path = tmp_path / "tls.json"
+        rival = TlsFingerprintStore(path, _fetcher(DER_B))
+        with self._rival_writes_before_lock(rival, "other"):
+            TlsFingerprintStore(path, _fetcher(DER_A)).get_fingerprint("mine", 443)
+        data = json.loads(path.read_text())["hosts"]
+        assert set(data) == {"mine:443", "other:443"}
+        assert data["other:443"]["sha256"] == hashlib.sha256(DER_B).hexdigest()
+
+    def test_entry_written_by_another_process_is_used_not_refetched(self, tmp_path: Path) -> None:
+        path = tmp_path / "tls.json"
+        rival = TlsFingerprintStore(path, _fetcher(DER_B))
+        fetch = _fetcher(DER_A)
+        with self._rival_writes_before_lock(rival, "h"):
+            fp = TlsFingerprintStore(path, fetch).get_fingerprint("h", 443)
+        assert fp == hashlib.sha256(DER_B).hexdigest()
+        fetch.assert_not_called()
+
+    def test_lock_free_read_still_rejects_corrupt_file(self, tmp_path: Path) -> None:
+        path = tmp_path / "tls.json"
+        path.write_text("{bad")
+        with pytest.raises(ValueError, match="Cannot read"):
+            TlsFingerprintStore(path, _fetcher()).get_fingerprint("h", 443)
+        assert not path.with_name("tls.json.lock").exists()
+
+
+class TestWindowsRetries:
+    """PermissionError is retried on Windows only, with a bounded budget."""
+
+    def test_replace_retries_then_succeeds_on_windows(self, tmp_path: Path) -> None:
+        calls = {"n": 0}
+
+        def flaky(src: object, dst: object) -> None:
+            calls["n"] += 1
+            if calls["n"] <= 2:
+                raise PermissionError("busy")
+
+        with (
+            patch.object(trust_module, "_IS_WINDOWS", True),
+            patch.object(trust_module.time, "sleep") as sleep,
+            patch.object(trust_module.os, "replace", side_effect=flaky),
+        ):
+            _replace_with_retry("a", "b")
+        assert calls["n"] == 3
+        assert sleep.call_count == 2
+
+    def test_replace_gives_up_after_bounded_attempts_on_windows(self) -> None:
+        with (
+            patch.object(trust_module, "_IS_WINDOWS", True),
+            patch.object(trust_module.time, "sleep") as sleep,
+            patch.object(trust_module.os, "replace", side_effect=PermissionError("busy")) as rep,
+            pytest.raises(PermissionError),
+        ):
+            _replace_with_retry("a", "b")
+        assert rep.call_count == trust_module._REPLACE_ATTEMPTS
+        assert sum(c.args[0] for c in sleep.call_args_list) < 3
+
+    def test_replace_does_not_retry_off_windows(self) -> None:
+        with (
+            patch.object(trust_module, "_IS_WINDOWS", False),
+            patch.object(trust_module.os, "replace", side_effect=PermissionError("no")) as rep,
+            pytest.raises(PermissionError),
+        ):
+            _replace_with_retry("a", "b")
+        rep.assert_called_once()
+
+    def test_read_text_retries_on_windows(self, tmp_path: Path) -> None:
+        target = tmp_path / "f"
+        target.write_text("hello", encoding="utf-8")
+        real = Path.read_text
+        calls = {"n": 0}
+
+        def flaky(self: Path, *a: Any, **k: Any) -> str:
+            calls["n"] += 1
+            if calls["n"] <= 2:
+                raise PermissionError("busy")
+            return real(self, *a, **k)
+
+        with (
+            patch.object(trust_module, "_IS_WINDOWS", True),
+            patch.object(trust_module.time, "sleep"),
+            patch.object(Path, "read_text", flaky),
+        ):
+            assert _read_text(target) == "hello"
+        assert calls["n"] == 3
+
+    def test_read_text_does_not_retry_off_windows(self, tmp_path: Path) -> None:
+        with (
+            patch.object(trust_module, "_IS_WINDOWS", False),
+            patch.object(Path, "read_text", side_effect=PermissionError("no")) as read,
+            pytest.raises(PermissionError),
+        ):
+            _read_text(tmp_path / "f")
+        read.assert_called_once()
+
+
+class TestPinCheck:
+    """The adapter fails closed when the pin was not applied to the connection."""
+
+    URL = "https://cluster.example:8443/api"
+
+    def _setup(
+        self, tmp_path: Path, connection: object
+    ) -> tuple[FingerprintPinningAdapter, requests.PreparedRequest, requests.Response, str]:
+        store = TlsFingerprintStore(tmp_path / "tls.json", _fetcher())
+        adapter = FingerprintPinningAdapter(store)
+        req = requests.Request("GET", self.URL).prepare()
+        response = requests.Response()
+        response.raw = SimpleNamespace(connection=connection)
+        return adapter, req, response, hashlib.sha256(DER_A).hexdigest()
+
+    @pytest.mark.parametrize("kind", ["none", "unset", "other"])
+    def test_unapplied_pin_fails_closed(self, tmp_path: Path, kind: str) -> None:
+        connection: object = {
+            "none": None,
+            "unset": SimpleNamespace(assert_fingerprint=None),
+            "other": SimpleNamespace(assert_fingerprint="ab" * 32),
+        }[kind]
+        adapter, req, response, _ = self._setup(tmp_path, connection)
+        with (
+            patch.object(HTTPAdapter, "send", return_value=response),
+            patch.object(requests.Response, "close") as close,
+            pytest.raises(PinNotAppliedError) as exc_info,
+        ):
+            adapter.send(req, verify=False)
+        close.assert_called_once()
+        assert not isinstance(exc_info.value, requests.exceptions.ConnectionError)
+        assert isinstance(exc_info.value, HostIdentityChangedError)
+        assert "cluster.example:8443" in str(exc_info.value)
+        assert "differs" not in str(exc_info.value)
+
+    def test_missing_connection_attribute_fails_closed(self, tmp_path: Path) -> None:
+        adapter, req, response, _ = self._setup(tmp_path, None)
+        response.raw = SimpleNamespace()
+        with (
+            patch.object(HTTPAdapter, "send", return_value=response),
+            pytest.raises(PinNotAppliedError),
+        ):
+            adapter.send(req, verify=False)
+
+    def test_matching_pin_returns_response_case_and_colon_insensitive(self, tmp_path: Path) -> None:
+        _, _, _, fp = self._setup(tmp_path, None)
+        pairs = ":".join(fp[i : i + 2] for i in range(0, len(fp), 2)).upper()
+        adapter, req, response, _ = self._setup(tmp_path, SimpleNamespace(assert_fingerprint=pairs))
+        with patch.object(HTTPAdapter, "send", return_value=response):
+            assert adapter.send(req, verify=False) is response
+
+    def test_positional_verify_is_checked(self, tmp_path: Path) -> None:
+        adapter, req, response, _ = self._setup(tmp_path, None)
+        with (
+            patch.object(HTTPAdapter, "send", return_value=response),
+            pytest.raises(PinNotAppliedError),
+        ):
+            adapter.send(req, False, None, False)
+
+    def test_verify_true_and_http_are_untouched(self, tmp_path: Path) -> None:
+        adapter, req, response, _ = self._setup(tmp_path, None)
+        http_req = requests.Request("GET", "http://cluster.example/api").prepare()
+        with patch.object(HTTPAdapter, "send", return_value=response):
+            assert adapter.send(req, verify=True) is response
+            assert adapter.send(req, False, None, "/ca.pem") is response
+            assert adapter.send(req) is response
+            assert adapter.send(http_req, verify=False) is response
+
+    def test_bypassed_pool_key_attributes_is_detected(self, tmp_path: Path) -> None:
+        """An HTTP stack that never applies the pin (older requests) is refused."""
+        adapter, req, response, _ = self._setup(tmp_path, SimpleNamespace(assert_fingerprint=None))
+        unpinned = HTTPAdapter.build_connection_pool_key_attributes
+        with (
+            patch.object(
+                FingerprintPinningAdapter, "build_connection_pool_key_attributes", unpinned
+            ),
+            patch.object(HTTPAdapter, "send", return_value=response),
+            pytest.raises(PinNotAppliedError),
+        ):
+            adapter.send(req, verify=False)

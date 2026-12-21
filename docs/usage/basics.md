@@ -303,6 +303,8 @@ The ONTAP SSH and REST clients trust a host on first use and pin its identity fr
 - **System `known_hosts`:** SSH host keys in your system `known_hosts` are honoured as well.
 - **Scope:** ONTAP and AIQUM. DII and OCCM clients are unchanged. `AIQUMAPIClient` pins TLS fingerprints the same way, and can opt into CA validation too (see [CA validation](#ca-validation-optional)).
 - **Without a trust store:** `ONTAPCLI` built without `trust_store=` connects only to hosts already in the system `~/.ssh/known_hosts` and refuses any other host. Pass `trust_store=config.get_trust_store()` to record hosts on first use.
+- **Concurrent processes:** writes take a `<name>.lock` file beside the record (for example `known_hosts.lock`), re-read the file and add only their own entry, so processes recording hosts at the same time lose nothing. A lock held for over 30 seconds raises `TimeoutError`.
+- **Pin check:** after an unverified https request the client confirms the pinned fingerprint was applied to the connection. If it was not (for example an unsupported `requests` version), the request is refused with `PinNotAppliedError`, a `HostIdentityChangedError` subclass whose message says the pin was not applied rather than that the certificate changed.
 - **TLS capture:** the first fingerprint is read with one direct, unauthenticated handshake that does not use `HTTPS_PROXY`.
 
 A changed identity raises `HostIdentityChangedError`, naming the host, the record file and the reset command. After you have confirmed the change is expected (for example a replaced certificate), reset the entry:
