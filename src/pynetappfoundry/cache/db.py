@@ -286,7 +286,8 @@ class ClusterMetadataDB(SQLiteDB):
 
     Schema v3 decomposes CachedClusterMetadata into per-model SQL tables.
     The ``_uuid_index`` SQL table was removed in v3 (UUID resolution uses
-    the in-memory ``CachedClusterMetadata.uuid_index`` per ADR-0005).
+    the in-memory ``CachedClusterMetadata.uuid_index``, now deprecated (#1351);
+    ADR-0005 is superseded by ADR-0032).
     The public ``get``/``set``/``clear`` API is preserved.
 
     Note: Change history is stored in a separate database (CacheHistoryDB)

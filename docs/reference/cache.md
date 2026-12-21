@@ -208,7 +208,7 @@ the DB applies the following upgrades on open:
 | DB schema | Migration | What it does |
 |-----------|-----------|--------------|
 | `v1` → `v2` | `_upgrade_to_v2` | Reads the old `metadata_json` blob, decomposes each cluster into per-model tables (ADR-0009), then drops the JSON column from the envelope table. |
-| `v2` → `v3` | `_upgrade_to_v3` | Drops the unused `_uuid_index` table. UUID resolution moved to the in-memory `CachedClusterMetadata.uuid_index` cached property (ADR-0005). |
+| `v2` → `v3` | `_upgrade_to_v3` | Drops the unused `_uuid_index` table. UUID resolution moved to the in-memory `CachedClusterMetadata.uuid_index` property, now deprecated (#1351; ADR-0005 is superseded by ADR-0032). |
 | `v3` → `v4` | `_upgrade_to_v4` | Drops and recreates every per-model table to switch column names from the old flat naming (`ip_address`) to the new nested-model layout (`ip` stored as JSON), per ADR-0011. The envelope is cleared so callers detect a missing snapshot and trigger a fresh collection. |
 | `v4` → `v5` | `_upgrade_to_v5` | Adds the `vm_name` column to the `cloudmetadata` table via idempotent `ALTER TABLE … ADD COLUMN` (additive-column path from ADR-0018). Introduced with PR #582. |
 | `v5` → `v6` | `_upgrade_to_v6` | Creates the `consoleinfo` table to back `CachedClusterMetadata.console: ConsoleInfo` for cluster-scoped Console SaaS data (ADR-0019). Idempotent via `sqlite_master` check. Introduced with #713. |
@@ -263,7 +263,7 @@ before being cached.
 ### Materialisation
 
 Calling `_materialize()` forces all nine field groups to load and returns a
-real `CachedClusterMetadata`. The `to_flat_dict`, `uuid_index`, `model_dump`,
+real `CachedClusterMetadata`. The `to_flat_dict`, `uuid_index` (deprecated), `model_dump`,
 and `model_dump_json` methods on the proxy go through `_materialize()`, so
 using any of them triggers a full load.
 
@@ -450,7 +450,13 @@ template code paths.
 
 ### UUID cross-reference index
 
-`CachedClusterMetadata.uuid_index` is a `cached_property` that builds a flat
+!!! warning "Deprecated"
+    `uuid_index` is deprecated (#1351) and emits a `DeprecationWarning`; removal
+    is tracked in #1379. Resolve clusters across caches with `ClusterResolver`
+    (see [Cross-cache resolution](#cross-cache-resolution) and
+    [ADR-0032](../decisions/0032-cross-cache-cluster-resolution-is-uuid-first-with-a-name-fallback-over-one-linking-table.md)).
+
+`CachedClusterMetadata.uuid_index` is a property that builds a flat
 `dict[str, HasUUID]` mapping UUID strings to their corresponding model
 objects across all UUID-bearing types in the snapshot. This enables O(1)
 resolution of foreign-key UUID references stored in cache objects.
@@ -473,7 +479,7 @@ object. UUID-bearing types are discovered automatically via introspection —
 walking model fields and nested `BaseModel` containers and indexing any list
 item that satisfies the `HasUUID` protocol. Objects with empty UUID strings
 are excluded. The index does not appear in `model_dump()` or
-`model_dump_json()` output. See ADR-0005 for the rationale.
+`model_dump_json()` output. ADR-0005, which described it, is superseded by ADR-0032.
 
 ## History Tracking
 

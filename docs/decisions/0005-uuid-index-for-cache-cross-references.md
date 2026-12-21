@@ -12,7 +12,9 @@ tags:
 
 ## Status
 
-Accepted
+Superseded by [ADR-0032: Cross-cache cluster resolution is UUID-first with a name fallback over one linking table](0032-cross-cache-cluster-resolution-is-uuid-first-with-a-name-fallback-over-one-linking-table.md).
+
+`CachedClusterMetadata.uuid_index` is deprecated (#1351) and emits a `DeprecationWarning`; removal is tracked in #1379. Resolve cross-cache clusters with `ClusterResolver` instead.
 
 ## Context
 
@@ -47,6 +49,7 @@ Key design choices:
 ## Related Issues
 
 - Issue #254: feat: add UUID index to CachedClusterMetadata for cross-reference lookups
+- Issue #1351: retire `uuid_index` (deprecated; removal tracked in #1379)
 
 ## Related Documentation
 

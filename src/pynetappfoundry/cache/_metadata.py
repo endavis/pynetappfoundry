@@ -6,6 +6,7 @@ CachedClusterMetadata is the root container.
 
 from __future__ import annotations
 
+import warnings
 from datetime import datetime
 from functools import cached_property
 from typing import ClassVar
@@ -148,8 +149,29 @@ class CachedClusterMetadata(CacheModel):
             "_cache_version": self.cache_version,
         }
 
-    @cached_property
+    @property
     def uuid_index(self) -> dict[str, HasUUID]:
+        """Return the flat UUID -> object index.
+
+        .. deprecated::
+            Removal is tracked in #1379. Resolve cross-cache clusters with
+            ``ClusterResolver`` (``cache/cluster_resolver.py``; ADR-0032,
+            LINK_RULES linking table) instead.
+
+        Returns:
+            Dictionary mapping UUID strings to their corresponding model objects.
+        """
+        warnings.warn(
+            "CachedClusterMetadata.uuid_index is deprecated and will be removed "
+            "(tracked in #1379); resolve cross-cache clusters with ClusterResolver "
+            "(ADR-0032, LINK_RULES linking table)",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self._uuid_index
+
+    @cached_property
+    def _uuid_index(self) -> dict[str, HasUUID]:
         """Build a flat UUID -> object index across all cached object types.
 
         Discovers UUID-bearing objects via introspection: walks all model fields
