@@ -37,8 +37,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 TITLE = "🧬 Surviving mutants from the weekly mutation run"
-# Both are test gaps for the mutation-triage skill. "timeout" counts as killed.
-TARGET_STATUSES = ("survived", "no tests")
+# All three are test gaps for the mutation-triage skill. A timeout is not a kill:
+# mutmut's own score counts it as one, but a hang says the tests never saw a wrong
+# result (#1346).
+TARGET_STATUSES = ("survived", "no tests", "timeout")
 MAX_BODY_CHARS = 65536
 # Room kept for the closing "and K more" line and the footer.
 _RESERVED_CHARS = 400

@@ -79,13 +79,13 @@ def test_score() -> None:
     assert "%" not in score([])
 
 
-def test_body_lists_survivors_only() -> None:
+def test_body_lists_mutants_not_killed() -> None:
     body = render_body(parse_results(LISTING), URL, "2026-01-04")
 
     assert "pkg.core.xǁCǁm__mutmut_2" in body
     assert "pkg.core.x_c__mutmut_3" in body
     assert "x_a__mutmut_1" not in body
-    assert "x_d__mutmut_4" not in body
+    assert "pkg.core.x_d__mutmut_4" in body
     for text in (URL, "2026-01-04", "mutation-triage", "mutmut show", "25.0%"):
         assert text in body
 
@@ -158,9 +158,16 @@ def test_survivors_and_an_issue_edits_then_comments(tmp_path: Path) -> None:
 
 def test_no_survivors_comments_then_closes(tmp_path: Path) -> None:
     gh = FakeGh([{"number": 9, "title": TITLE}])
-    assert _run(_write(tmp_path, "    a: killed\n    b: timeout\n"), gh) == 0
+    assert _run(_write(tmp_path, "    a: killed\n"), gh) == 0
 
     assert gh.verbs() == ["list", "comment", "close"]
+
+
+def test_a_timeout_is_a_gap_not_a_kill(tmp_path: Path) -> None:
+    gh = FakeGh([{"number": 9, "title": TITLE}])
+    assert _run(_write(tmp_path, "    a: killed\n    b: timeout\n"), gh) == 0
+
+    assert gh.verbs() == ["list", "edit", "comment"]
 
 
 def test_no_survivors_and_no_issue_does_nothing(tmp_path: Path) -> None:
