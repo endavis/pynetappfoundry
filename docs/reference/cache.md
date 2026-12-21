@@ -489,6 +489,19 @@ Every time `nf cache cluster refresh` runs:
    change in `CacheHistoryDB`.
 6. Update the main cache via `ClusterMetadataDB.set`.
 
+### Retention
+
+Each record stores both a `before_json` and an `after_json` snapshot of the
+cluster, so a record is roughly twice the size of one snapshot and history grows
+quickly. To bound it, `CacheHistoryDB` keeps the newest **50 records per
+cluster** (`CacheHistoryDB.DEFAULT_MAX_RECORDS_PER_CLUSTER`). The limit is
+applied on every write, in the same transaction as the insert, and each cluster
+is counted separately. Older records are deleted permanently.
+
+Change it with the `max_records_per_cluster` constructor argument (an integer
+of at least 1, or `None` for unlimited). Delete records by hand with
+`nf cache cluster history prune` (see below).
+
 ### Change records
 
 Each row in the `cache_changes` table contains:
@@ -594,6 +607,20 @@ nf cache cluster history diff 5
 nf cache cluster history diff 5 -c nodes
 nf cache cluster history diff 5 -c storage.aggregates
 ```
+
+### Pruning history
+
+```bash
+# Keep only the newest 20 records of every cluster
+nf cache cluster history prune --keep 20
+
+# Delete records older than a date (00:00 UTC; that day is kept) for one cluster
+nf cache cluster history prune cluster1 --before 2024-01-01
+```
+
+At least one of `--keep` or `--before` is required. The newest record of each
+cluster is always kept. Pruned records are permanently deleted. The command
+prints the number of records removed.
 
 ### Point-in-time snapshots
 
@@ -1028,7 +1055,9 @@ deleted = db.clear()
 ### `CacheHistoryDB`
 
 ```python
-db = CacheHistoryDB(config=config)
+# Keeps the newest 50 records per cluster by default;
+# max_records_per_cluster=None keeps everything
+db = CacheHistoryDB(config=config, max_records_per_cluster=50)
 
 # Record a change
 change_id = db.record_change(
@@ -1059,6 +1088,10 @@ record = db.get_change_by_id(5)
 
 # Total count
 count = db.get_history_count(cluster_name="cluster1")
+
+# Permanently delete old records; the newest per cluster is always kept.
+# Returns the number deleted.
+deleted = db.prune("cluster1", keep=20, before="2024-01-01")
 
 db.close()
 ```

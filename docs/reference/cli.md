@@ -354,6 +354,7 @@ nf cache [OPTIONS] COMMAND [ARGS]...
 | `show` | Show full details of a specific change by change ID |
 | `diff` | Show a human-readable formatted diff for a specific change (`--format table\|json`, `--output`) |
 | `snapshot` | Get the cache state for a cluster at a specific date (optionally `--restore`) |
+| `prune` | Permanently delete old records (`--keep N`, `--before DATE`; at least one required; the newest record per cluster is kept) |
 
 ```bash
 # List recent changes for a cluster

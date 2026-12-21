@@ -72,11 +72,13 @@ class CacheHistoryDB(SQLiteDB):
 
     SCHEMA_VERSION: ClassVar[int] = 1
     TABLE_NAME: ClassVar[str] = "cache_changes"
+    DEFAULT_MAX_RECORDS_PER_CLUSTER: ClassVar[int] = 50
 
     def __init__(
         self,
         db_path: Path | str | None = None,
         config: Config | None = None,
+        max_records_per_cluster: int | None = DEFAULT_MAX_RECORDS_PER_CLUSTER,
     ) -> None:
         """Initialize the cache history database.
 
@@ -85,10 +87,17 @@ class CacheHistoryDB(SQLiteDB):
                 in-memory databases (useful for testing).
             config: Configuration object with config_dir path.
                    If provided, uses {config_dir}/.cache/cache_history.db.
+            max_records_per_cluster: Newest records kept per cluster; older ones
+                are deleted permanently on each ``record_change``. ``None``
+                keeps everything.
 
         Raises:
-            ValueError: If neither db_path nor config is provided.
+            ValueError: If neither db_path nor config is provided, or
+                max_records_per_cluster is less than 1.
         """
+        if max_records_per_cluster is not None and max_records_per_cluster < 1:
+            raise ValueError("max_records_per_cluster must be at least 1 or None")
+        self.max_records_per_cluster = max_records_per_cluster
         if db_path:
             self.db_path = db_path
         elif config:
@@ -180,7 +189,84 @@ class CacheHistoryDB(SQLiteDB):
                 """,
                 (cluster_name, changed_at, before_json, after_json, summary_json),
             )
-            return cursor.lastrowid or 0
+            new_id = cursor.lastrowid or 0
+            if self.max_records_per_cluster is not None:
+                self._keep_newest(cluster_name, self.max_records_per_cluster)
+            return new_id
+
+    def _keep_newest(self, cluster_name: str, keep: int) -> int:
+        """Delete all but the newest ``keep`` rows of a cluster (no commit).
+
+        Returns:
+            Number of rows deleted.
+        """
+        cursor = self.conn.execute(
+            f"""
+            DELETE FROM {self.TABLE_NAME}
+            WHERE cluster_name = ? AND id NOT IN (
+                SELECT id FROM {self.TABLE_NAME}
+                WHERE cluster_name = ?
+                ORDER BY id DESC
+                LIMIT ?
+            )
+            """,
+            (cluster_name, cluster_name, keep),
+        )
+        return cursor.rowcount
+
+    def prune(
+        self,
+        cluster_name: str | None = None,
+        keep: int | None = None,
+        before: str | None = None,
+    ) -> int:
+        """Permanently delete old history records.
+
+        The newest record of each affected cluster is always retained.
+
+        Args:
+            cluster_name: Cluster to prune (None for all clusters).
+            keep: Keep only the newest N records per cluster (N >= 1).
+            before: Delete records with ``changed_at`` before this ISO time. Times
+                are UTC; a date-only value (``YYYY-MM-DD``) means 00:00 UTC of
+                that day, so records of that day are kept.
+
+        Returns:
+            Number of records deleted.
+
+        Raises:
+            ValueError: If cluster_name is invalid or keep is less than 1.
+        """
+        if cluster_name:
+            _validate_cluster_name(cluster_name)
+        if keep is not None and keep < 1:
+            raise ValueError("keep must be at least 1")
+
+        with self.conn:
+            if cluster_name:
+                names = [cluster_name]
+            else:
+                rows = self.conn.execute(
+                    f"SELECT DISTINCT cluster_name FROM {self.TABLE_NAME}"
+                ).fetchall()
+                names = [row["cluster_name"] for row in rows]
+
+            deleted = 0
+            for name in names:
+                if keep is not None:
+                    deleted += self._keep_newest(name, keep)
+                if before is not None:
+                    cursor = self.conn.execute(
+                        f"""
+                        DELETE FROM {self.TABLE_NAME}
+                        WHERE cluster_name = ? AND changed_at < ? AND id != (
+                            SELECT MAX(id) FROM {self.TABLE_NAME} WHERE cluster_name = ?
+                        )
+                        """,
+                        (name, before, name),
+                    )
+                    deleted += cursor.rowcount
+            return deleted
 
     def get_change_history(
         self,

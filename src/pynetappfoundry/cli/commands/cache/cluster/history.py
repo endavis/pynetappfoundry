@@ -35,6 +35,7 @@ def history() -> None:
         nf cache cluster history list cluster1     # List changes for a cluster
         nf cache cluster history show 5            # Show full details of change #5
         nf cache cluster history diff 5            # Show formatted diff for change #5
+        nf cache cluster history prune --keep 20   # Permanently delete older records
     """
     pass
 
@@ -369,6 +370,65 @@ def show_diff(
         console.print()
 
 
+@history.command("prune")
+@click.argument("cluster", required=False)
+@click.option(
+    "--keep",
+    type=int,
+    default=None,
+    help="Keep only the newest N records per cluster (N >= 1).",
+)
+@click.option(
+    "--before",
+    default=None,
+    help=(
+        "Delete records older than this time (ISO format: YYYY-MM-DD or "
+        "YYYY-MM-DDTHH:MM:SS). Times are UTC; a date alone means 00:00 UTC, so that day is kept."
+    ),
+)
+@click.pass_context
+def prune_history(
+    ctx: click.Context,
+    cluster: str | None,
+    keep: int | None,
+    before: str | None,
+) -> None:
+    """Delete old history records. Pruned records are permanently removed.
+
+    If CLUSTER is specified, only that cluster is pruned; otherwise every
+    cluster is. The newest record of each cluster is always kept. At least
+    one of --keep or --before is required; with both, a record is deleted
+    when either condition selects it.
+
+    Examples:
+
+        nf cache cluster history prune --keep 20
+        nf cache cluster history prune cluster1 --before 2024-01-01
+    """
+    if keep is None and before is None:
+        raise click.UsageError("Specify at least one of --keep or --before.")
+
+    config_dir = ctx.obj.get("config_dir", "config")
+    config_path = Path.cwd() / config_dir
+    if not config_path.exists():
+        raise CliError(f"Configuration directory not found: {config_path}")
+
+    try:
+        config = Config(config_dir=config_dir, script_name="cache-history")
+    except Exception as e:
+        raise CliError(f"Failed to load configuration: {e}", exc=e) from e
+
+    db = CacheHistoryDB(config=config)
+    try:
+        deleted = db.prune(cluster, keep=keep, before=before)
+    except ValueError as e:
+        raise CliError(str(e)) from e
+    finally:
+        db.close()
+
+    console.print(f"Deleted {deleted} history record(s).")
+
+
 @history.command("snapshot")
 @click.argument("cluster")
 @click.option(
@@ -498,6 +558,48 @@ def snapshot_at_date(
     console.print()
 
 
+def _count_items(container: object, key: str) -> int:
+    """Count the list stored under ``key`` in ``container``.
+
+    Args:
+        container: A parsed JSON value expected to be a dict.
+        key: Key whose value should be a list.
+
+    Returns:
+        The list length, or 0 when the container or value has another shape.
+    """
+    if not isinstance(container, dict):
+        return 0
+    value = container.get(key)
+    return len(value) if isinstance(value, list) else 0
+
+
+def _snapshot_counts(data: dict[str, object]) -> list[tuple[str, str | int]]:
+    """Build the (category, count) rows for a stored snapshot.
+
+    Reads the paths ``CachedClusterMetadata`` actually stores: top-level
+    ``nodes``, ``storage.aggregates/volumes/svms`` and
+    ``network.ip_interfaces/ethernet_broadcast_domains``.
+
+    Args:
+        data: Parsed snapshot data.
+
+    Returns:
+        Ordered rows; non-list or missing values count as 0.
+    """
+    storage = data.get("storage")
+    network = data.get("network")
+    return [
+        ("Cluster Name", str(data.get("cluster_name", "N/A"))),
+        ("Nodes", _count_items(data, "nodes")),
+        ("Aggregates", _count_items(storage, "aggregates")),
+        ("Volumes", _count_items(storage, "volumes")),
+        ("SVMs", _count_items(storage, "svms")),
+        ("IP Interfaces", _count_items(network, "ip_interfaces")),
+        ("Broadcast Domains", _count_items(network, "ethernet_broadcast_domains")),
+    ]
+
+
 def _display_snapshot_summary(data: dict[str, object]) -> None:
     """Display a summary of snapshot contents.
 
@@ -508,27 +610,7 @@ def _display_snapshot_summary(data: dict[str, object]) -> None:
     table.add_column("Category", style="cyan")
     table.add_column("Count", justify="right")
 
-    # Extract nested dicts safely
-    nodes = data.get("nodes", [])
-    storage = data.get("storage", {})
-    network = data.get("network", {})
-    svms = data.get("svms", [])
-
-    storage_dict = storage if isinstance(storage, dict) else {}
-    network_dict = network if isinstance(network, dict) else {}
-
-    # Count items in various categories
-    categories: list[tuple[str, str | int]] = [
-        ("Cluster Name", str(data.get("cluster_name", "N/A"))),
-        ("Nodes", len(nodes) if isinstance(nodes, list) else 0),
-        ("Aggregates", len(storage_dict.get("aggregates", []))),
-        ("Volumes", len(storage_dict.get("volumes", []))),
-        ("SVMs", len(svms) if isinstance(svms, list) else 0),
-        ("Network Interfaces", len(network_dict.get("interfaces", []))),
-        ("Network Ports", len(network_dict.get("ports", []))),
-    ]
-
-    for name, value in categories:
+    for name, value in _snapshot_counts(data):
         table.add_row(name, escape(str(value)))
 
     console.print(table)
