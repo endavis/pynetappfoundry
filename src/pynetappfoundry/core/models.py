@@ -323,6 +323,9 @@ class PaginationConfig(BaseModel):
     Attributes:
         enabled: Whether pagination is enabled. Default True.
         max_pages: Maximum number of pages to fetch (1-10000). Default 100.
+            Reaching it while a next link is still present raises
+            ``PaginationLimitError`` rather than returning a truncated list;
+            pass a larger value to fetch more.
         records_key: Key in response dict containing the records list. Default "records".
         max_records: Stop following next links once this many records are
             collected, and truncate the result to it. ``None`` (default)

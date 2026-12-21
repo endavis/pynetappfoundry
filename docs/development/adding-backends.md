@@ -468,7 +468,9 @@ to extract the records list.
 `APIWrapper.get_all_records()` handles pagination via a pluggable
 `NextPageExtractor`. The default `ontap_next_page_extractor` follows
 `_links.next.href`. For APIs with different pagination (offset-based,
-cursor-based, token-based), provide a custom extractor:
+cursor-based, token-based), provide a custom extractor. Reaching
+`PaginationConfig.max_pages` with a next link still present raises
+`PaginationLimitError`, never a silently short list:
 
 ```python
 def dii_next_page_extractor(response: dict[str, Any]) -> str | None:

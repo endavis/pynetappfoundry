@@ -12,7 +12,7 @@ tags:
 
 ## Status
 
-Accepted, amended by [#1055](https://github.com/endavis/pynetappfoundry/issues/1055)
+Accepted, amended by [#1055](https://github.com/endavis/pynetappfoundry/issues/1055) and [#1303](https://github.com/endavis/pynetappfoundry/issues/1303)
 
 ## Context
 
@@ -30,12 +30,14 @@ Issue [#1049](https://github.com/endavis/pynetappfoundry/issues/1049) adds an AI
 
 8. **AIQUM cache** ([#1055](https://github.com/endavis/pynetappfoundry/issues/1055)). `AiqumCollector(...).collect(instance)` and `refresh_aiqum_cache(config, instance)` in `src/pynetappfoundry/cache/aiqum_collector.py` collect exactly `AiqumCluster`, `AiqumSvm` and `AiqumVolume` (`AIQUM_CACHED_MAPPINGS`) into `AiqumCacheDB` (`src/pynetappfoundry/cache/aiqum_db.py`), a separate SQLite file, `{config_dir}/.cache/aiqum_cache.db`, with `SCHEMA_VERSION = 1`. Rows are keyed by `(instance, mapping)` and hold the raw JSON record, re-parsed with `parse_api_record` on read; equality filters are `json_extract(record, ?) = ?` with the path and the value both bound. Collection is all-or-nothing per instance: any failed request or missing records list raises `CollectionError` before the database is touched, and a successful run replaces the instance's rows in one transaction. `cached_at` is recorded per `(instance, mapping)`; `is_stale(instance, ttl_days=30)` reports age but never affects routing. For the three collected models `auto` follows `decide_path` (the cache, then live when the cache returns nothing) and `cache` reads the cache. `.where()` stays unsupported and cache filters match exactly (no `*` wildcard). The ONTAP cache and its `SCHEMA_VERSION` are untouched. `nf cache aiqum refresh|status|clear` provides CLI support ([#1072](https://github.com/endavis/pynetappfoundry/issues/1072)); a doit task stays out of scope.
 
+9. **A page cap is an error, and the collector checks completeness** ([#1303](https://github.com/endavis/pynetappfoundry/issues/1303)). `get_all_records` raises `PaginationLimitError` when `PaginationConfig.max_pages` (default 100) is reached while `_links.next` is still present, instead of logging and returning a truncated list as complete. A caller that wants more passes a larger `max_pages`. A caller that limits on purpose with `PaginationConfig(max_records=n)` stops quietly once it has `n` records, so `QuerySet.limit` does not fail; `AiqumBackend` now passes `max_records` filters to `PaginationConfig` as `OntapBackend` does, because on AIQUM the `max_records` query parameter is a page size, not a limit. `AiqumCollector` sends an explicit `max_records` page size (`AIQUM_PAGE_SIZE`, 1000), turns `PaginationLimitError` into `CollectionError`, and raises `CollectionError` when `total_records` is larger than the records returned, so a short instance is never cached. The AIQUM default page size without `max_records` was not measured (it needs a live `GET /api/datacenter/storage/volumes` with no query: compare `len(records)`, `num_records`, `total_records` and `_links.next`); the page size set here does not depend on it. The same error ends both DII paging loops at `DII_MAX_PAGES`.
+
 ## Rationale
 
 - A mapping with no cache routes live because routing it through a cache would only produce a pointless first miss; the per-mapping hook keeps that true for metrics and per-parent mappings while the three collected collections use their cache.
 - A class-level flag keeps the routing rule in one place instead of one special case per backend, and the per-mapping hook lets one backend hold both kinds.
 - A separate database file keeps the ONTAP cache schema, its migrations and its `cluster_name` key out of this change, and raw JSON rows avoid generating DDL for AIQUM models.
-- Reusing `get_all_records` means paging needs no AIQUM-specific code.
+- Reusing `get_all_records` means link paging needs no AIQUM-specific code. It does need an AIQUM-specific page size and completeness check, because the cap is a page count: see item 9 ([#1303](https://github.com/endavis/pynetappfoundry/issues/1303)).
 - Generating the models keeps them in step with the spec, as for ONTAP and DII.
 - Per-parent fetching reuses the DII loop rather than a second copy, so skip and log behaviour stay identical. The cap defaults to 500 because lab calls to `{key}/metrics` returned 200 in about 5 to 27 ms each (AIQUM 9.18, read-only), so the cap exists to stop an accidental unbounded fan-out, not to ration normal use.
 - Keeping `quote(str(v), safe="")` for AIQUM matches DII and cannot change the requested path. It was checked against an AIQUM 9.18 lab with read-only GETs: a real volume key (90 characters, containing `,`, `-`, `:` and `=`) returned 200 from `GET /api/datacenter/storage/volumes/{key}/metrics` with the keys `_links`, `duration`, `end_time`, `num_samples`, `samples`, `start_time`, `summary` and `volume`, in all four forms tried: fully encoded (`safe=""`), raw, `safe=":=,"`, and encoded plus `?interval=1h`. The server accepts all of them, so there is no reason to loosen the encoding.
@@ -43,6 +45,7 @@ Issue [#1049](https://github.com/endavis/pynetappfoundry/issues/1049) adds an AI
 
 ## Consequences
 
+- Behaviour change ([#1303](https://github.com/endavis/pynetappfoundry/issues/1303)): a fetch that reaches the page cap with more data available now raises `PaginationLimitError` (`CollectionError` in the collector) instead of returning a truncated list. No cache migration.
 - Behaviour change: under `auto`, an instance that has been collected returns snapshot data for the three collected models, not live data. Age does not affect routing; use `source="live"` for current data.
 - The cache is rebuild-tolerant like the ONTAP one ([ADR-0018](0018-cache-schema-versioning-and-backward-compatibility-policy.md)); delete `aiqum_cache.db` or run `refresh_aiqum_cache` to rebuild it.
 - Per-parent fetching for AIQUM placeholder mappings ([#1057](https://github.com/endavis/pynetappfoundry/issues/1057)) costs one request per parent plus the parent query, bounded by `max_parent_requests`. Filtering the parents (to fetch metrics for a subset without `path_params`) is done with `parent_filters` ([#1061](https://github.com/endavis/pynetappfoundry/issues/1061)).
@@ -59,6 +62,7 @@ Issue [#1049](https://github.com/endavis/pynetappfoundry/issues/1049) adds an AI
 - Issue [#1072](https://github.com/endavis/pynetappfoundry/issues/1072): `nf cache aiqum` commands
 - Issue [#1060](https://github.com/endavis/pynetappfoundry/issues/1060): fetch single AIQUM objects by key
 - Issue [#1061](https://github.com/endavis/pynetappfoundry/issues/1061): AIQUM parent filtering for per-parent metrics queries
+- Issue [#1303](https://github.com/endavis/pynetappfoundry/issues/1303): raise when pagination hits the page cap with more data available
 
 ## Related Documentation
 

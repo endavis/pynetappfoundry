@@ -21,7 +21,7 @@ from pynetappfoundry.cache.field_mapping import FieldMapping, TypeMapping
 from pynetappfoundry.clients.aiqum.api import AIQUMAPIClient
 from pynetappfoundry.clients.trust import HostTrustStore
 from pynetappfoundry.core.config import ConfigurationError
-from pynetappfoundry.core.models import AIQUMAPISettings
+from pynetappfoundry.core.models import AIQUMAPISettings, PaginationConfig
 from pynetappfoundry.data._path_params import placeholders as _placeholders
 from pynetappfoundry.data._routing import RoutingDecision
 from pynetappfoundry.data.aiqum_backend import AiqumBackend
@@ -726,3 +726,63 @@ class TestParentFilters:
                 parent_filters={"svm.name": "vs1"},
             )
         get_client.assert_not_called()
+
+
+class TestMaxRecordsLimit:
+    """QuerySet.limit stops paging instead of hitting the page cap (#1303)."""
+
+    def test_max_records_passes_pagination_config(self, mapping: TypeMapping) -> None:
+        client = MagicMock()
+        client.get_all_records.return_value = {"records": [{"key": "k1", "name": "v1"}]}
+        _query(_backend(), mapping, client, {"max_records": 5})
+        client.get_all_records.assert_called_once_with(
+            "/datacenter/storage/volumes",
+            "GET",
+            query_params={"max_records": 5},
+            pagination_config=PaginationConfig(max_records=5),
+        )
+
+    def test_no_max_records_passes_no_pagination_config(self, mapping: TypeMapping) -> None:
+        client = MagicMock()
+        client.get_all_records.return_value = {"records": []}
+        _query(_backend(), mapping, client, {"svm.name": "vs1"})
+        assert "pagination_config" not in client.get_all_records.call_args.kwargs
+
+    def test_limited_query_over_many_pages_does_not_raise(
+        self, tmp_path: Path, mapping: TypeMapping
+    ) -> None:
+        schema_dir = tmp_path / "aiqum"
+        schema_dir.mkdir()
+        spec = {
+            "swagger": "2.0",
+            "basePath": "/api",
+            "paths": {"/datacenter/storage/volumes": {"get": {"summary": "List volumes"}}},
+        }
+        (schema_dir / "all.json").write_text(json.dumps(spec))
+        config = MagicMock()
+        config.get_user.return_value = ("umadmin", "secret")
+        config.get_schema_location.return_value = schema_dir
+        config.get_trust_store.return_value = HostTrustStore(tmp_path / ".trust", lambda h, p: b"d")
+        config.get_aiqum_api_settings.return_value = AIQUMAPISettings()
+        config.data = {"aiqums": {"aiqum1": {"ip": "10.0.0.5"}}}
+
+        def resp(n: int) -> MagicMock:
+            r = MagicMock()
+            r.status_code = 200
+            r.json.return_value = {
+                "records": [{"key": f"k{n}", "name": f"v{n}"}],
+                "_links": {"next": {"href": f"/api/datacenter/storage/volumes?offset={n}"}},
+            }
+            r.raise_for_status.return_value = None
+            return r
+
+        client = AIQUMAPIClient("aiqum1", config)
+        try:
+            with patch.object(
+                client.session, "request", side_effect=[resp(i) for i in range(500)]
+            ) as request:
+                results = _query(_backend(), mapping, client, {"max_records": 3})
+            assert [r.key for r in results] == ["k0", "k1", "k2"]
+            assert request.call_count == 3
+        finally:
+            client.session.close()

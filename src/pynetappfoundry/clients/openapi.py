@@ -74,6 +74,45 @@ def ontap_next_page_extractor(response: dict[str, Any]) -> str | None:
     return href
 
 
+class PaginationLimitError(Exception):
+    """Raised when paging stops at ``max_pages`` while more data is available.
+
+    A truncated list must never pass for a complete one. Pass a larger
+    ``PaginationConfig(max_pages=...)`` to fetch more, or
+    ``PaginationConfig(max_records=n)`` to limit deliberately.
+
+    Attributes:
+        path: The API path being paged.
+        max_pages: The page cap that was reached.
+        records_fetched: Records collected before stopping.
+    """
+
+    def __init__(
+        self,
+        path: str,
+        max_pages: int,
+        records_fetched: int,
+        message: str | None = None,
+    ) -> None:
+        """Initialize the exception.
+
+        Args:
+            path: The API path being paged.
+            max_pages: The page cap that was reached.
+            records_fetched: Records collected before stopping.
+            message: Optional replacement for the default message.
+        """
+        self.path = path
+        self.max_pages = max_pages
+        self.records_fetched = records_fetched
+        super().__init__(
+            message
+            or f"Pagination of {path} stopped at the max_pages limit ({max_pages}) with "
+            f"{records_fetched} records fetched and more data available; pass a larger "
+            f"PaginationConfig(max_pages=...) to fetch the rest"
+        )
+
+
 class ResponseValidationError(Exception):
     """Raised when API response fails schema validation in strict mode."""
 
@@ -867,6 +906,8 @@ class APIWrapper:
             ValueError: If request body validation fails.
             requests.HTTPError: If any request fails.
             ResponseValidationError: If response validation fails in strict mode.
+            PaginationLimitError: If ``max_pages`` is reached while a next link
+                is still present (and ``max_records`` was not what stopped paging).
         """
         config = pagination_config if pagination_config is not None else PaginationConfig()
         extractor = (
@@ -970,10 +1011,7 @@ class APIWrapper:
         else:
             reached_cap = config.max_records is not None and len(all_records) >= config.max_records
             if not reached_cap and extractor(current_response) is not None:
-                logging.warning(
-                    f"{self.log_prefix} Pagination stopped at max_pages limit "
-                    f"({config.max_pages}). Some records may not have been fetched."
-                )
+                raise PaginationLimitError(path_template, config.max_pages, len(all_records))
 
         if config.max_records is not None:
             del all_records[config.max_records :]

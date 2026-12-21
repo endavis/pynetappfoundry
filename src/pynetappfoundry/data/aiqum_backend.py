@@ -29,6 +29,7 @@ from pydantic import BaseModel
 
 from pynetappfoundry.cache.aiqum_collector import AIQUM_CACHED_MAPPINGS
 from pynetappfoundry.cache.field_mapping import parse_api_record
+from pynetappfoundry.core.models import PaginationConfig
 from pynetappfoundry.data._path_params import caller_path_params as _caller_path_params
 from pynetappfoundry.data._path_params import placeholders as _placeholders
 from pynetappfoundry.data._per_parent import fetch_per_parent
@@ -257,6 +258,11 @@ class AiqumBackend(Backend):
                 type(response).__name__,
             )
             return []
+        # max_records (QuerySet.limit) reaches the server as a page size; stop
+        # paging once that many are collected so the cap is not an error.
+        max_records = filters.get("max_records") if filters else None
+        if max_records is not None:
+            extra["pagination_config"] = PaginationConfig(max_records=int(max_records))
         response = client.get_all_records(
             mapping.api_endpoint, "GET", query_params=query_params, **extra
         )
