@@ -34,7 +34,7 @@ def _run(
     with (
         patch("pynetappfoundry.cli.commands.data.query.DataSource", return_value=ds),
         patch(
-            "pynetappfoundry.cli.commands.data.query.model_registry.get_mapping",
+            "pynetappfoundry.cli.commands.data.query.model_registry.get_mapping_by_model_class",
             return_value=object(),
         ),
     ):

@@ -549,6 +549,26 @@ class TestPerParent:
             backend.query(FakeAiqumVolume, m, _LIVE, "aiqum1", {})
         get_client.assert_not_called()
 
+    def test_missing_required_query_param_raises_without_a_request(self) -> None:
+        m = _mapping(required_query_params=("address", "port"))
+        backend = _per_parent_backend()
+        with (
+            patch.object(backend, "_get_api_client") as get_client,
+            pytest.raises(ValueError, match=r"(?s)'address', 'port'.*as filters"),
+        ):
+            backend.query(FakeAiqumVolume, m, _LIVE, "aiqum1", {})
+        get_client.assert_not_called()
+
+    def test_required_query_param_is_sent_as_a_filter(self) -> None:
+        m = _mapping(required_query_params=("address",))
+        client = MagicMock()
+        client.get_all_records.return_value = {"records": [{"key": "a", "name": "n"}]}
+        backend = _per_parent_backend()
+        with patch.object(backend, "_get_api_client", return_value=client):
+            results = backend.query(FakeAiqumVolume, m, _LIVE, "aiqum1", {"address": "h"})
+        assert [r.key for r in results] == ["a"]
+        assert client.get_all_records.call_args.kwargs["query_params"] == {"address": "h"}
+
     def test_caller_path_params_keep_single_request(self, parent_mapping: TypeMapping) -> None:
         client = _per_parent_client([{"key": "a"}, {"key": "b"}])
         backend = _per_parent_backend()

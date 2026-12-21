@@ -440,6 +440,34 @@ def _output_dir_for(api_name: str) -> Path:
     return _OCCM_SCRATCH_DIR if api_name == _OCCM_API else _CACHE_OUTPUT_DIR
 
 
+def task_mapping_caller_inputs() -> dict[str, Any]:
+    """List the mappings a live query cannot fill by itself (#1345).
+
+    These have path placeholders and no parent mapping (pass ``path_params``) or
+    query parameters the spec requires (pass them as filters).
+
+    Usage:
+        doit mapping_caller_inputs
+    """
+
+    def run_report() -> None:
+        from pynetappfoundry.cache._registry import model_registry
+
+        inputs = model_registry.caller_input_mappings()
+        by_api: dict[str, list[str]] = {}
+        for name, needs in inputs.items():
+            mapping = model_registry.get_mapping(name)
+            api = mapping.api_type if mapping else "?"
+            by_api.setdefault(api, []).append(f"{name}: {', '.join(needs)}")
+        for api in sorted(by_api):
+            print(f"{api} ({len(by_api[api])})")
+            for line in by_api[api]:
+                print(f"  {line}")
+        print(f"Total: {len(inputs)}")
+
+    return {"actions": [run_report], "title": title_with_actions, "verbosity": 2}
+
+
 def _generate_models(
     api_list: list[str],
     dry_run: bool = False,

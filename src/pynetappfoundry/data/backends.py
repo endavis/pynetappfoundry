@@ -35,6 +35,7 @@ from pynetappfoundry.cache.fetchers import (
 from pynetappfoundry.cache.field_mapping import parse_api_record, parse_api_response
 from pynetappfoundry.core.models import PaginationConfig
 from pynetappfoundry.data._merge import merge_models
+from pynetappfoundry.data._path_params import require_query_params
 from pynetappfoundry.utils.dict_path import (
     PathNotFoundError,
     get_dotted_attr,
@@ -769,6 +770,7 @@ class OntapBackend(Backend):
                 )
                 raise NotImplementedError(msg)
 
+            require_query_params(mapping, filters)
             if mapping.cli_command:
                 # CLI-only mapping (e.g. CloudMetadata). Skip non-cloud
                 # clusters to avoid SSH timeouts on on-prem hardware.

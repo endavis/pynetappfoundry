@@ -14,6 +14,10 @@ ONTAPSNAPLOCKFILEFINGERPRINT_MAPPING = TypeMapping(
     api_endpoint="/storage/snaplock/file-fingerprints?fields=*",
     api_type="ontap",
     identifier_field="id",
+    required_query_params=(
+        "svm.uuid",
+        "volume.uuid",
+    ),
     fields=(
         FieldMapping(
             cache_attr="id",

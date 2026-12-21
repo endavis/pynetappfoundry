@@ -488,3 +488,20 @@ class TestQuerySetRouting:
         clone = qs.filter(svm_name="vs1")
         assert clone._data_source is ds
         assert clone._cluster_name == "test-cluster"
+
+
+def test_resolve_mapping_finds_each_same_named_model_by_class() -> None:
+    """Mapped models sharing a class name resolve to their own mapping (#1345)."""
+    from pynetappfoundry.cache._registry import model_registry
+    from pynetappfoundry.query.mutation import Mutation
+    from pynetappfoundry.query.queryset import QuerySet
+    from pynetappfoundry.query.realtime import _resolve_realtime
+
+    shared = [
+        m for m in model_registry.mappings.values() if m.model_class.__name__ == "ResponseBody"
+    ]
+    assert len(shared) > 1
+    for mapping in shared:
+        assert QuerySet._resolve_mapping(mapping.model_class) is mapping
+        assert Mutation._resolve_mapping(mapping.model_class) is mapping
+        assert _resolve_realtime(mapping.model_class)[0] is mapping

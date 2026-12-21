@@ -31,6 +31,7 @@ from pynetappfoundry.cache.field_mapping import parse_api_record
 from pynetappfoundry.core.models import PaginationConfig
 from pynetappfoundry.data._path_params import caller_path_params as _caller_path_params
 from pynetappfoundry.data._path_params import placeholders as _placeholders
+from pynetappfoundry.data._path_params import require_query_params as _require_query_params
 from pynetappfoundry.data._per_parent import fetch_per_parent
 from pynetappfoundry.data.backends import Backend
 from pynetappfoundry.utils.dict_path import PathNotFoundError, get_nested_value
@@ -168,6 +169,7 @@ class AiqumBackend(Backend):
             return []
 
         placeholders = _placeholders(mapping)
+        _require_query_params(mapping, filters)
         if parent_filters and (path_params or not (placeholders and mapping.parent_mapping)):
             msg = (
                 f"{mapping.name}: parent_filters apply only to a per-parent query "

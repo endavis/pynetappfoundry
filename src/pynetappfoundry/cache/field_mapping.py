@@ -138,6 +138,8 @@ class TypeMapping:
         parent_id_fields: Parent fields filling each path placeholder in
             order, for endpoints with two or more placeholders. Mutually
             exclusive with ``parent_id_field``.
+        required_query_params: Query parameters the endpoint requires and only
+            the caller can supply (#1345).
     """
 
     name: str
@@ -157,6 +159,9 @@ class TypeMapping:
     ``_fetch_live_by_identifiers`` and ``_fetch_live_by_parent``.
     When ``None``, the module-level ``_BATCH_SIZE`` constant in
     ``backends.py`` (100) is used."""
+    required_query_params: tuple[str, ...] = ()
+    """Query parameters the spec marks ``required`` on the endpoint (#1345).  Nothing
+    fills them but the caller, so a live query without them is refused."""
     parent_id_fields: tuple[str, ...] = ()
     """Fields on the parent model that fill the endpoint's path placeholders,
     one per placeholder in order (e.g. ``("svm.uuid", "name")`` for
@@ -204,6 +209,22 @@ class TypeMapping:
     def _placeholder_count(self) -> int:
         """Count the path placeholders in ``api_endpoint`` (the part before ``?``)."""
         return len(re.findall(r"\{[^}]+\}", self.api_endpoint.split("?", 1)[0]))
+
+    def caller_inputs(self) -> tuple[str, ...]:
+        """Return what only the caller can supply for a live query (#1345).
+
+        Path placeholders of a mapping with no ``parent_mapping`` come first, as
+        ``{name}``, then the required query parameters.  An empty tuple means the
+        mapping can be queried with no input.
+        """
+        inputs: list[str] = []
+        if not self.parent_mapping:
+            inputs += [
+                "{" + name + "}"
+                for name in re.findall(r"\{([^}]+)\}", self.api_endpoint.split("?", 1)[0])
+            ]
+        inputs += self.required_query_params
+        return tuple(inputs)
 
     @property
     def is_computed(self) -> bool:

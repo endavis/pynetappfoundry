@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import logging
 import pkgutil
+from typing import Any
 
 import pytest
 from pydantic import BaseModel
@@ -358,3 +359,71 @@ class TestSnaplockCollectionMappings:
         parents = [m for m in model_registry.mappings.values() if m.name == child.parent_mapping]
         assert len(parents) == 1
         assert child.parent_id_field in parents[0].model_class.model_fields
+
+
+class TestCallerInputMappings:
+    """Mappings a live query cannot fill by itself are discoverable (#1345)."""
+
+    def test_lists_placeholders_without_parent_and_required_queries(self) -> None:
+        from pynetappfoundry.cache.field_mapping import TypeMapping
+
+        registry = ModelRegistry()
+
+        class M(BaseModel):
+            pass
+
+        def _register(name: str, **kw: Any) -> None:
+            model = type(name, (M,), {})
+            registry.register_mapping(name, TypeMapping(name=name, model_class=model, **kw))
+
+        _register("Free", api_endpoint="/a")
+        _register("Orphan", api_endpoint="/a/{id}/b")
+        _register("Child", api_endpoint="/a/{id}/b", parent_mapping="Free", parent_id_field="id")
+        _register("Needs", api_endpoint="/c", required_query_params=("address", "port"))
+        assert registry.caller_input_mappings() == {
+            "Needs": ("address", "port"),
+            "Orphan": ("{id}",),
+        }
+
+    def test_aiqum_mappings_with_required_query_parameters(self) -> None:
+        from pynetappfoundry.cache._registry import model_registry
+
+        found = {
+            name: needs
+            for name, needs in model_registry.caller_input_mappings().items()
+            if model_registry.get_mapping(name).api_type == "aiqum"  # type: ignore[union-attr]
+        }
+        assert found == {
+            "AiqumAccessEndpoint": ("resource.key",),
+            "AiqumCertificateResponse": ("address", "port"),
+        }
+
+    def test_every_dii_placeholder_without_parent_is_listed(self) -> None:
+        from pynetappfoundry.cache._registry import model_registry
+        from pynetappfoundry.data._path_params import placeholders
+
+        listed = model_registry.caller_input_mappings()
+        orphans = [
+            m.name
+            for m in model_registry.mappings.values()
+            if m.api_type == "dii" and placeholders(m) and not m.parent_mapping
+        ]
+        assert orphans
+        assert all(name in listed for name in orphans)
+
+
+def test_depends_on_classes_have_unique_names() -> None:
+    """``results_cache`` keys dependencies by ``__name__`` (ADR-0013 section 5, #1345).
+
+    A dependency whose class name another mapped class shares would read the wrong
+    entry, so every ``depends_on`` class name must be unique among mapped classes.
+    """
+    from collections import Counter
+
+    from pynetappfoundry.cache._registry import model_registry
+
+    mappings = model_registry.mappings.values()
+    counts = Counter(m.model_class.__name__ for m in mappings)
+    deps = {dep.__name__ for m in mappings for f in m.derived_fields() for dep in f.depends_on}
+    assert deps
+    assert [name for name in deps if counts[name] > 1] == []

@@ -75,6 +75,8 @@ class ParsedEndpoint:
             ``"volume.uuid"``) must be set via a manual edit after codegen.
         response_shape: ``"envelope"`` (a record list under ``records_path``)
             or ``"singleton"`` (the whole response is one record; #925).
+        required_query_params: Query parameters the spec marks ``required`` on the
+            GET operation (#1345); a caller has to supply each one.
     """
 
     path: str
@@ -89,6 +91,11 @@ class ParsedEndpoint:
     tags: list[str] = field(default_factory=list)
     identifier_field: str | None = None
     response_shape: Literal["envelope", "singleton"] = "envelope"
+    required_query_params: tuple[str, ...] = ()
+
+
+# Query parameters the client's pagination supplies, so a caller never has to.
+_PAGINATION_PARAMS = frozenset({"limit", "offset"})
 
 
 # OpenAPI type → (python_type, default_value)
@@ -600,6 +607,16 @@ def parse_openapi_spec(
                 parent_path=parent_path,
                 tags=tags,
                 response_shape=response_shape,
+                required_query_params=tuple(
+                    sorted(
+                        str(p["name"])
+                        for p in get_op.get("parameters", [])
+                        if isinstance(p, dict)
+                        and p.get("in") == "query"
+                        and p.get("required")
+                        and p.get("name") not in _PAGINATION_PARAMS
+                    )
+                ),
             )
         )
 

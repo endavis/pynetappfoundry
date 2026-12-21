@@ -169,3 +169,13 @@ class TestCheck:
         action = doit_codegen.task_mapping_index()["actions"][0]
         assert action(check=True) is False
         assert "doit mapping_index" in capsys.readouterr().err
+
+
+def test_caller_inputs_report_lists_mappings_by_api(capsys: pytest.CaptureFixture[str]) -> None:
+    """``doit mapping_caller_inputs`` lists what a live query cannot fill itself (#1345)."""
+    doit_codegen.task_mapping_caller_inputs()["actions"][0]()
+    out = capsys.readouterr().out
+    assert "aiqum (2)" in out
+    assert "AiqumCertificateResponse: address, port" in out
+    assert "AiqumAccessEndpoint: resource.key" in out
+    assert "Total: " in out

@@ -309,6 +309,9 @@ Every `DataSource` method accepts a `source=` parameter that controls where data
     - AIQUM models take `path_params` the same way, for the `{key}/metrics` models. Without it, an AIQUM model with a parent is fetched once per parent, capped by `max_parent_requests` in `aiqumapi.toml` ([#1057](https://github.com/endavis/pynetappfoundry/issues/1057)); one without a parent raises `ValueError`. See [AIQUM API](aiqum-api.md#datasource).
     - `ds.get()` has no `path_params`; use `ds.query(..., path_params=...).first()`.
 
+!!! note "Finding the models that need caller input"
+    A mapping needs input only the caller can give when its endpoint has `{placeholder}` segments and no `parent_mapping` (pass `path_params`), or when the spec marks a query parameter `required` (`TypeMapping.required_query_params`; pass each as a filter). `TypeMapping.caller_inputs()` returns what one mapping needs, `model_registry.caller_input_mappings()` returns all of them, and `uv run doit mapping_caller_inputs` prints them by API. Querying one without the input raises `ValueError` naming what is missing and makes no request. The AIQUM and ONTAP backends check `required_query_params`; the DII backend does not yet (one DII mapping, `/assets/fabrics/{id}/ports`, declares a required `sort`, which is unverified without a tenant).
+
 ```python
 # Default: auto-routing based on field metadata
 vol = ds.get(OntapVolume, cluster="prod1", id="abc-123-def")

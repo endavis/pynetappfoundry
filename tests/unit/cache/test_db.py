@@ -1638,11 +1638,53 @@ class TestRealtimeAttrs:
             name: str = ""
 
         with patch("pynetappfoundry.cache._registry.model_registry") as mock_registry:
-            mock_registry.get_mapping.return_value = mock_mapping
+            mock_registry.get_mapping_by_model_class.return_value = mock_mapping
             result = realtime_attrs(_NoRealtime)
 
         assert isinstance(result, frozenset)
         assert len(result) == 0
+
+    def test_same_named_models_get_their_own_realtime_attrs(self) -> None:
+        """Two models sharing a ``__name__`` resolve to their own mappings (#1345)."""
+        from pynetappfoundry.cache._registry import ModelRegistry, model_registry
+        from pynetappfoundry.cache.field_mapping import FieldMapping, TypeMapping
+
+        def _make(field: str) -> type[BaseModel]:
+            return type("SameName", (BaseModel,), {"__annotations__": {field: str}, field: ""})
+
+        first, second = _make("alpha"), _make("beta")
+        assert first.__name__ == second.__name__
+        registry = ModelRegistry()
+        for name, cls, attr in (("SameNameA", first, "alpha"), ("SameNameB", second, "beta")):
+            registry.register_mapping(
+                name,
+                TypeMapping(
+                    name=name,
+                    model_class=cls,
+                    api_endpoint="/x",
+                    fields=(FieldMapping(cache_attr=attr, cache_strategy="realtime"),),
+                ),
+            )
+        realtime_attrs.cache_clear()
+        with patch.object(model_registry, "get_mapping_by_model_class") as lookup:
+            lookup.side_effect = registry.get_mapping_by_model_class
+            assert realtime_attrs(first) == frozenset({"alpha"})
+            assert realtime_attrs(second) == frozenset({"beta"})
+        realtime_attrs.cache_clear()
+
+    def test_occm_models_sharing_a_class_name_resolve_by_class(self) -> None:
+        """Every mapped model class resolves to its own mapping, whatever its name (#1345)."""
+        from pynetappfoundry.cache._registry import model_registry
+
+        realtime_attrs.cache_clear()
+        mappings = model_registry.mappings
+        shared = [m for m in mappings.values() if m.model_class.__name__ == "ResponseBody"]
+        assert len(shared) > 1
+        for mapping in shared:
+            assert realtime_attrs(mapping.model_class) == frozenset(
+                f.cache_attr for f in mapping.realtime_fields()
+            )
+            assert model_registry.get_mapping_by_model_class(mapping.model_class) is mapping
 
     def test_caches_result_per_model_class(self) -> None:
         """realtime_attrs caches results (functools.cache)."""

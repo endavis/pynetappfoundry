@@ -1365,6 +1365,10 @@ def generate_mapping(
     if endpoint.response_shape == "singleton":
         lines.append('    response_shape="singleton",')
 
+    if endpoint.required_query_params:
+        joined = ", ".join(f'"{q}"' for q in endpoint.required_query_params)
+        lines.append(f"    required_query_params=({joined},),")
+
     parent_link = resolve_parent_fields(
         endpoint,
         api_type,

@@ -852,7 +852,7 @@ class TestDiiBackendParentKeyed:
         backend = _make_backend(mock_config)
         with (
             patch.object(backend, "_get_api_client") as get_client,
-            pytest.raises(ValueError, match=r"\{lid\}"),
+            pytest.raises(ValueError, match=r"(?s)\{lid\}.*pass path_params"),
         ):
             backend.query(FakeSub, _LONELY, _LIVE, "t", {})
         get_client.assert_not_called()
