@@ -816,15 +816,48 @@ class TestLoadingLogs:
             str(root / rel) for rel in ("inv.toml", "other.toml", "s/users.toml")
         )
 
-    def test_invalid_licensing_is_warned_about(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_invalid_licensing_raises_configuration_error(self, tmp_path: Path) -> None:
+        # Behaviour change (#1336): was a log warning and None.
         cfg = _cfg(tmp_path, {"settings.toml": '[licensing]\nmailfrom = "a@x.test"\n'})
-        assert cfg.get_licensing_settings() is None
-        warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-        assert len(warnings) == 1
-        assert warnings[0].startswith("Invalid licensing configuration: ")
-        assert "mailto" in warnings[0]
+        pattern = r"(?s)Invalid licensing configuration.*mailto"
+        with pytest.raises(ConfigurationError, match=pattern):
+            cfg.get_licensing_settings()
+
+    def test_absent_licensing_is_none(self, tmp_path: Path) -> None:
+        assert _cfg(tmp_path, {"settings.toml": "[x]\na = 1\n"}).get_licensing_settings() is None
+
+
+class TestOrderedLoading:
+    """Loading order and duplicate detection (#1336)."""
+
+    def test_same_stem_in_one_level_names_both_files(self, tmp_path: Path) -> None:
+        files = {"a/users.toml": "[u]\nk = 1\n", "b/users.toml": "[u]\nk = 2\n"}
+        with pytest.raises(ConfigurationError) as exc:
+            _cfg(tmp_path, files)
+        msg = str(exc.value)
+        assert "More than one file provides users.toml" in msg
+        assert str(tmp_path / "cfg" / "a" / "users.toml") in msg
+        assert str(tmp_path / "cfg" / "b" / "users.toml") in msg
+
+    def test_same_stem_in_root_and_scope_is_allowed(self, tmp_path: Path) -> None:
+        files = {"s/scope.toml": "", "s/users.toml": "[u]\nk = 1\n", "users.toml": "[u]\nk = 2\n"}
+        cfg = _cfg(tmp_path, files)
+        assert cfg.settings["users"]["u"]["k"] == 2
+        assert cfg.scope_settings["s"]["users"]["u"]["k"] == 1
+
+    def test_order_is_sorted_root_before_scopes(self, tmp_path: Path) -> None:
+        files = {
+            "s/scope.toml": "",
+            "s/users.toml": "[u]\nk = 1\n",
+            "z.toml": "[z]\n",
+            "a.toml": "[a]\n",
+            "apis/m.toml": "[m]\n",
+        }
+        cfg = _cfg(tmp_path, files)
+        root = tmp_path / "cfg"
+        order = sorted(root.rglob("*.toml"), key=cfg._load_order_key)
+        assert order[:3] == [root / "a.toml", root / "apis" / "m.toml", root / "z.toml"]
+        assert order[3:] == [root / "s" / "scope.toml", root / "s" / "users.toml"]
 
 
 class TestLoadingErrors:
@@ -849,16 +882,21 @@ class TestLoadingErrors:
         assert message.startswith("Duplicate aiqums name 'q1' in ")
         assert message.endswith("; object names must be unique across the config directory")
 
-    def test_same_scope_settings_file_stem_in_two_directories_merges(self, tmp_path: Path) -> None:
-        cfg = _cfg(
-            tmp_path,
-            {
-                "s/scope.toml": "",
-                "s/users.toml": '[console]\nuser = "a"\nenc = "e1"\n',
-                "s/sub/users.toml": '[clusters]\nuser = "b"\nenc = "e2"\n',
-            },
-        )
-        assert set(cfg.get_scope_settings("s")["users"]) == {"console", "clusters"}
+    def test_same_scope_settings_file_stem_in_two_directories_is_an_error(
+        self, tmp_path: Path
+    ) -> None:
+        # Behaviour change (#1336): these files used to be merged.
+        with pytest.raises(ConfigurationError) as exc:
+            _cfg(
+                tmp_path,
+                {
+                    "s/scope.toml": "",
+                    "s/users.toml": '[console]\nuser = "a"\nenc = "e1"\n',
+                    "s/sub/users.toml": '[clusters]\nuser = "b"\nenc = "e2"\n',
+                },
+            )
+        assert "s/users.toml" in str(exc.value).replace("\\", "/")
+        assert "s/sub/users.toml" in str(exc.value).replace("\\", "/")
 
 
 # --- resolve_tls_verify ----------------------------------------------------------------

@@ -77,8 +77,11 @@ sits in the config directory (outside a scope). The recommended layout is the tr
   [What a scope may contain](#what-a-scope-may-contain)).
 
 Keep one file per name at the root, and one per name in each scope. Two files with the same name
-are merged, and which one wins a key both set depends on the order the file system lists them, so
-`nf config set-credential --setting` refuses to write until only one is left. When the file does
+at one level stop the load with a `ConfigurationError` naming both files, and
+`nf config set-credential --setting` refuses to write in the same case. Files load in a fixed
+order: the root first, then each scope by name, each level sorted by path. An invalid `[licensing]`
+section in `settings.toml` is an error in `nf licenses check`, `nf config validate` and `nf doctor`,
+not a skipped notification. When the file does
 not exist yet, `set-credential` creates a root API settings file in `apis/<name>/`
 (`<config>/apis/console/consoleapi.toml`) and a scope's file in the scope directory
 (`<config>/<scope>/consoleapi.toml`). An existing file is written wherever it is.

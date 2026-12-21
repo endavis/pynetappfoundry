@@ -825,3 +825,27 @@ class TestIssueWording:
     def test_html_escapes_no_license_cluster(self) -> None:
         issue = {"cluster": "<b>&x", "node": "n1", "error": "No License", "serial_number": "S"}
         assert "&lt;b&gt;&amp;x - n1 - S has no license" in _build_styled_html([issue])
+
+
+class TestInvalidLicensingSettings:
+    """An invalid licensing section fails the run instead of reporting success (#1336)."""
+
+    def test_invalid_licensing_exits_nonzero(self) -> None:
+        from click.testing import CliRunner
+
+        from pynetappfoundry.cli.commands.licenses.check import check
+        from pynetappfoundry.core.config import ConfigurationError
+
+        config = MagicMock()
+        config.get_clusters.return_value = {"c1": {"ip": "10.0.0.1"}}
+        config.get_licensing_settings.side_effect = ConfigurationError(
+            "Invalid licensing configuration: mailto missing"
+        )
+        with (
+            patch("pynetappfoundry.cli.decorators.Config", return_value=config),
+            patch("pynetappfoundry.cli.decorators.setup_logger"),
+            patch(f"{_CHECK}._check_cluster_licenses", return_value=[]),
+        ):
+            result = CliRunner().invoke(check, ["--all"], obj={})
+        assert result.exit_code == 1
+        assert "the notification email was not sent" in result.output

@@ -385,12 +385,17 @@ def check_settings(config: Config) -> list[CheckResult]:
             ),
         )
     )
-    if config.get_licensing_settings():
-        results.append(CheckResult("licensing", CheckStatus.OK, "Licensing"))
-    else:
-        results.append(
-            CheckResult("licensing", CheckStatus.SKIPPED, "Licensing: Not configured (optional)")
+    results.append(
+        _settings_result(
+            config,
+            label="Licensing",
+            keys=("settings", "licensing"),
+            reader=config.get_licensing_settings,
+            absent=CheckResult(
+                "licensing", CheckStatus.SKIPPED, "Licensing: Not configured (optional)"
+            ),
         )
+    )
     return results
 
 

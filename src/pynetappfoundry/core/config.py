@@ -53,7 +53,7 @@ from __future__ import annotations
 import logging
 import os
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -121,6 +121,20 @@ SCOPE_SEARCH_KEY = "scope"
 SCOPE_OVERRIDABLE_SETTINGS = frozenset({"users", "monitoring", "consoleapi"})
 # The only Console [general] keys a scope inherits from the root consoleapi.toml.
 _CONSOLE_INHERITED_KEYS = ("base_url", "ui_base_url", "base_api_path", "timeout")
+
+
+def ensure_unique_setting_file(stem: str, files: Sequence[Path]) -> None:
+    """Raise when more than one file provides the settings stem.
+
+    Shared by the loader and the writer (``settings_files.find_setting_file``).
+
+    Raises:
+        ConfigurationError: Naming every file, when ``files`` has more than one.
+    """
+    if len(files) > 1:
+        raise ConfigurationError(
+            f"More than one file provides {stem}.toml settings: {', '.join(str(f) for f in files)}."
+        )
 
 
 def _read_tls_settings(source: Any, where: str) -> tuple[bool | None, str | None]:
@@ -282,6 +296,8 @@ class Config:
         self.scope_settings: dict[str, dict[str, Any]] = {}
         self._object_scopes: dict[tuple[str, str], str | None] = {}
         self._object_sources: dict[tuple[str, str], Path | None] = {}
+        # The file that provided each settings stem, per level (None = root).
+        self._setting_files: dict[tuple[str | None, str], Path] = {}
         self.parse_data()
         logging.debug(f"Toplevel settings: {list(self.settings.keys())}")
         self.script_name = script_name
@@ -787,20 +803,30 @@ class Config:
         """Get licensing notification settings.
 
         Returns:
-            LicensingSettings object if configured, None otherwise.
+            LicensingSettings object if configured, None when there is no
+            ``[licensing]`` section.
+
+        Raises:
+            ConfigurationError: If the ``[licensing]`` section is present but invalid.
         """
         try:
             licensing_data = self.get_setting("settings", "licensing")
-            return LicensingSettings.model_validate(licensing_data)
         except ConfigurationError:
             return None
-        except Exception as e:
-            logging.warning(f"Invalid licensing configuration: {e}")
-            return None
+        try:
+            return LicensingSettings.model_validate(licensing_data)
+        except ValueError as e:
+            raise ConfigurationError(f"Invalid licensing configuration: {e}") from e
 
     def parse_data(self) -> None:
-        """Parse all TOML files in the config directory."""
-        all_tomls = list(self.config_dir.rglob("*.toml"))
+        """Parse all TOML files in the config directory.
+
+        Files load in a fixed order: the root files first, then each scope in name
+        order, each level sorted by path. A settings file stem may appear only once
+        per level (the root, or one scope); a second file with the same stem is an
+        error naming both files.
+        """
+        all_tomls = sorted(self.config_dir.rglob("*.toml"), key=self._load_order_key)
         self._load_scope_markers(all_tomls)
         loaded_tomls: list[Path] = []
         for file in all_tomls:
@@ -818,6 +844,12 @@ class Config:
         self._wrap_clusters()
         self.add_item_names()
         self.add_searchable_keys()
+
+    def _load_order_key(self, file: Path) -> tuple[bool, str, tuple[str, ...]]:
+        """Sort key: root files first, then scopes by name, each level by path."""
+        parts = file.relative_to(self.config_dir).parts
+        in_scope = len(parts) > 1 and (self.config_dir / parts[0] / SCOPE_MARKER).is_file()
+        return (in_scope, parts[0] if in_scope else "", parts)
 
     def _load_scope_markers(self, all_tomls: list[Path]) -> None:
         """Find and validate every ``scope.toml`` marker under the config dir.
@@ -933,16 +965,23 @@ class Config:
                         f"{file}: a scope's consoleapi.toml may only contain a [general] table."
                     )
                 store = self.scope_settings.setdefault(scope, {})
-                if file.stem not in store:
-                    store[file.stem] = data
-                else:
-                    store[file.stem].update(data)
+                self._claim_setting_file(scope, file)
+                store[file.stem] = data
             else:
                 logging.debug(f"{_file_name} : config file: {file.stem}")
-                if file.stem not in self.settings:
-                    self.settings[file.stem] = data
-                else:
-                    self.settings[file.stem].update(data)
+                self._claim_setting_file(None, file)
+                self.settings[file.stem] = data
+
+    def _claim_setting_file(self, scope: str | None, file: Path) -> None:
+        """Record ``file`` as the settings file for its stem at one level.
+
+        Raises:
+            ConfigurationError: If another file at the same level has the stem.
+        """
+        key = (scope, file.stem)
+        previous = self._setting_files.get(key)
+        ensure_unique_setting_file(file.stem, [previous, file] if previous else [file])
+        self._setting_files[key] = file
 
     def _get_env_var_name(self, object_name: str) -> str:
         """Convert object name to environment variable format.
@@ -1376,7 +1415,7 @@ class Config:
         """Search for items that match the given fields.
 
         Each param should be a dictionary with field and value.
-        This is case insensitive.
+        Matching is case sensitive.
 
         Value can be {'tags':'active && Workload'} or
                      {'app': 'App1 || App2'}

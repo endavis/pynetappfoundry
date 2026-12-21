@@ -18,7 +18,7 @@ from typing import Any
 
 import tomlkit
 
-from pynetappfoundry.core.config import SCOPE_MARKER, ConfigurationError
+from pynetappfoundry.core.config import SCOPE_MARKER, ensure_unique_setting_file
 
 # Root API settings file stem -> its directory name under ``<config>/apis/``.
 API_DIRS = {
@@ -63,11 +63,7 @@ def find_setting_file(config_path: Path, stem: str, scope: str | None) -> Path:
             continue
         if toml_file.stem == stem and not is_data_file(toml_file):
             matches.append(toml_file)
-    if len(matches) > 1:
-        raise ConfigurationError(
-            f"More than one file provides {stem}.toml settings: "
-            f"{', '.join(str(m) for m in matches)}."
-        )
+    ensure_unique_setting_file(stem, matches)
     if matches:
         return matches[0]
     if scope is None and stem in API_DIRS:
