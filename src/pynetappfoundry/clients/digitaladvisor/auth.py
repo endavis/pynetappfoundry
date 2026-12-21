@@ -21,9 +21,12 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from contextlib import AbstractContextManager, ExitStack
 from typing import Any, Protocol
 
 import requests
+
+from pynetappfoundry.utils.file_lock import FileLockTimeoutError
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +61,30 @@ class DigitalAdvisorQueryError(DigitalAdvisorError):
 
 class TokenPersistError(DigitalAdvisorError):
     """The rotated tokens could not be written back; the message names the file and error type."""
+
+
+_persist_failures: list[str] = []
+_persist_failures_lock = threading.Lock()
+
+
+def record_persist_failure(message: str) -> None:
+    """Remember that rotated tokens could not be written back (the message holds no value)."""
+    with _persist_failures_lock:
+        _persist_failures.append(message)
+
+
+def take_persist_failures() -> list[str]:
+    """Return the recorded write-back failures, oldest first, and clear the registry."""
+    with _persist_failures_lock:
+        taken = list(_persist_failures)
+        _persist_failures.clear()
+    return taken
+
+
+def clear_persist_failures() -> None:
+    """Forget every recorded write-back failure."""
+    with _persist_failures_lock:
+        _persist_failures.clear()
 
 
 def jwt_expiry(token: str) -> float | None:
@@ -124,8 +151,15 @@ class RefreshingTokenProvider:
     The access token is renewed ``expiry_skew`` seconds before its JWT ``exp``,
     or when there is none. If ``exp`` cannot be decoded the token is used until
     the server rejects it. After every refresh both new tokens are handed to
-    ``persist``; a failure there is logged (without values) and does not stop the
-    call.
+    ``persist``; a failure there is logged (without values), recorded with
+    :func:`record_persist_failure` so the CLI can tell the user, and does not stop
+    the call.
+
+    With ``lock`` the whole refresh (re-read of the stored tokens, exchange,
+    write-back) runs under that lock, so two ``nf`` processes never exchange the
+    same refresh token. With ``load_stored`` the stored pair is re-read under the
+    lock first: a refresh token that differs from the last one this provider knew
+    to be stored was rotated by someone else and is adopted instead of exchanged.
     """
 
     refreshable = True
@@ -142,6 +176,8 @@ class RefreshingTokenProvider:
         session: requests.Session | None = None,
         clock: Callable[[], float] = time.time,
         expiry_skew: float = 60.0,
+        lock: Callable[[], AbstractContextManager[Any]] | None = None,
+        load_stored: Callable[[], tuple[str | None, str] | None] | None = None,
     ) -> None:
         """Initialize the provider.
 
@@ -154,8 +190,13 @@ class RefreshingTokenProvider:
             session: Optional ``requests.Session`` (tests inject one).
             clock: Wall clock in epoch seconds (``exp`` is epoch seconds).
             expiry_skew: Seconds before ``exp`` at which the token is renewed.
+            lock: Returns a context manager that serializes refreshes across processes.
+            load_stored: Returns the stored ``(access_token, refresh_token)``, or ``None``.
         """
         self._refresh_token = refresh_token
+        self._known_stored_refresh = refresh_token
+        self._lock_factory = lock
+        self._load_stored = load_stored
         self._access_token = access_token or None
         self._token_url = token_url
         self._timeout = timeout
@@ -198,7 +239,61 @@ class RefreshingTokenProvider:
                 self._expires_at = None
 
     def _refresh(self) -> str:
-        """Exchange the refresh token for a new pair (caller holds the lock)."""
+        """Refresh under the cross-process lock (caller holds the in-process lock)."""
+        with ExitStack() as stack:
+            self._enter_file_lock(stack)
+            adopted = self._adopt_stored_tokens()
+            if adopted is not None:
+                return adopted
+            return self._exchange()
+
+    def _enter_file_lock(self, stack: ExitStack) -> None:
+        """Take the cross-process lock; fail open on anything but a timeout."""
+        if self._lock_factory is None:
+            return
+        try:
+            stack.enter_context(self._lock_factory())
+        except FileLockTimeoutError as e:
+            raise DigitalAdvisorAuthError(
+                "Digital Advisor token refresh waited "
+                f"{e.timeout:g} seconds for another nf process that is refreshing the "
+                f"tokens (lock {e.path}). Retry in a moment."
+            ) from e
+        except Exception as e:  # fail open: an unusable lock must not stop the command
+            logger.warning(
+                "could not take the Digital Advisor token lock (%s); refreshing without it",
+                type(e).__name__,
+            )
+
+    def _adopt_stored_tokens(self) -> str | None:
+        """Adopt tokens another process stored; return a valid access token or ``None``."""
+        if self._load_stored is None:
+            return None
+        try:
+            stored = self._load_stored()
+        except Exception as e:
+            logger.warning(
+                "could not re-read the stored Digital Advisor tokens (%s); "
+                "continuing with the in-memory tokens",
+                type(e).__name__,
+            )
+            return None
+        if stored is None:
+            return None
+        stored_access, stored_refresh = stored
+        if stored_refresh == self._known_stored_refresh:
+            return None
+        self._refresh_token = stored_refresh
+        self._known_stored_refresh = stored_refresh
+        self._access_token = stored_access or None
+        self._expires_at = jwt_expiry(stored_access) if stored_access else None
+        logger.info("adopted Digital Advisor tokens rotated by another process")
+        if self._is_valid() and self._access_token is not None:
+            return self._access_token
+        return None
+
+    def _exchange(self) -> str:
+        """Exchange the refresh token for a new pair and persist it (lock held)."""
         try:
             resp = self._session.post(
                 self._token_url,
@@ -243,12 +338,19 @@ class RefreshingTokenProvider:
                 self._persist(access, refresh)
             except TokenPersistError as e:
                 logger.error("%s; the run continues with the in-memory tokens", e)
+                record_persist_failure(str(e))
             except Exception as e:  # the data call goes on with the in-memory tokens
+                name = type(e).__name__
                 logger.error(
                     "could not write the rotated Digital Advisor tokens back to the config "
                     "(%s); the run continues with the in-memory tokens",
-                    type(e).__name__,
+                    name,
                 )
+                record_persist_failure(
+                    f"could not write the rotated Digital Advisor tokens back ({name})"
+                )
+            else:
+                self._known_stored_refresh = refresh
         return access
 
 

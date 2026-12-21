@@ -451,6 +451,23 @@ class Config:
             return default
         raise ConfigurationError(error)
 
+    def update_setting_values(self, stem: str, table: str, values: dict[str, str]) -> None:
+        """Set plaintext values in the in-memory settings of one file's table.
+
+        Used after a rotating credential is written back to disk, so a client built
+        later from this ``Config`` starts from the current value. Plaintext is fine:
+        the decrypting getters pass non-``SOPS[...]`` values through. Nothing is
+        written to disk.
+
+        Args:
+            stem: Settings file stem (for example ``digitaladvisorapi``).
+            table: Table name inside that file (for example ``general``).
+            values: Field names and their new plaintext values.
+        """
+        section = self.settings.setdefault(stem, {})
+        target = section.setdefault(table, {})
+        target.update(values)
+
     def get_object_setting(
         self, data_type: str, name: str, *keys: str, default: T | None = None
     ) -> Any | T | None:

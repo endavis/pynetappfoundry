@@ -21,8 +21,12 @@ import re
 import threading
 import time
 import tomllib
+import weakref
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import requests
@@ -39,7 +43,9 @@ from pynetappfoundry.clients.digitaladvisor.auth import (
 )
 from pynetappfoundry.core.models import DigitalAdvisorAPISettings, RetryConfig
 from pynetappfoundry.core.settings_files import find_setting_file, write_toml_values
+from pynetappfoundry.utils.file_lock import FileLock
 from pynetappfoundry.utils.sops import (
+    decrypt_value,
     encrypt_value,
     get_age_key_path,
     get_public_key_from_file,
@@ -332,39 +338,119 @@ class RateLimiter:
             self._sleep(max(wait, 0.0))
 
 
-def make_token_persister(config: Config) -> Callable[[str, str], None]:
-    """Build the callback that writes rotated tokens back to ``digitaladvisorapi.toml``.
+#: Seconds a refresh waits for another ``nf`` process holding the token lock.
+TOKEN_LOCK_TIMEOUT = 120.0
 
-    Both tokens are written in one atomic write that keeps comments. They are
-    SOPS-encrypted when the file's current ``refresh_token`` is a ``SOPS[...]``
-    value, and plain text otherwise, matching the stored form.
+#: Per ``Config``: raw ``refresh_token`` values of the settings file that a failed
+#: write-back left behind the in-memory tokens. A re-read that finds one of them
+#: ignores the file instead of adopting a token this process already exchanged.
+_STALE_FILE_REFRESH: weakref.WeakKeyDictionary[Config, set[str]] = weakref.WeakKeyDictionary()
 
-    Raises (from the returned callback):
-        TokenPersistError: If the write fails. The message names the file and the
-            exception type, never a value.
+
+@dataclass(frozen=True)
+class TokenStore:
+    """The stored Digital Advisor tokens: write them, lock them, re-read them.
+
+    Attributes:
+        persist: Writes ``(access_token, refresh_token)`` back; raises
+            :class:`TokenPersistError` on failure, after updating the in-memory config.
+        lock: Returns the cross-process lock around the settings file's tokens.
+        load: Returns the stored ``(access_token, refresh_token)`` or ``None``
+            when none is usable.
     """
+
+    persist: Callable[[str, str], None]
+    lock: Callable[[], AbstractContextManager[Any]]
+    load: Callable[[], tuple[str | None, str] | None]
+
+
+def _read_general(path: Path) -> dict[str, Any]:
+    """Return the ``[general]`` table of ``path`` (empty when the file is missing)."""
+    if not path.exists():
+        return {}
+    with open(path, "rb") as f:
+        general = tomllib.load(f).get("general", {})
+    return general if isinstance(general, dict) else {}
+
+
+def make_token_store(config: Config) -> TokenStore:
+    """Build the :class:`TokenStore` for ``digitaladvisorapi.toml``.
+
+    Writing keeps comments and is atomic. Both tokens are SOPS-encrypted when the
+    file's current ``refresh_token`` is a ``SOPS[...]`` value, plain text
+    otherwise. The new tokens also go into ``config`` in memory, **even when the
+    write fails**: after an exchange they are the only tokens this process can
+    rely on, so a later client built from ``config`` must start from them.
+    The lock is ``.<file name>.lock`` beside the settings file.
+    """
+
+    def settings_path() -> Path:
+        return find_setting_file(config.config_dir, "digitaladvisorapi", None)
 
     def persist(access_token: str, refresh_token: str) -> None:
         path_text = "digitaladvisorapi.toml"
+        failure: Exception | None = None
+        stale_raw: str | None = None
         try:
-            path = find_setting_file(config.config_dir, "digitaladvisorapi", None)
+            path = settings_path()
             path_text = str(path)
-            current: Any = None
-            if path.exists():
-                with open(path, "rb") as f:
-                    current = tomllib.load(f).get("general", {}).get("refresh_token")
+            current: Any = _read_general(path).get("refresh_token")
+            if isinstance(current, str):
+                stale_raw = current
             values = {"access_token": access_token, "refresh_token": refresh_token}
             if isinstance(current, str) and is_encrypted(current):
                 public_key = get_public_key_from_file(get_age_key_path())
                 values = {k: encrypt_value(v, public_key) for k, v in values.items()}
             write_toml_values(path, ["general"], values)
         except Exception as e:
-            raise TokenPersistError(
-                f"could not write the rotated Digital Advisor tokens to {path_text} "
-                f"({type(e).__name__})"
-            ) from e
+            failure = e
+        config.update_setting_values(
+            "digitaladvisorapi",
+            "general",
+            {"access_token": access_token, "refresh_token": refresh_token},
+        )
+        if failure is None:
+            _STALE_FILE_REFRESH.pop(config, None)
+            return
+        if stale_raw is not None:
+            _STALE_FILE_REFRESH.setdefault(config, set()).add(stale_raw)
+        raise TokenPersistError(
+            f"could not write the rotated Digital Advisor tokens to {path_text} "
+            f"({type(failure).__name__})"
+        ) from failure
 
-    return persist
+    def lock() -> AbstractContextManager[Any]:
+        path = settings_path()
+        return FileLock(
+            path.parent / f".{path.name}.lock",
+            timeout=TOKEN_LOCK_TIMEOUT,
+        )
+
+    def load() -> tuple[str | None, str] | None:
+        general = _read_general(settings_path())
+        raw_refresh = general.get("refresh_token")
+        if not isinstance(raw_refresh, str) or not raw_refresh:
+            return None
+        if raw_refresh in _STALE_FILE_REFRESH.get(config, ()):
+            return None
+        raw_access = general.get("access_token")
+        refresh = decrypt_value(raw_refresh) if is_encrypted(raw_refresh) else raw_refresh
+        access: str | None = None
+        if isinstance(raw_access, str) and raw_access:
+            access = decrypt_value(raw_access) if is_encrypted(raw_access) else raw_access
+        return access, refresh
+
+    return TokenStore(persist=persist, lock=lock, load=load)
+
+
+def make_token_persister(config: Config) -> Callable[[str, str], None]:
+    """Build the callback that writes rotated tokens back (see :func:`make_token_store`).
+
+    Raises (from the returned callback):
+        TokenPersistError: If the write fails. The message names the file and the
+            exception type, never a value.
+    """
+    return make_token_store(config).persist
 
 
 def _validated_names(names: Sequence[str], what: str) -> list[str]:
@@ -396,6 +482,8 @@ def build_token_provider(
     *,
     persist: Callable[[str, str], None] | None,
     session: requests.Session | None,
+    lock: Callable[[], AbstractContextManager[Any]] | None = None,
+    load_stored: Callable[[], tuple[str | None, str] | None] | None = None,
 ) -> TokenProvider:
     """Build the token provider for the configured credential mode.
 
@@ -420,6 +508,8 @@ def build_token_provider(
         timeout=settings.timeout,
         persist=persist,
         session=session,
+        lock=lock,
+        load_stored=load_stored,
     )
     if static is None:
         return refreshing
@@ -473,10 +563,13 @@ class DigitalAdvisorAPIClient:
         self, settings: DigitalAdvisorAPISettings, config: Config | None
     ) -> TokenProvider:
         """Build the token provider for the configured credential mode."""
+        store = make_token_store(config) if config is not None else None
         return build_token_provider(
             settings,
-            persist=make_token_persister(config) if config is not None else None,
+            persist=store.persist if store is not None else None,
             session=self._session,
+            lock=store.lock if store is not None else None,
+            load_stored=store.load if store is not None else None,
         )
 
     def __repr__(self) -> str:

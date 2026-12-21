@@ -581,8 +581,10 @@ def check_digitaladvisor(
     from pynetappfoundry.clients.digitaladvisor import DigitalAdvisorAuthError
     from pynetappfoundry.clients.digitaladvisor.api import (
         DigitalAdvisorAPIClient,
+        TokenStore,
         build_token_provider,
         make_token_persister,
+        make_token_store,
     )
     from pynetappfoundry.core.models import RetryConfig
 
@@ -594,7 +596,9 @@ def check_digitaladvisor(
         settings = config.get_digital_advisor_api_settings()
         refresh_mode = settings.personal_access_token is None
         persist: Callable[[str, str], None] | None = None
+        store: TokenStore | None = None
         if settings.refresh_token is not None:
+            store = make_token_store(config)
             real_persist = make_token_persister(config)
 
             def persist(access: str, refresh: str) -> None:
@@ -605,7 +609,13 @@ def check_digitaladvisor(
                     persisted[-1] = e
                     raise
 
-        provider = build_token_provider(settings, persist=persist, session=shared)
+        provider = build_token_provider(
+            settings,
+            persist=persist,
+            session=shared,
+            lock=store.lock if store is not None else None,
+            load_stored=store.load if store is not None else None,
+        )
         recorder = _RecordingProvider(provider, persisted)
         factory = client_factory or DigitalAdvisorAPIClient
         client = factory(
