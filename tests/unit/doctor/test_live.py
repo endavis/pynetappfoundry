@@ -1192,7 +1192,7 @@ def test_ssh_ok_runs_node_show_and_disconnects() -> None:
     cli.disconnect.assert_called_once_with()
 
 
-def test_ssh_without_ip_is_skipped() -> None:
+def test_ssh_without_ip_is_an_error() -> None:
     factory = _ssh_factory()
 
     results = check_ontap_ssh(_ssh_config(), {"c1": {}}, client_factory=factory)
@@ -1200,12 +1200,13 @@ def test_ssh_without_ip_is_skipped() -> None:
     assert results == [
         CheckResult(
             "live.ontap_ssh.c1",
-            CheckStatus.SKIPPED,
+            CheckStatus.ERROR,
             "c1: no ip configured; SSH not checked",
-            hint="Add `ip` to [clusters.c1].",
+            ("c1: no ip configured; SSH not checked",),
+            "Add `ip` to [clusters.c1].",
         )
     ]
-    assert results[0].status is CheckStatus.SKIPPED
+    assert results[0].status is CheckStatus.ERROR
     assert results[0].label == "c1: no ip configured; SSH not checked"
     assert results[0].hint == "Add `ip` to [clusters.c1]."
     factory.assert_not_called()

@@ -269,9 +269,10 @@ def check_ontap_ssh(
             results.append(
                 CheckResult(
                     subject,
-                    CheckStatus.SKIPPED,
+                    CheckStatus.ERROR,
                     f"{name}: no ip configured; SSH not checked",
-                    hint=f"Add `ip` to [clusters.{name}].",
+                    (f"{name}: no ip configured; SSH not checked",),
+                    f"Add `ip` to [clusters.{name}].",
                 )
             )
             continue
