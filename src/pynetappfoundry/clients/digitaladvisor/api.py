@@ -610,6 +610,7 @@ class DigitalAdvisorAPIClient:
                     headers={"Authorization": f"Bearer {token}"},
                     timeout=self.settings.timeout,
                     verify=True,
+                    allow_redirects=False,
                 )
             except (requests.ConnectionError, requests.Timeout) as e:
                 if not (retry.enabled and retry.retry_on_connection_error) or (
@@ -913,6 +914,7 @@ def fetch_schema(
         json={"query": INTROSPECTION_QUERY, "variables": {}},
         timeout=timeout,
         verify=True,
+        allow_redirects=False,
     )
     if not 200 <= response.status_code < 300:
         raise DigitalAdvisorError(f"Schema download failed (HTTP {response.status_code})")

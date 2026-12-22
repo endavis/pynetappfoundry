@@ -117,7 +117,10 @@ class _OAuthTokenProvider:
         """Exchange the credentials for a token (caller holds the lock)."""
         try:
             resp = self._session.post(
-                self._token_endpoint, json=self._payload(), timeout=self._timeout
+                self._token_endpoint,
+                json=self._payload(),
+                timeout=self._timeout,
+                allow_redirects=False,
             )
         except requests.RequestException as e:
             raise ConsoleAuthError(
