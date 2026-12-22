@@ -19,6 +19,7 @@ from pynetappfoundry.cli.decorators import with_config
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_info, print_success
 from pynetappfoundry.core.cluster_entry import ClusterEntry
+from pynetappfoundry.core.cluster_platform import cluster_platform
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.data.source import DataSource
 from pynetappfoundry.utils.console_links import (
@@ -182,15 +183,16 @@ def _short_version(ontap_version: str) -> str:
 _ONPREM_PLATFORM = re.compile(r"^(FAS|AFF|ASA)", re.IGNORECASE)
 
 
-def _cloud_type(traits: ClusterTraits, nodes: list[OntapNodeResponse] | None = None) -> str:
+def _cloud_type(traits: ClusterTraits | None, nodes: list[OntapNodeResponse] | None = None) -> str:
     """Derive the system type from the traits and the node models.
 
     Cloud clusters are ``CVO`` or ``CVO HA``. Otherwise the type comes from what the nodes
     report: a model naming ONTAP Select, or an on-prem FAS, AFF or ASA platform. Anything
     else is ``Unknown``, never a guess.
     """
-    if traits.is_cloud:
-        return "CVO HA" if traits.is_ha else "CVO"
+    platform = cluster_platform(nodes or [], traits)
+    if platform.is_cloud:
+        return platform.cluster_type
     for node in nodes or []:
         model = (node.model_ or "").strip()
         if "select" in model.lower():
@@ -263,7 +265,7 @@ class InventoryReport:
         ``entry.ontap.cloud`` is read for CVO clusters only (#547).
         """
 
-        is_cloud = bool(traits and traits.is_cloud)
+        is_cloud = cluster_platform(nodes, traits).is_cloud
         if self.cloud_source is not None:
             return self.cloud_source.details(
                 name, is_cloud=is_cloud, node_names=[n.name for n in nodes], entry=entry
@@ -287,8 +289,6 @@ class InventoryReport:
         console: ConsoleWorkingEnvironmentLinks | None = None,
     ) -> list[Any]:
         """Build a single data row for one cluster."""
-        from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
-
         cloud_by_node: dict[str, CloudMetadata] = {cm.node: cm for cm in cloud_meta}
         first_cloud = cloud_meta[0] if cloud_meta else None
 
@@ -303,11 +303,10 @@ class InventoryReport:
 
         version = _short_version(cluster_info.version.full) if cluster_info else ""
 
-        cloud_location = (
-            first_cloud.provider if first_cloud else (cloud_cfg.title() if cloud_cfg else "")
-        )
+        provider = cluster_platform(nodes, traits, cloud_meta).provider
+        cloud_location = provider or (cloud_cfg.title() if cloud_cfg else "")
 
-        ctype = _cloud_type(traits or ClusterTraits(), nodes) if cluster_info else ""
+        ctype = _cloud_type(traits, nodes) if cluster_info else ""
 
         lic_exp = _license_expiration(licenses)
 

@@ -20,6 +20,7 @@ from pynetappfoundry.cli.utils import (
     print_warning,
 )
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
+from pynetappfoundry.core.cluster_platform import cluster_platform
 from pynetappfoundry.core.models import ClusterConfig
 from pynetappfoundry.db.azevents import AzEventsDB
 from pynetappfoundry.db.ems import EmsEventsDB
@@ -299,7 +300,7 @@ class ClusterData:
             nodes: list[OntapNodeResponse] = QuerySet(
                 OntapNodeResponse, client, config=self.config
             ).all()
-            if len(nodes) > 1 and nodes[0].ha.enabled:
+            if cluster_platform(nodes).is_ha:
                 self.cluster_type = "CVO HA"
             else:
                 self.cluster_type = "CVO"

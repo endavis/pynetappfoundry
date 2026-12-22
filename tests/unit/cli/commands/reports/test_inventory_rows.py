@@ -260,6 +260,12 @@ class TestRowVariants:
         row = _by_header(_row({}, cluster_info=OntapCluster(name="cl1")))
         assert row["Type"] == "Unknown"
 
+    def test_missing_traits_with_cvo_nodes_is_cvo(self) -> None:
+        node = _node("n1", "9092013001", "")
+        node.model_ = "CDvM200"
+        row = _by_header(_row({}, cluster_info=OntapCluster(name="cl1"), nodes=[node]))
+        assert row["Type"] == "CVO"
+
     def test_type_comes_from_the_node_model(self) -> None:
         node = _node("n1", "S1", "")
         node.model_ = "AFF-A400"

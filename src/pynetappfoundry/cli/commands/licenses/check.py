@@ -14,6 +14,8 @@ from pynetappfoundry.cli.options import cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import print_error, print_info, print_warning
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
+from pynetappfoundry.core.cluster_platform import SHORT_CHECK_LICENSE_TYPES
+from pynetappfoundry.core.cluster_platform import license_type as _license_type
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.core.models import ClusterConfig
 from pynetappfoundry.query import QuerySet
@@ -179,18 +181,8 @@ def _check_cluster_licenses(
         for pkg in packages:
             for lic in pkg.licenses:
                 serial_number = lic.serial_number
-                license_type = "ONTAP BYOL"
-                days_check = days_to_check
-
-                # Determine license type and check period
-                if serial_number.startswith("9092"):
-                    days_check = 13
-                    license_type = "ONTAP Cloud Capacity"
-                elif serial_number.startswith("2265"):
-                    days_check = 13
-                    license_type = "Data Tiering"
-                elif serial_number.startswith("3200"):
-                    license_type = "ONTAP Select"
+                license_type = _license_type(serial_number)
+                days_check = 13 if license_type in SHORT_CHECK_LICENSE_TYPES else days_to_check
 
                 owner = lic.owner or "none"
                 if owner in nodes_data:

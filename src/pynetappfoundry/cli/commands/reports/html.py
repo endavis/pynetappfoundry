@@ -22,6 +22,7 @@ from pynetappfoundry.cli.decorators import with_config
 from pynetappfoundry.cli.errors import incomplete_error, raise_if_incomplete
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_debug, print_error, print_info, print_success
+from pynetappfoundry.core.cluster_platform import ClusterPlatform, cluster_platform
 from pynetappfoundry.core.fs import ensure_parent
 from pynetappfoundry.data.source import DataSource
 from pynetappfoundry.utils.cloud import (
@@ -318,7 +319,7 @@ class HTMLReportBuilder:
             self.clusterdata[item] = cluster
 
             # Count HA vs single-node clusters
-            if len(cluster.nodes) > 1:
+            if cluster_platform(cluster.nodes).is_ha:
                 self.counts["ha"] += 1
             else:
                 self.counts["sn"] += 1
@@ -780,7 +781,6 @@ class ClusterData:
             **kwargs: Cluster configuration from TOML.
         """
         self.name = clustername
-        self.cluster_type = ""
         self._cluster_entry = cluster_entry
         self._cloud_source = cloud_source
         for name, value in kwargs.items():
@@ -818,6 +818,11 @@ class ClusterData:
         self.failed: bool = False
         self._gather_data()
 
+    @property
+    def platform(self) -> ClusterPlatform:
+        """The cluster's cloud/HA/provider answer from the shared platform helper."""
+        return cluster_platform(self.nodes, self.cluster_traits, self.cloud_metadata)
+
     def _build_cloud_info(self) -> None:
         """Build cloud-specific information from cached metadata.
 
@@ -834,7 +839,7 @@ class ClusterData:
         """
         if not self._cluster_entry:
             return
-        is_cloud = bool(self.cluster_traits and self.cluster_traits.is_cloud)
+        is_cloud = cluster_platform(self.nodes, self.cluster_traits).is_cloud
         if self._cloud_source is not None:
             details = self._cloud_source.details(
                 self.name,
@@ -864,7 +869,7 @@ class ClusterData:
         self.cloud_metadata_by_node = {cm.node: cm for cm in cloud_metadata}
 
         first_cloud = cloud_metadata[0]
-        self.cloud_provider = first_cloud.provider
+        self.cloud_provider = self.platform.provider
         self.cloud_account_id = first_cloud.account_id
         self.cloud_resource_group_name = first_cloud.resource_group_name
         self.cloud_region = first_cloud.region
@@ -991,7 +996,7 @@ class ClusterData:
                                 self.name,
                                 node.name,
                                 cloud_meta.instance_id,
-                                is_ha=len(self.nodes) > 1,
+                                is_ha=self.platform.is_ha,
                             )
                             vm_link = cloud_meta.instance_link
                         else:

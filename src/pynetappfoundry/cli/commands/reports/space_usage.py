@@ -21,6 +21,7 @@ from pynetappfoundry.cli.errors import CliError, incomplete_error, raise_if_inco
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_error, print_info, print_success
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
+from pynetappfoundry.core.cluster_platform import cluster_platform
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.core.fs import ensure_parent
 from pynetappfoundry.core.models import ClusterConfig
@@ -60,15 +61,7 @@ _VOLUMES_PERCENT_TOTAL = (
 
 def _cluster_type(nodes: list[Any]) -> str:
     """Return CVO or CVO HA for cloud nodes (by model or serial), else On-prem or On-prem HA."""
-    # Imported here: a top-level import loads the ONTAP models at `nf --help` start-up (#960).
-    from pynetappfoundry.cache.ontap.cluster.traits.mapping import compute_is_cloud
-    from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
-
-    is_cloud = compute_is_cloud(ClusterTraits(), {"OntapNodeResponse": nodes}).is_cloud
-    is_ha = len(nodes) > 1 and nodes[0].ha.enabled
-    if is_cloud:
-        return "CVO HA" if is_ha else "CVO"
-    return "On-prem HA" if is_ha else "On-prem"
+    return cluster_platform(nodes).cluster_type
 
 
 class SpaceUsageReport:
