@@ -7,7 +7,8 @@ ConsoleAgentClient, which uses the Console spec
 
 The files here (all.json, openapi3.json) only feed code generation. Refresh
 them with
-  doit spec_fetch --api=occm --host=<connector> --username=<email> --password=<password>
+  doit spec_fetch --api=occm --host=<connector> --username=<email>
+  (the password comes from NF_SPEC_FETCH_PASSWORD, or a prompt in a terminal)
   doit spec_convert --api=occm
   doit models_generate --api=occm
 

@@ -5,7 +5,8 @@ Spec:
   you installed has the spec that matches the generated models).
 
 Refresh the spec with:
-  doit spec_fetch --api=ontap --host=<cluster> --username=<user> --password=<password>
+  doit spec_fetch --api=ontap --host=<cluster> --username=<user>
+  (the password comes from NF_SPEC_FETCH_PASSWORD, or a prompt in a terminal)
   doit spec_convert --api=ontap     # converts all.json into openapi3.json
   doit models_generate --api=ontap
 
