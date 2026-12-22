@@ -332,8 +332,8 @@ Issue: #697
      marketplace_subscription: Subscription | None``.
      ``CachedClusterMetadata`` field types do not have to be
      ``OntapModel``-derived — they just have to be JSON-serializable
-     Pydantic. Add the field, bump ``SCHEMA_VERSION``, write the
-     ``_upgrade_to_vN()`` migration per ADR-0018.
+     Pydantic. Add the field; the cache table is reconciled
+     from the model on open, with no hand-written migration (ADR-0018).
 
    - **(c) New top-level Console-shaped cache entity.** E.g. a
      ``CachedConsoleAccountMetadata`` keyed by org/account id, holding

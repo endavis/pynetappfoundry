@@ -55,7 +55,7 @@ class SQLiteDB(ABC):
 
 - **Alembic/external migration tool**: Overkill for embedded SQLite; adds external dependency
 - **Migration files**: More flexible but adds file management complexity
-- **Schema diff approach**: Complex to implement reliably
+- **Schema diff approach**: Complex to implement reliably for hand-written tables; adopted only for the model-generated cache tables, where the models are the source of truth (#1355, ADR-0018)
 
 ## Consequences
 
@@ -63,12 +63,14 @@ class SQLiteDB(ABC):
 - Existing databases migrate smoothly with no data loss
 - New columns/tables can be added through versioned upgrade methods
 - Each upgrade runs in an explicit transaction for atomicity (amended by #1301)
+- A subclass whose tables are generated from models can derive its migration from the models instead of writing one per change: `ClusterMetadataDB` reconciles its generated tables in `_upgrade_to_v14` and again on open whenever a stored DDL fingerprint differs (amended by #1355, see ADR-0018). The `_upgrade_to_v{N}` convention is unchanged for hand-written tables and other databases
 - A file whose version row is missing and whose upgrade fails raises `SchemaUpgradeError` naming the file, with a hint. The class attribute `REBUILDABLE` selects the hint: derived caches say the file can be deleted and refetched; history, events, EMS and metrics databases hold data that cannot be refetched, so the error says so and the file is never deleted automatically. `nf` shows the error and hint with exit code 1
 
 ## Related Issues
 
 - Issue #111: feat: add base SQLiteDB class with version-based migrations
 - Issue #1301: fix: make SQLiteDB schema creation and upgrades atomic
+- Issue #1355: refactor: derive cache migrations for generated tables from the schema
 
 ## Related Documentation
 

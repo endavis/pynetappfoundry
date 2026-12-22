@@ -30,13 +30,17 @@ The AIQUM cache ([ADR-0026](0026-aiqum-backend-is-live-only-and-reads-the-hal-re
 
 1. **Compatibility contract: rebuild-tolerant.** The cache is a derived store. Deleting `{config_dir}/.cache/cluster_metadata.db` and running `nf cache refresh` is an acceptable contributor or user fallback for any migration concern. The project does not promise formal cross-upgrade preservation of cached data.
 
-2. **Column lifecycle.**
-   - **Add a column:** bump `SCHEMA_VERSION` and write an idempotent `_upgrade_to_v{N}()` that runs `ALTER TABLE … ADD COLUMN`. Idempotency is required because earlier migration chains may have recreated the table with the current DDL, so the migration must check `PRAGMA table_info` before issuing the `ALTER`.
-   - **Rename or remove a column:** drop and recreate the affected table(s). Cached data for that table is lost on upgrade. The v3 → v4 migration ([ADR-0011](0011-nested-models-to-replace-flat-model-pattern.md), issue #444) is the precedent. Clear the affected envelope row(s) so collectors detect missing data and trigger a refresh.
-   - **Clear the envelope on every schema change.** Any migration that changes the schema (adds a table or column, or drops or reshapes one) clears the `cluster_metadata` envelope through the shared `ClusterMetadataDB._clear_envelope()` helper, only when it actually changed something (a no-op step on an already-current schema keeps the envelope). Otherwise `has_entry` stays true and `get()` returns model defaults as if they were cached, and the `source="auto"` live fallback ([#1323](https://github.com/endavis/pynetappfoundry/issues/1323)) is skipped. Child rows are left in place: `set()` replaces them before re-inserting. `tests/unit/cache/test_schema_snapshot.py` enforces this for every `_upgrade_to_vN` step and fails for a new step with neither a revert recipe nor a reasoned exemption ([#1330](https://github.com/endavis/pynetappfoundry/issues/1330)).
+2. **Column lifecycle: derived from the models.** The per-model tables are generated from the Pydantic models (`generate_table_ddl()`), so their migrations are derived too ([#1355](https://github.com/endavis/pynetappfoundry/issues/1355)), not written by hand per change. `ClusterMetadataDB._reconcile_schema()` compares each existing table with what the models generate, inside one transaction:
+   - **Table missing:** create it.
+   - **Add a column:** a table that only lacks nullable columns gets them with `ALTER TABLE … ADD COLUMN`; its rows stay.
+   - **Rename, remove or retype a column:** any other difference drops and recreates the table. Cached data for that table is lost on upgrade. The v3 → v4 migration ([ADR-0011](0011-nested-models-to-replace-flat-model-pattern.md), issue #444) is the precedent.
+   - **Orphan table:** a table the models no longer generate is dropped.
+   - **Clear the envelope on every schema change.** When reconciliation changed anything, it clears the `cluster_metadata` envelope through `ClusterMetadataDB._clear_envelope()`; when nothing changed the envelope stays. Otherwise `has_entry` stays true and `get()` returns model defaults as if they were cached, and the `source="auto"` live fallback ([#1323](https://github.com/endavis/pynetappfoundry/issues/1323), [#1330](https://github.com/endavis/pynetappfoundry/issues/1330)) is skipped. Child rows are left in place: `set()` replaces them before re-inserting.
+   - **A fingerprint closes the gap between version bumps.** A sha256 of the generated DDL is stored in `_schema_fingerprint`. If it differs on open, reconciliation runs, so a model change reaches an existing database even without a `SCHEMA_VERSION` bump. A bump is still needed for what the models do not describe: the hand-written envelope table (`cluster_metadata`), or a transform that must keep data. Those keep explicit `_upgrade_to_v{N}()` steps, as do the history, OCCM and AIQUM databases. v5 to v13 are now one documented no-op, and v14 runs the reconciliation.
+   - A failure raises `SchemaUpgradeError` and rolls the transaction back (see section 3).
    - Deprecate-in-place is **not** the default. Cache rebuild is preferred over carrying dead columns forward.
 
-3. **Migration atomicity.** Each version upgrade, and new-database creation with its version write, runs in one explicit `BEGIN IMMEDIATE` transaction ([ADR-0003](0003-use-base-sqlitedb-class-with-version-based-migrations.md), amended by issue #1301; before that fix DDL was committed immediately and this promise did not hold). Interrupted migrations roll back and the database stays at the prior version. Migrations must be safe to re-run from any prior version; the migration chain is replayed in sequence on every open. A file with no version row whose upgrade fails is reported by name with a hint and is never deleted automatically; only the derived caches (cluster, AIQUM, OCCM) are described as safe to delete, never the history, events, EMS or metrics databases.
+3. **Migration atomicity.** Each version upgrade, and new-database creation with its version write, runs in one explicit `BEGIN IMMEDIATE` transaction ([ADR-0003](0003-use-base-sqlitedb-class-with-version-based-migrations.md), amended by issue #1301; before that fix DDL was committed immediately and this promise did not hold). Interrupted migrations roll back and the database stays at the prior version. Migrations must be safe to re-run from any prior version; the migration chain is replayed in sequence on every open, and reconciliation is idempotent. A file with no version row whose upgrade fails is reported by name with a hint and is never deleted automatically; only the derived caches (cluster, AIQUM, OCCM) are described as safe to delete, never the history, events, EMS or metrics databases.
 
 4. **Downgrade: not supported.** Opening a database whose recorded version exceeds the code's `SCHEMA_VERSION` raises `SchemaUpgradeError` (`src/pynetappfoundry/db/base.py`). Users who downgrade `pynetappfoundry` must manually delete the cache database. This matches the no-downgrade stance already taken by [ADR-0003](0003-use-base-sqlitedb-class-with-version-based-migrations.md).
 
@@ -56,6 +60,8 @@ The AIQUM cache ([ADR-0026](0026-aiqum-backend-is-live-only-and-reads-the-hal-re
 
 ## Consequences
 
+- Adding a field to a cached model needs no hand-written migration or version bump: the next open reconciles the tables. The `AGENTS.md` checklist shrinks to keeping the upgrade-from-history guard green.
+
 - Contributors may propose data-destructive cache migrations without a preservation justification. The bar is "is this the right shape going forward?" not "can we preserve the data?"
 
 - Users have no formal cache-continuity guarantee across upgrades. They get continuity when migrations happen to be additive (`ALTER TABLE … ADD COLUMN`) and lose cached data when migrations are destructive (drop and recreate). In all cases, `nf cache refresh` restores the cache.
@@ -64,7 +70,7 @@ The AIQUM cache ([ADR-0026](0026-aiqum-backend-is-live-only-and-reads-the-hal-re
 
 - The "Cache Schema Pitfalls" section in `AGENTS.md` remains the operational checklist for contributors adding fields to cached models. This ADR provides its policy basis.
 
-- A snapshot test enforces the version bump: `tests/unit/cache/test_schema_snapshot.py` compares the DDL a fresh database runs with `tests/fixtures/cache_schema/schema_snapshot.json` and fails when the schema changed without a `SCHEMA_VERSION` bump and migration. Upgrades from historical v5 and v11 DDL (`tests/fixtures/cache_schema/`) are tested too (#1330).
+- An upgrade-from-history test replaces the old snapshot guard: `tests/unit/cache/test_schema_reconcile.py` builds a database from the DDL of every version v1 to v13 (`tests/fixtures/cache_schema/v1.sql` to `v13.sql`, generated by that version's own code and never regenerated from current code) and requires it to upgrade to the schema a fresh database has, with the envelope cleared exactly when the schema changed. It also covers a model change without a version bump and rollback on failure (#1330, #1355).
 
 ## Related Issues
 
@@ -74,6 +80,7 @@ The AIQUM cache ([ADR-0026](0026-aiqum-backend-is-live-only-and-reads-the-hal-re
 - Issue #32: feat: add cluster metadata cache for ONTAP clusters (the original cache decision)
 - Issue #1301: fix: make SQLiteDB schema creation and upgrades atomic (explicit transactions, damaged-file error)
 - Issue #1330: chore: fail a test when the cache schema changes without a version bump (snapshot guard)
+- Issue #1355: refactor: derive cache migrations for generated tables from the schema
 - Issue #956: bug: OntapExportPolicy reshaped to a policy record (v8 → v9 drop-and-recreate precedent)
 
 ## Related Documentation
