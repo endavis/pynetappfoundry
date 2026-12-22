@@ -113,6 +113,7 @@ The bare-array loop used `offset = page_number * 500` and stopped on a page shor
 - **Neither declared:** an endpoint declaring neither parameter (for example `/lake/query/timeseries`, whose `topN` is a query setting) gets one plain request; a cut-off result cannot be detected there.
 - **Correction:** the issue's claim that the `/lake/query/*` endpoints get a single request with the server default limit of 10 is wrong. `/lake/query/object`, `/lake/query/table` and `/lake/query/tags/values` declare both `limit` and `offset`, so they already paged and sent `limit=500`.
 - **`/count` not used:** a `/count` endpoint exists for 7 collections only, so the loop does not compare against it.
+- **Measured ([#1439](https://github.com/endavis/pynetappfoundry/issues/1439)):** `/assets/storages` honours `offset`, counted in records, as the loop expects. Whether the service caps `limit` is still unknown, because the collection had fewer than 500 records. A cap would not lose records: the offset advances by the records received.
 
 See [Adding a New API Backend](../development/adding-backends.md#pagination).
 
@@ -133,6 +134,7 @@ See [Adding a New API Backend](../development/adding-backends.md#pagination).
 - Issue #618: feat: early validation for where()/typed-DSL + incompatible source mode
 - Issue #1052: bug: DataSource source=auto raises on DII instead of going live (sets `DiiBackend.live_only`)
 - Issue #1325: bug: advance DII bare-array paging by the records received (amendment above)
+- Issue #1439: chore: confirm the audit fixes against real systems (first measurements)
 - Issue #1003: feat: add DII writes with a read-write API key (the backend stays read-only; writes go through `Mutation`, see [ADR-0039](0039-dii-writes-use-a-separate-read-write-key-client-and-extend-mutation.md))
 
 ## Related Documentation
