@@ -250,17 +250,30 @@ source = ["pynetappfoundry", "tools"]
 # tools/pyproject_template/ is the template's own management suite. ADR-9017
 # makes its tests template-owned, so it is never tested here; left in scope it
 # would be measured but not exercised (#731 upstream).
-omit = ["tools/pyproject_template/*"]
+omit = [
+    "tools/pyproject_template/*",
+    # Generated code (#1346): the models come from `doit models_generate` and
+    # `doit console_models`, the console client from `doit console_client`, and
+    # the mappings from the same generator. Measuring them rewarded
+    # regenerating, not testing; the hand-written package and tools/ remain.
+    "src/pynetappfoundry/models/aiqum/*",
+    "src/pynetappfoundry/models/console/*",
+    "src/pynetappfoundry/models/dii/*",
+    "src/pynetappfoundry/models/ontap/*",
+    "src/pynetappfoundry/clients/console/generated/*",
+    "src/pynetappfoundry/cache/**/mapping.py",
+]
 
 [tool.coverage.report]
 skip_covered = false
 show_missing = true
 precision = 2
-# Measured 77.75% for pynetappfoundry + tools/ on 2026-10-25 (#826). The ~3pp
-# margin is deliberate, as in the template: a threshold set exactly at the
-# measured value fails on trivial variation. Raise it as coverage improves, and
-# treat lowering it as a change that needs justification.
-fail_under = 75
+# Measured 90.04% on 2026-12-21 (#1346) with the generated models, mappings and
+# console client left out of the measurement (the same tests measured 84.90% with
+# them in). The threshold is that value rounded down, less one point of headroom
+# for platform-specific skips and code merged in parallel. Treat lowering it as a
+# change that needs justification.
+fail_under = 89
 exclude_lines = [
     "pragma: no cover",
     "if TYPE_CHECKING:",
@@ -296,8 +309,6 @@ exclude_dirs = [
 ]
 skips = [
     "B101",  # assert used
-    "B507",  # SSH host key verification - intentional for ONTAP management
-    "B601",  # paramiko calls - commands are internal, not user input
     "B603",  # subprocess without shell
     "B607",  # partial path
     "B608",  # SQL f-strings - table/column names are code-controlled, not user input

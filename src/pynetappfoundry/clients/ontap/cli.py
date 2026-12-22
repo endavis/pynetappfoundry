@@ -389,7 +389,7 @@ class ONTAPCLI:
         channel.settimeout(effective_timeout)
 
         try:
-            channel.exec_command(full_command)
+            channel.exec_command(full_command)  # nosec B601  # ONTAP CLI line, not a local shell; callers pass fixed mapping commands or the operator's own `cluster exec` input run under their own login
 
             # Read output with application-level timeout tracking
             # Use recv_ready() instead of select() because select doesn't work

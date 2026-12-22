@@ -232,11 +232,13 @@ classmethod `Backend.is_live_only(mapping) -> bool` (the default returns `cls.li
 
 ### 7. Update audit and compliance tools
 
-Two files have `TODO(#533)` markers that are hardcoded to ONTAP only:
-
-- `tools/doit/audit_models.py` (line 13) -- generalize `_MODELS_ROOT` and
-  `_MAPPINGS_ROOT` to walk all API type subdirectories.
-- `tests/unit/compliance/test_mapping_coverage.py` (line 8) -- same pattern.
+`doit mapping_audit` checks that every `models/<api>/**/model.py` has a `cache/<api>/**/mapping.py`
+or sets `_UNMAPPED_REASON`. `tests/unit/audit/test_mapping_audit.py` runs the same audit under
+`doit code_test`, so `doit code_check` and CI fail on a gap (#1346). It audits the APIs listed in
+`AUDITED_APIS` in `tools/doit/audit_models.py` (ONTAP, AIQUM and DII). A new backend with the same
+`model.py` and `mapping.py` layout is added to that tuple. Console, Digital Advisor and OCCM are not
+audited: Console models are generated per spec with no `model.py`, Digital Advisor models are flat
+modules, and OCCM has no models of its own.
 
 ---
 
