@@ -1691,7 +1691,7 @@ class TestUpgradeToV10:
         db.conn.commit()
         return db
 
-    def test_v9_database_gets_backfilled_traits_and_keeps_envelope(self, tmp_path: Path) -> None:
+    def test_v9_database_gets_backfilled_traits_and_clears_envelope(self, tmp_path: Path) -> None:
         db_path = tmp_path / "v9.db"
         db = self._make_v9_db(db_path)
 
@@ -1702,7 +1702,7 @@ class TestUpgradeToV10:
         )
         row = db.conn.execute("SELECT cluster_name, is_ha, is_cloud FROM clustertraits").fetchall()
         assert [tuple(r) for r in row] == [("c", 1, 1)]
-        assert db.conn.execute("SELECT count(*) FROM cluster_metadata").fetchone()[0] == 1
+        assert db.conn.execute("SELECT count(*) FROM cluster_metadata").fetchone()[0] == 0
         db.close()
 
     def test_upgrade_to_v10_is_idempotent(self, tmp_path: Path) -> None:
