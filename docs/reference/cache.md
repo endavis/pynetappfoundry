@@ -202,23 +202,18 @@ The cache is rebuild-tolerant: destructive migrations are allowed, and
 
 In addition to the `cache_version` stamped into each snapshot,
 `ClusterMetadataDB` tracks the **on-disk SQLite schema** version through the
-shared `SQLiteDB` base class. The current value is `SCHEMA_VERSION = 13`, and
+shared `SQLiteDB` base class. The current value is `SCHEMA_VERSION = 14`, and
 the DB applies the following upgrades on open:
 
 | DB schema | Migration | What it does |
 |-----------|-----------|--------------|
-| `v1` → `v2` | `_upgrade_to_v2` | Reads the old `metadata_json` blob, decomposes each cluster into per-model tables (ADR-0009), then drops the JSON column from the envelope table. |
+| `v1` → `v2` | `_upgrade_to_v2` | Drops the JSON column from the envelope table. The old `metadata_json` blob is not read (it failed to parse with the current models and v4 discarded the data); the per-model tables (ADR-0009) come from the v14 reconciliation. |
 | `v2` → `v3` | `_upgrade_to_v3` | Drops the unused `_uuid_index` table. UUID resolution moved to the in-memory `CachedClusterMetadata.uuid_index` property, now deprecated (#1351; ADR-0005 is superseded by ADR-0032). |
 | `v3` → `v4` | `_upgrade_to_v4` | Drops and recreates every per-model table to switch column names from the old flat naming (`ip_address`) to the new nested-model layout (`ip` stored as JSON), per ADR-0011. The envelope is cleared so callers detect a missing snapshot and trigger a fresh collection. |
-| `v4` → `v5` | `_upgrade_to_v5` | Adds the `vm_name` column to the `cloudmetadata` table via idempotent `ALTER TABLE … ADD COLUMN` (additive-column path from ADR-0018). Introduced with PR #582. |
-| `v5` → `v6` | `_upgrade_to_v6` | No-op since v13. It created the `consoleinfo` table (ADR-0019, #713); v13 drops that table and this step no longer creates it. |
-| `v6` → `v7` | `_upgrade_to_v7` | Creates the `ontapsvmwebservice` table to back `storage.svm_web_services` (ADR-0021). Idempotent via `sqlite_master` check. Introduced with #866. |
-| `v7` → `v8` | `_upgrade_to_v8` | No-op since v13. It added the `folder` and `project` columns to `consoleinfo` (#734); v13 drops that table. |
-| `v8` → `v9` | `_upgrade_to_v9` | Reshapes `ontapexportpolicy` from rule-shaped (`index`, `clients`, `ro_rule`, ...) to policy-shaped (`id`, `name`, `svm`, `rules`): drops and recreates the table (ADR-0018 removed-column path) and clears the envelope. Idempotent via a `PRAGMA table_info` check for `id`. Run `nf cache cluster refresh` afterwards. Introduced with #956. |
-| `v9` → `v10` | `_upgrade_to_v10` | Creates the `clustertraits` table for `CachedClusterMetadata.cluster_traits` and backfills it from the `is_ha` / `is_cloud` columns of `clusterinfo` (ADR-0024). Idempotent: the table is created only if missing and only clusters without a row are copied. The envelope is kept, so no refresh is needed. Introduced with #967. |
-| `v10` → `v11` | `_upgrade_to_v11` | Drops the flat `clusterinfo` table, creates `ontapcluster` for the generated `OntapCluster`, and clears the envelope (ADR-0018 section 2: the old flat rows are not copied into the nested shape). Idempotent: the envelope is cleared only when a table was dropped or created. Run `nf cache cluster refresh` afterwards. Introduced with #967. |
-| `v11` → `v12` | `_upgrade_to_v12` | No-op since v13. It added the `connector` column to `consoleinfo` (#734); v13 drops that table. |
-| `v12` → `v13` | `_upgrade_to_v13` | Drops the `consoleinfo` table: `CachedClusterMetadata.console` was removed because nothing wrote or read it (the OCCM cache, ADR-0030, and the cluster resolver, ADR-0032, carry the Console data). Idempotent via a `sqlite_master` check; the envelope is cleared only when the table existed. Stored JSON with a `console` key still loads. Introduced with #1387. |
+| `v4` → `v13` | `_upgrade_to_v5` to `_upgrade_to_v13` | One documented no-op (`_schema_derived_noop`); the names stay so the step chain is unbroken. Each once hand-wrote one change to a generated table (`vm_name`, `ontapsvmwebservice`, `ontapexportpolicy`, `clustertraits`, `ontapcluster`, and the removed `consoleinfo`); v14 derives all of them from the models. |
+| `v13` → `v14` | `_upgrade_to_v14` | Runs `_reconcile_schema()` (below). The `clusterinfo` backfill into `clustertraits` that v10 did is not preserved: the envelope is cleared and clusters are refetched. Introduced with #1355. |
+
+`_reconcile_schema()` runs in one transaction and compares each generated table with the DDL the models produce: a missing table is created, a table that only lacks nullable columns gets them with `ALTER TABLE … ADD COLUMN`, any other difference (a removed, renamed or retyped column) drops and recreates the table, and a table the models no longer generate is dropped. The envelope is cleared only when something changed. A sha256 fingerprint of the generated DDL is stored in `_schema_fingerprint`; when it differs on open, the same reconciliation runs without a version bump, so a model change reaches existing databases. A failure raises `SchemaUpgradeError` and rolls back. The hand-written envelope table and the history, OCCM and AIQUM databases keep explicit migrations. See [ADR-0018](../decisions/0018-cache-schema-versioning-and-backward-compatibility-policy.md).
 
 !!! warning "v3 → v4 is destructive"
     The v4 migration deletes existing cached rows. After upgrading,
@@ -821,10 +816,12 @@ When modifying the cache schema, work through this checklist:
 5. **Document the change** in the
    [Snapshot schema version history](#snapshot-schema-version-history)
    table above.
-6. **Bump the SQLite schema version** (`ClusterMetadataDB.SCHEMA_VERSION`)
-   and add an `_upgrade_to_vN` method if the **on-disk column layout** has
-   to change. The v3 → v4 migration is the reference example for a
-   destructive recreate-and-clear migration.
+6. **The SQLite tables follow the models.** A change to the on-disk column
+   layout of a generated table needs no `_upgrade_to_vN`: the next open
+   reconciles it (`_reconcile_schema()`, see "SQLite database schema
+   versioning" above) and clears the envelope. Bump
+   `ClusterMetadataDB.SCHEMA_VERSION` and add a step only for the hand-written
+   envelope table or a transform that must keep data.
 7. **Update the collector** (API phase methods are in
    `src/pynetappfoundry/cache/_collector_api.py`, assembly in
    `src/pynetappfoundry/cache/collector.py`) if

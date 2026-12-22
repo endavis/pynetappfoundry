@@ -540,33 +540,31 @@ If you add a field to a Pydantic model stored in `CachedClusterMetadata`:
 
 1. **New databases**: Get the column automatically — `generate_table_ddl()`
    reads fields from the Pydantic model at import time.
-2. **Existing databases**: The column won't exist. You **must** add a schema
-   migration:
-   - Bump `SCHEMA_VERSION` in `src/pynetappfoundry/cache/db.py`
-   - Add an `_upgrade_to_vN()` method with
-     `ALTER TABLE <table> ADD COLUMN "<field>" <type>`
-   - Make it idempotent (check `PRAGMA table_info` first) — earlier
-     migration chains may recreate tables with the current DDL
-   - Add a test in `tests/unit/cache/test_db.py`
-   - Update any existing migration tests that assert the schema version
-3. **Table names**: Lowercased model class name (e.g., `CloudMetadata` →
+2. **Existing databases**: Nothing to write. On open,
+   `ClusterMetadataDB._reconcile_schema()` compares each table with what the
+   models generate and adds the missing nullable column with
+   `ALTER TABLE <table> ADD COLUMN "<field>" <type>`
+   ([ADR-0018](../decisions/0018-cache-schema-versioning-and-backward-compatibility-policy.md),
+   #1355). A stored fingerprint of the generated DDL triggers this even when
+   `SCHEMA_VERSION` is unchanged. The envelope is cleared, so each cluster is
+   refetched (`nf cache cluster refresh`).
+3. **Guard**: `tests/unit/cache/test_schema_reconcile.py` upgrades databases
+   built from the DDL of every historical version
+   (`tests/fixtures/cache_schema/v1.sql` to `v13.sql`) and must keep passing.
+   Never regenerate a fixture from the current code.
+4. **Table names**: Lowercased model class name (e.g., `CloudMetadata` →
    `cloudmetadata`)
 
 #### Removing or renaming a field on a cache model
 
 Per [ADR-0018](../decisions/0018-cache-schema-versioning-and-backward-compatibility-policy.md),
-the cache is rebuild-tolerant and deprecate-in-place is not the default —
-remove or rename a field by dropping and recreating the affected table(s)
-in a schema migration. Cached data for that table is lost on upgrade and
-the next `nf cache cluster refresh` repopulates it.
-
-1. Bump `SCHEMA_VERSION` in `src/pynetappfoundry/cache/db.py`.
-2. Add an `_upgrade_to_vN()` method that drops and recreates the affected
-   table(s) using the current DDL (the v3 → v4 migration is the reference
-   example for a destructive recreate). Clear the affected envelope row(s)
-   so collectors detect missing data and trigger a refresh.
-3. Add a test in `tests/unit/cache/test_db.py`.
-4. Update any existing migration tests that assert the schema version.
+the cache is rebuild-tolerant and deprecate-in-place is not the default.
+Remove or rename a field on the model; the next open drops and recreates the
+affected table (any difference other than a missing nullable column does) and
+clears the envelope, so cached data for that table is lost and the next
+`nf cache cluster refresh` repopulates it. No `_upgrade_to_vN()` is needed.
+Write a hand-written step and bump `SCHEMA_VERSION` only to preserve or
+transform data, or to change the hand-written envelope table.
 
 ---
 

@@ -1,12 +1,16 @@
 """SQLite database operations for cluster metadata cache.
 
-Schema v4 drops and recreates all per-model SQL tables because the
-nested-model refactoring (ADR-0011 / issue #444) changed column names
-from flat (``ip_address``) to nested sub-model attributes (``ip``
-serialised as JSON).  Cached data is lost on upgrade — a fresh
-collection is required.
+The per-model SQL tables are generated from the Pydantic models, so their
+migrations are derived too (#1355, ADR-0018): ``_reconcile_schema`` compares each
+table with what the models generate and creates, alters or recreates it.  A
+fingerprint of the generated DDL is stored, so a model change is reconciled on the
+next open even without a ``SCHEMA_VERSION`` bump.  Only the hand-written envelope
+table and the first steps keep explicit migrations.
 
 Previous versions:
+- v14: reconcile generated tables with the models; v5-v13 became no-op steps.
+- v4: dropped and recreated all per-model tables for nested-model columns
+  (ADR-0011 / issue #444); cached data was lost.
 - v3: removed unused ``_uuid_index`` table.
 - v2: decomposed ``CachedClusterMetadata`` into per-model SQL tables.
 - v1: single JSON blob.
@@ -15,6 +19,7 @@ Previous versions:
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import re
 import sqlite3
@@ -286,8 +291,8 @@ def _query_registry_subset(
 def schema_statements(registry: dict[str, TableSpec]) -> list[tuple[str, str]]:
     """Return the ``(name, DDL)`` statements ``_create_schema`` runs, in order.
 
-    Shared with the schema-snapshot guard (``tests/unit/cache/test_schema_snapshot.py``)
-    so the snapshot is built from exactly what a fresh database executes.
+    Shared with ``_schema_fingerprint`` so the fingerprint covers exactly what a fresh
+    database executes.
     """
     statements: list[tuple[str, str]] = [("cluster_metadata", ENVELOPE_DDL)]
     for spec in registry.values():
@@ -297,6 +302,49 @@ def schema_statements(registry: dict[str, TableSpec]) -> list[tuple[str, str]]:
         if spec.has_uuid:
             statements.append((f"{name}.uuid_index", generate_uuid_column_index_ddl(name)))
     return statements
+
+
+_FINGERPRINT_TABLE = "_schema_fingerprint"
+#: Tables the schema reconciliation never touches: the hand-written envelope and bookkeeping.
+_HAND_WRITTEN_TABLES = frozenset(
+    {"cluster_metadata", "_schema_version", _FINGERPRINT_TABLE, "sqlite_sequence"}
+)
+
+#: ``(name, type, notnull, default, primary_key)`` of one column, from ``PRAGMA table_info``.
+_Column = tuple[str, str, int, str | None, int]
+
+
+def _quote(identifier: str) -> str:
+    """Return *identifier* as a quoted SQL identifier."""
+    return '"' + identifier.replace('"', '""') + '"'
+
+
+def _table_columns(conn: sqlite3.Connection, table: str) -> set[_Column]:
+    """Return the columns of *table* as comparable tuples."""
+    return {
+        (str(r[1]), str(r[2]), int(r[3]), None if r[4] is None else str(r[4]), int(r[5]))
+        for r in conn.execute(f"PRAGMA table_info({_quote(table)})")
+    }
+
+
+def _only_missing_nullable(have: set[_Column], wanted: set[_Column]) -> bool:
+    """True if *have* differs from *wanted* only by nullable, non-key columns it lacks."""
+    return have <= wanted and all(c[2] == 0 and c[4] == 0 for c in wanted - have)
+
+
+def _column_ddl(column: _Column) -> str:
+    """Return the column definition for ``ALTER TABLE ... ADD COLUMN``."""
+    name, sql_type, _notnull, default, _pk = column
+    suffix = "" if default is None else f" DEFAULT {default}"
+    return f"{_quote(name)} {sql_type}{suffix}"
+
+
+def _schema_fingerprint(registry: dict[str, TableSpec]) -> str:
+    """Return a sha256 of every statement a fresh database runs."""
+    digest = hashlib.sha256()
+    for name, statement in schema_statements(registry):
+        digest.update(f"{name}\n{statement}\n".encode())
+    return digest.hexdigest()
 
 
 class ClusterMetadataDB(SQLiteDB):
@@ -312,7 +360,7 @@ class ClusterMetadataDB(SQLiteDB):
     for data safety and isolation.
     """
 
-    SCHEMA_VERSION: ClassVar[int] = 13
+    SCHEMA_VERSION: ClassVar[int] = 14
     REBUILDABLE: ClassVar[bool] = True
     TABLE_NAME: ClassVar[str] = "cluster_metadata"
 
@@ -368,12 +416,13 @@ class ClusterMetadataDB(SQLiteDB):
         """Create all tables for a fresh database at the current ``SCHEMA_VERSION``."""
         for _name, statement in schema_statements(self._registry):
             self.conn.execute(statement)
+        self._store_fingerprint()
 
     def _clear_envelope(self) -> None:
         """Delete every ``cluster_metadata`` envelope row.
 
-        Every migration that changes the schema (adds or reshapes a table or
-        column) calls this when it actually changed something, so
+        ``_reconcile_schema`` and any migration that changes the schema call
+        this when something actually changed, so
         ``has_entry`` is false and ``get`` returns ``None`` until the cluster
         is refetched.  Without it the envelope survives, ``has_entry`` stays
         true and ``get`` rebuilds a model from defaults as if it were cached.
@@ -387,35 +436,28 @@ class ClusterMetadataDB(SQLiteDB):
         self.conn.execute("DELETE FROM cluster_metadata")
 
     # ------------------------------------------------------------------
-    # Migration v1 → v2
+    # Migrations
+    #
+    # The generated per-model tables are not migrated by hand: ``_reconcile_schema``
+    # (step v14, and again on open whenever the models changed) compares each table
+    # with what the models generate.  Only the hand-written envelope table and the
+    # steps that must run before reconciliation stay explicit.
     # ------------------------------------------------------------------
 
     def _upgrade_to_v2(self) -> None:
-        """Migrate from v1 (JSON blob) to v2 (per-model tables)."""
-        # 1. Read all v1 data
-        cursor = self.conn.execute(
-            "SELECT cluster_name, cached_at, cache_version, metadata_json FROM cluster_metadata"
-        )
-        v1_rows = [dict(row) for row in cursor.fetchall()]
+        """Convert the v1 envelope (JSON blob) to the v2 envelope.
 
-        # 2. Create new model tables + uuid index
-        for spec in self._registry.values():
-            ddl = generate_table_ddl(spec.table_name, spec.model_class)
-            self.conn.execute(ddl)
-            self.conn.execute(generate_cluster_name_index_ddl(spec.table_name))
-            if spec.has_uuid:
-                self.conn.execute(generate_uuid_column_index_ddl(spec.table_name))
-
-        # 3. Migrate each cluster's data
-        from pynetappfoundry.cache._metadata import CachedClusterMetadata
-
-        for v1_row in v1_rows:
-            cluster_name = v1_row["cluster_name"]
-            metadata = CachedClusterMetadata.model_validate(json.loads(v1_row["metadata_json"]))
-            self._insert_model_data(cluster_name, metadata)
-
-        # 4. Recreate envelope table without metadata_json
-        #    (SQLite doesn't support DROP COLUMN before 3.35)
+        Drops the ``metadata_json`` column.  The v1 payload is not parsed: the
+        per-model tables are created by ``_reconcile_schema`` and v4 threw this data
+        away anyway.  Parsing it with the current models failed on a real v1 file
+        (its ``cloud`` field was a dict), so v2 only reshapes the envelope.
+        """
+        columns = {row[1] for row in self.conn.execute("PRAGMA table_info(cluster_metadata)")}
+        if "metadata_json" not in columns:
+            raise ValueError(
+                "cluster_metadata has no metadata_json column, so this is not a v1 cache file"
+            )
+        # SQLite doesn't support DROP COLUMN before 3.35, so rebuild the table.
         self.conn.execute("ALTER TABLE cluster_metadata RENAME TO _old_cluster_metadata")
         self.conn.execute(ENVELOPE_DDL)
         self.conn.execute(
@@ -424,17 +466,9 @@ class ClusterMetadataDB(SQLiteDB):
         )
         self.conn.execute("DROP TABLE _old_cluster_metadata")
 
-    # ------------------------------------------------------------------
-    # Migration v2 → v3
-    # ------------------------------------------------------------------
-
     def _upgrade_to_v3(self) -> None:
         """Remove the unused _uuid_index table (never queried in production)."""
         self.conn.execute("DROP TABLE IF EXISTS _uuid_index")
-
-    # ------------------------------------------------------------------
-    # Migration v3 → v4
-    # ------------------------------------------------------------------
 
     def _upgrade_to_v4(self) -> None:
         """Drop and recreate per-model tables for nested model columns.
@@ -445,212 +479,143 @@ class ClusterMetadataDB(SQLiteDB):
         tables, recreate them with the new schema, and clear the
         envelope table so collectors know a fresh run is needed.
         """
-        # Drop all existing model tables
         for spec in self._registry.values():
             self.conn.execute(f"DROP TABLE IF EXISTS {spec.table_name}")
-
-        # Recreate with new column definitions
         for spec in self._registry.values():
-            ddl = generate_table_ddl(spec.table_name, spec.model_class)
-            self.conn.execute(ddl)
+            self.conn.execute(generate_table_ddl(spec.table_name, spec.model_class))
             self.conn.execute(generate_cluster_name_index_ddl(spec.table_name))
             if spec.has_uuid:
                 self.conn.execute(generate_uuid_column_index_ddl(spec.table_name))
-
-        # Clear envelope so callers detect stale/missing cache
         self._clear_envelope()
 
-    # ------------------------------------------------------------------
-    # Migration v4 → v5
-    # ------------------------------------------------------------------
+    def _schema_derived_noop(self) -> None:
+        """No-op: the schema change this step once made is covered by ``_reconcile_schema``.
 
-    def _upgrade_to_v5(self) -> None:
-        """Add ``vm_name`` column to the cloudmetadata table.
-
-        PR #582 added ``vm_name`` as a derived field on ``CloudMetadata``.
-        Existing v4 databases lack this column, causing INSERT failures
-        on cache refresh.  The column check is idempotent: earlier
-        migrations may have recreated the table with the current DDL
-        (which already includes ``vm_name``).  The envelope is cleared only
-        when the column was added (#1330).
-        """
-        cursor = self.conn.execute("PRAGMA table_info(cloudmetadata)")
-        existing_cols = {row[1] for row in cursor.fetchall()}
-        if "vm_name" not in existing_cols:
-            self.conn.execute('ALTER TABLE cloudmetadata ADD COLUMN "vm_name" TEXT')
-            self._clear_envelope()
-
-    # ------------------------------------------------------------------
-    # Migration v5 → v6
-    # ------------------------------------------------------------------
-
-    def _upgrade_to_v6(self) -> None:
-        """No-op: the consoleinfo table this step created was removed in v13 (#1387).
-
-        v6 created ``consoleinfo`` for ``CachedClusterMetadata.console``
-        (#713, ADR-0019).  Nothing ever filled it, so v13 drops it and this step
-        no longer creates it; ``_upgrade_to_v13`` removes it from any database
-        that already has it.  The method stays so the step sequence is unbroken.
+        v5 to v13 each hand-wrote one change to a generated table (a column added, a
+        table created, reshaped or dropped, and a backfill).  Step v14 derives the
+        same result from the models for a database at any of those versions, so the
+        steps do nothing.  The names stay so the step sequence is unbroken
+        (``SQLiteDB._run_upgrades`` needs one method per version).  The data the
+        v10 backfill copied is not preserved: the envelope is cleared whenever a
+        table changes, so the cluster is refetched (ADR-0018).
         """
 
+    _upgrade_to_v5 = _schema_derived_noop
+    _upgrade_to_v6 = _schema_derived_noop
+    _upgrade_to_v7 = _schema_derived_noop
+    _upgrade_to_v8 = _schema_derived_noop
+    _upgrade_to_v9 = _schema_derived_noop
+    _upgrade_to_v10 = _schema_derived_noop
+    _upgrade_to_v11 = _schema_derived_noop
+    _upgrade_to_v12 = _schema_derived_noop
+    _upgrade_to_v13 = _schema_derived_noop
+
+    def _upgrade_to_v14(self) -> None:
+        """Reconcile every generated table with the models (#1355)."""
+        self._reconcile_schema()
+
     # ------------------------------------------------------------------
-    # Migration v6 → v7
+    # Schema reconciliation (generated tables)
     # ------------------------------------------------------------------
 
-    def _upgrade_to_v7(self) -> None:
-        """Create the ontapsvmwebservice table for SVM web services (#866).
+    def _init_db(self) -> None:
+        """Run the version migrations, then reconcile if the models changed.
 
-        v7 adds ``StorageInfo.svm_web_services``, collected through the
-        private CLI passthrough.  Existing v6 databases have no
-        ``ontapsvmwebservice`` table; create it via the same DDL generator
-        used in ``_create_schema``.  Idempotent via ``sqlite_master`` check; the
-        envelope is cleared only when the table was created (#1330).
+        A model change without a ``SCHEMA_VERSION`` bump changes the generated DDL
+        and so its fingerprint; the stored fingerprint then differs and the tables
+        are reconciled in one transaction.  Failures raise ``SchemaUpgradeError``.
         """
-        from pynetappfoundry.models.ontap.private.cli.vserver.services.web.model import (
-            OntapSvmWebService,
-        )
+        super()._init_db()
+        expected = _schema_fingerprint(self._registry)
+        if self._stored_fingerprint() == expected:
+            return
+        try:
+            with self._transaction():
+                if self._stored_fingerprint() != expected:
+                    self._reconcile_schema()
+        except Exception as e:
+            raise self._schema_error(
+                f"Failed to reconcile the cache schema with the models: {e}"
+            ) from e
 
+    def _stored_fingerprint(self) -> str | None:
+        """Return the stored schema fingerprint, or None if there is none."""
         cursor = self.conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='ontapsvmwebservice'"
+            "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+            (_FINGERPRINT_TABLE,),
         )
         if cursor.fetchone() is None:
-            self.conn.execute(generate_table_ddl("ontapsvmwebservice", OntapSvmWebService))
-            self.conn.execute(generate_cluster_name_index_ddl("ontapsvmwebservice"))
-            self._clear_envelope()
+            return None
+        row = self.conn.execute(f"SELECT fingerprint FROM {_FINGERPRINT_TABLE}").fetchone()
+        return None if row is None else str(row[0])
 
-    # ------------------------------------------------------------------
-    # Migration v7 → v8
-    # ------------------------------------------------------------------
-
-    def _upgrade_to_v8(self) -> None:
-        """No-op: the consoleinfo table this step altered was removed in v13 (#1387).
-
-        v8 added ``folder`` and ``project`` columns to ``consoleinfo`` (#734).
-        v13 drops the table, so there is nothing to alter; ``_upgrade_to_v13``
-        removes it from any database that already has it.
-        """
-
-    # ------------------------------------------------------------------
-    # Migration v8 → v9
-    # ------------------------------------------------------------------
-
-    def _upgrade_to_v9(self) -> None:
-        """Reshape the ontapexportpolicy table from rule-shaped to policy-shaped (#956).
-
-        v9 turns ``OntapExportPolicy`` into a policy record (``id``, ``name``,
-        ``svm``, ``rules``) instead of a rule.  Removed columns need a drop and
-        recreate (ADR-0018), and the envelope is cleared so callers refetch.
-        Idempotent: a no-op when the ``id`` column is already present.
-        """
-        cursor = self.conn.execute("PRAGMA table_info(ontapexportpolicy)")
-        existing_cols = {row[1] for row in cursor.fetchall()}
-        if "id" in existing_cols:
-            return
-        spec = next(s for s in self._registry.values() if s.table_name == "ontapexportpolicy")
-        self.conn.execute("DROP TABLE IF EXISTS ontapexportpolicy")
-        self.conn.execute(generate_table_ddl(spec.table_name, spec.model_class))
-        self.conn.execute(generate_cluster_name_index_ddl(spec.table_name))
-        self._clear_envelope()
-
-    # ------------------------------------------------------------------
-    # Migration v9 → v10
-    # ------------------------------------------------------------------
-
-    def _upgrade_to_v10(self) -> None:
-        """Create and backfill the clustertraits table (#967, ADR-0024).
-
-        v10 adds ``CachedClusterMetadata.cluster_traits``.  The table is
-        created if missing, then filled from the ``is_ha`` / ``is_cloud``
-        columns already stored in ``clusterinfo``, so cached clusters keep
-        their values without a refresh.  The envelope is then cleared when the
-        table was created, like every schema-changing step (#1330).
-        Idempotent: only clusters without a ``clustertraits`` row are copied.
-        """
-        from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
-
-        cursor = self.conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='clustertraits'"
+    def _store_fingerprint(self) -> None:
+        """Record the fingerprint of the schema the models generate."""
+        self.conn.execute(
+            f"CREATE TABLE IF NOT EXISTS {_FINGERPRINT_TABLE} (fingerprint TEXT NOT NULL)"
         )
-        created = cursor.fetchone() is None
-        if created:
-            self.conn.execute(generate_table_ddl("clustertraits", ClusterTraits))
-            self.conn.execute(generate_cluster_name_index_ddl("clustertraits"))
+        self.conn.execute(f"DELETE FROM {_FINGERPRINT_TABLE}")
+        self.conn.execute(
+            f"INSERT INTO {_FINGERPRINT_TABLE} (fingerprint) VALUES (?)",
+            (_schema_fingerprint(self._registry),),
+        )
 
-        info_cols = {row[1] for row in self.conn.execute("PRAGMA table_info(clusterinfo)")}
-        if {"cluster_name", "is_ha", "is_cloud"} <= info_cols:
-            self.conn.execute(
-                'INSERT INTO clustertraits (cluster_name, "is_ha", "is_cloud") '
-                'SELECT cluster_name, "is_ha", "is_cloud" FROM clusterinfo '
-                "WHERE cluster_name NOT IN (SELECT cluster_name FROM clustertraits)"
-            )
-        if created:
-            self._clear_envelope()
+    def _reconcile_schema(self) -> bool:
+        """Make every generated table match what the models generate.
 
-    # ------------------------------------------------------------------
-    # Migration v10 → v11
-    # ------------------------------------------------------------------
+        Run inside a transaction.  A missing table is created, a table that only
+        lacks nullable columns gets them with ``ALTER TABLE``, and any other
+        difference (a removed or retyped column, a new required column) drops and
+        recreates the table, as ADR-0018 allows for a rebuildable cache.  Tables
+        the models no longer generate are dropped.  The envelope is cleared only
+        when something changed, so ``has_entry`` is false and ``get`` returns
+        ``None`` until the cluster is refetched (#1330).  The hand-written
+        envelope and version tables are left alone.
 
-    def _upgrade_to_v11(self) -> None:
-        """Replace ``clusterinfo`` with the generated ``ontapcluster`` table (#967).
-
-        v11 turns ``CachedClusterMetadata.cluster`` into the nested
-        ``OntapCluster`` model (ADR-0024).  The flat ``clusterinfo`` rows are not
-        copied into the nested shape (ADR-0018 section 2): the table is dropped,
-        ``ontapcluster`` is created, and the envelope is cleared so callers
-        refetch (``nf cache cluster refresh``).  Idempotent: the envelope is cleared
-        only when this call dropped or created a table.
+        Returns:
+            True if any table was created, altered, recreated or dropped.
         """
-        from pynetappfoundry.models.ontap.cluster.model import OntapCluster
-
         changed = False
-        names = {
-            row[0]
-            for row in self.conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' "
-                "AND name IN ('clusterinfo', 'ontapcluster')"
-            )
-        }
-        if "clusterinfo" in names:
-            self.conn.execute("DROP TABLE clusterinfo")
-            changed = True
-        if "ontapcluster" not in names:
-            self.conn.execute(generate_table_ddl("ontapcluster", OntapCluster))
-            self.conn.execute(generate_cluster_name_index_ddl("ontapcluster"))
-            self.conn.execute(generate_uuid_column_index_ddl("ontapcluster"))
-            changed = True
+        scratch = sqlite3.connect(":memory:")
+        try:
+            existing = {
+                row[0]
+                for row in self.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+            }
+            for spec in self._registry.values():
+                name = spec.table_name
+                ddl = generate_table_ddl(name, spec.model_class)
+                if name not in existing:
+                    self.conn.execute(ddl)
+                    changed = True
+                else:
+                    scratch.execute(ddl)
+                    wanted = _table_columns(scratch, name)
+                    have = _table_columns(self.conn, name)
+                    if have != wanted:
+                        changed = True
+                        if _only_missing_nullable(have, wanted):
+                            for column in wanted - have:
+                                self.conn.execute(
+                                    f"ALTER TABLE {_quote(name)} ADD COLUMN {_column_ddl(column)}"
+                                )
+                        else:
+                            self.conn.execute(f"DROP TABLE {_quote(name)}")
+                            self.conn.execute(ddl)
+                self.conn.execute(generate_cluster_name_index_ddl(name))
+                if spec.has_uuid:
+                    self.conn.execute(generate_uuid_column_index_ddl(name))
+            wanted_tables = {spec.table_name for spec in self._registry.values()}
+            for orphan in sorted(existing - wanted_tables - _HAND_WRITTEN_TABLES):
+                if not orphan.startswith("sqlite_"):
+                    self.conn.execute(f"DROP TABLE {_quote(orphan)}")
+                    changed = True
+        finally:
+            scratch.close()
         if changed:
             self._clear_envelope()
-
-    # ------------------------------------------------------------------
-    # Migration v11 → v12
-    # ------------------------------------------------------------------
-
-    def _upgrade_to_v12(self) -> None:
-        """No-op: the consoleinfo table this step altered was removed in v13 (#1387).
-
-        v12 added the ``connector`` column to ``consoleinfo`` (#734).  v13 drops
-        the table, so there is nothing to alter; ``_upgrade_to_v13`` removes it
-        from any database that already has it.
-        """
-
-    # ------------------------------------------------------------------
-    # Migration v12 → v13
-    # ------------------------------------------------------------------
-
-    def _upgrade_to_v13(self) -> None:
-        """Drop the consoleinfo table (#1387).
-
-        v13 removes ``CachedClusterMetadata.console``: nothing wrote it and
-        nothing read it (the OCCM cache, ADR-0030, and the cluster resolver,
-        ADR-0032, carry the Console data).  Idempotent via ``sqlite_master``
-        check; the envelope is cleared only when the table existed (#1330).
-        """
-        cursor = self.conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='consoleinfo'"
-        )
-        if cursor.fetchone() is not None:
-            self.conn.execute("DROP TABLE consoleinfo")
-            self._clear_envelope()
+        self._store_fingerprint()
+        return changed
 
     # ------------------------------------------------------------------
     # Internal: decompose metadata into tables

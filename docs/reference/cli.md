@@ -1055,13 +1055,13 @@ The `account_roles` mapping associates AWS account IDs with SSO role names. Acco
 
 ### Cache Schema Changes
 
-When the cache schema is updated (e.g., new fields added):
+When the cache schema is updated (e.g., new fields added), the next command that opens the cache brings the tables in line with the models automatically ([ADR-0018](../decisions/0018-cache-schema-versioning-and-backward-compatibility-policy.md)):
 
-- **Existing cache data remains valid** - Pydantic fills in default values for new fields
-- **No clear required** - Old entries continue to work
-- **Refresh required for new data** - Run `nf cache cluster refresh <cluster>` to populate new fields
+- **Tables are updated on open** - a new field adds a column; a removed or changed field recreates its table
+- **Cached entries are cleared when the schema changed** - the cluster has no cached entry until it is refetched,, so commands that read the cache go live, where they support it, until it is refreshed
+- **Refresh to repopulate** - Run `nf cache cluster refresh <cluster>` (or `--all`)
 
-New fields will have empty/default values until the cluster is refreshed.
+A cache whose schema did not change keeps its entries.
 
 ## Environment Variables
 

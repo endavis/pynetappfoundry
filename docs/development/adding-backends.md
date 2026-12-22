@@ -550,9 +550,10 @@ When adding models for a new API type:
    generates `CREATE TABLE` statements from Pydantic model fields. New
    databases get tables automatically.
 
-2. **Existing databases need migrations.** If deploying against databases
-   that predate your models, bump `SCHEMA_VERSION` in `src/pynetappfoundry/cache/db.py` and
-   add an `_upgrade_to_vN()` migration method.
+2. **Existing databases are reconciled on open.** If deploying against
+   databases that predate your models, `ClusterMetadataDB._reconcile_schema()`
+   creates the missing tables and columns from your models; there is no
+   `_upgrade_to_vN()` to write (ADR-0018, #1355).
 
 3. **Table names** are the lowercased model class name (e.g.,
    `DiiStoragePool` becomes `diistoragepool`).

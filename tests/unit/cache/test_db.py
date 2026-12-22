@@ -1285,18 +1285,6 @@ class TestClusterMetadataDBMigrationV3:
         assert loaded is not None
         assert loaded.storage.svm_web_services == services
 
-    def test_upgrade_to_v7_is_idempotent(self, tmp_path: Path) -> None:
-        """Running the v7 step on a database that already has the table is a no-op."""
-        db = ClusterMetadataDB(db_path=tmp_path / "current.db")
-
-        db._upgrade_to_v7()
-
-        cursor = db.conn.execute(
-            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='ontapsvmwebservice'"
-        )
-        assert cursor.fetchone()[0] == 1
-        db.close()
-
     @staticmethod
     def _create_v7_db(db_path: Path) -> None:
         """Create a v7 database: every current table plus a legacy consoleinfo table."""
@@ -1433,21 +1421,6 @@ class TestClusterMetadataDBMigrationV3:
 
         assert loaded is not None
         assert loaded.protocols.nfs_export_policies == [policy]
-
-    def test_upgrade_to_v9_is_idempotent(self, tmp_path: Path) -> None:
-        """Running the v9 step on a current database changes nothing, envelope included."""
-        db = ClusterMetadataDB(db_path=tmp_path / "current.db")
-        db.conn.execute(
-            "INSERT INTO cluster_metadata (cluster_name, cached_at, cache_version) "
-            "VALUES ('c', '2026-01-01T00:00:00+00:00', '2.1')"
-        )
-
-        db._upgrade_to_v9()
-
-        columns = [row[1] for row in db.conn.execute("PRAGMA table_info(ontapexportpolicy)")]
-        assert {"id", "name", "rules", "svm"} <= set(columns)
-        assert db.conn.execute("SELECT count(*) FROM cluster_metadata").fetchone()[0] == 1
-        db.close()
 
     def test_fresh_db_has_policy_shaped_export_policy_table(self, tmp_path: Path) -> None:
         db = ClusterMetadataDB(db_path=tmp_path / "fresh.db")
@@ -1646,61 +1619,7 @@ class TestRealtimeAttrs:
 
 
 class TestUpgradeToV10:
-    """#967: v10 creates and backfills ``clustertraits`` from ``clusterinfo``."""
-
-    @staticmethod
-    def _make_v9_db(db_path: Path) -> ClusterMetadataDB:
-        """A database in the v9 shape: no clustertraits, a hand-written v9-era clusterinfo.
-
-        The v10 migration is then called directly on its connection, so the
-        later migrations (v11 drops ``clusterinfo``) do not run.
-        """
-        db = ClusterMetadataDB(db_path=db_path)
-        db.conn.execute("DROP TABLE IF EXISTS clustertraits")
-        db.conn.execute("DROP TABLE IF EXISTS ontapcluster")
-        db.conn.execute(
-            "CREATE TABLE clusterinfo ("
-            "    _row_id INTEGER PRIMARY KEY AUTOINCREMENT,"
-            "    cluster_name TEXT NOT NULL,"
-            "    cluster_uuid TEXT,"
-            "    ontap_version TEXT,"
-            "    is_ha INTEGER,"
-            "    is_cloud INTEGER"
-            ")"
-        )
-        db.conn.execute(
-            "INSERT INTO clusterinfo (cluster_name, is_ha, is_cloud) VALUES ('c', 1, 1)"
-        )
-        db.conn.execute(
-            "INSERT INTO cluster_metadata (cluster_name, cached_at, cache_version) "
-            "VALUES ('c', '2026-01-01T00:00:00+00:00', '2.1')"
-        )
-        db.conn.commit()
-        return db
-
-    def test_v9_database_gets_backfilled_traits_and_clears_envelope(self, tmp_path: Path) -> None:
-        db_path = tmp_path / "v9.db"
-        db = self._make_v9_db(db_path)
-
-        db._upgrade_to_v10()
-
-        assert db.conn.execute("SELECT version FROM _schema_version").fetchone()[0] == (
-            ClusterMetadataDB.SCHEMA_VERSION
-        )
-        row = db.conn.execute("SELECT cluster_name, is_ha, is_cloud FROM clustertraits").fetchall()
-        assert [tuple(r) for r in row] == [("c", 1, 1)]
-        assert db.conn.execute("SELECT count(*) FROM cluster_metadata").fetchone()[0] == 0
-        db.close()
-
-    def test_upgrade_to_v10_is_idempotent(self, tmp_path: Path) -> None:
-        db_path = tmp_path / "v9.db"
-        db = self._make_v9_db(db_path)
-        db._upgrade_to_v10()
-
-        db._upgrade_to_v10()
-
-        assert db.conn.execute("SELECT count(*) FROM clustertraits").fetchone()[0] == 1
-        db.close()
+    """#967: ``clustertraits`` is a generated table of the current schema."""
 
     def test_fresh_database_has_clustertraits_table(self, tmp_path: Path) -> None:
         db = ClusterMetadataDB(db_path=tmp_path / "fresh.db")
@@ -1771,15 +1690,6 @@ class TestUpgradeToV11:
         )
         db.close()
 
-    def test_upgrade_to_v11_is_idempotent(self, tmp_path: Path) -> None:
-        db = ClusterMetadataDB(db_path=tmp_path / "cur.db")
-        db.set("c", CachedClusterMetadata(cluster_name="c"))
-
-        db._upgrade_to_v11()
-
-        assert db.conn.execute("SELECT count(*) FROM cluster_metadata").fetchone()[0] == 1
-        db.close()
-
     def test_fresh_database_has_ontapcluster_and_clustertraits(self, tmp_path: Path) -> None:
         db = ClusterMetadataDB(db_path=tmp_path / "fresh.db")
         tables = self._tables(db)
@@ -1804,67 +1714,7 @@ class TestUpgradeToV11:
 
 
 class TestUpgradeToV13:
-    """#1387: v13 drops the unused ``consoleinfo`` table (``CachedClusterMetadata.console``)."""
-
-    @staticmethod
-    def _make_v12_db(db_path: Path) -> None:
-        from pynetappfoundry.cache.db_schema import (
-            ENVELOPE_DDL,
-            _ensure_registry,
-            generate_cluster_name_index_ddl,
-            generate_table_ddl,
-            generate_uuid_column_index_ddl,
-        )
-
-        conn = sqlite3.connect(db_path)
-        conn.execute(ENVELOPE_DDL)
-        conn.execute("CREATE TABLE _schema_version (version INTEGER NOT NULL)")
-        conn.execute("INSERT INTO _schema_version (version) VALUES (12)")
-        for spec in _ensure_registry().values():
-            conn.execute(generate_table_ddl(spec.table_name, spec.model_class))
-            conn.execute(generate_cluster_name_index_ddl(spec.table_name))
-            if spec.has_uuid:
-                conn.execute(generate_uuid_column_index_ddl(spec.table_name))
-        conn.execute(
-            "CREATE TABLE consoleinfo (cluster_name TEXT, organization TEXT, folder TEXT, "
-            "project TEXT, connector TEXT)"
-        )
-        conn.execute(
-            "INSERT INTO cluster_metadata (cluster_name, cached_at, cache_version) "
-            "VALUES ('old', '2026-01-01T00:00:00+00:00', '1')"
-        )
-        conn.commit()
-        conn.close()
-
-    @staticmethod
-    def _has_consoleinfo(db: ClusterMetadataDB) -> bool:
-        row = db.conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='consoleinfo'"
-        ).fetchone()
-        return row is not None
-
-    def test_v12_database_drops_consoleinfo_and_clears_envelope(self, tmp_path: Path) -> None:
-        db_path = tmp_path / "v12.db"
-        self._make_v12_db(db_path)
-
-        db = ClusterMetadataDB(db_path=db_path)
-
-        assert db._get_schema_version() == 13
-        assert ClusterMetadataDB.SCHEMA_VERSION == 13
-        assert self._has_consoleinfo(db) is False
-        assert db.has_entry("old") is False
-        db.close()
-
-    def test_upgrade_to_v13_without_the_table_keeps_the_envelope(self, tmp_path: Path) -> None:
-        db = ClusterMetadataDB(db_path=tmp_path / "current.db")
-        db.set("c", CachedClusterMetadata(cluster_name="c"))
-
-        db._upgrade_to_v13()
-        db._upgrade_to_v13()
-
-        assert self._has_consoleinfo(db) is False
-        assert db.has_entry("c") is True
-        db.close()
+    """#1387: ``CachedClusterMetadata.console`` is gone; old JSON with the key still loads."""
 
     def test_cached_cluster_metadata_has_no_console_field(self) -> None:
         assert "console" not in CachedClusterMetadata.model_fields
@@ -2241,82 +2091,6 @@ class TestQueryWithFiltersScope:
         assert [cast("OntapVolume", v).name for v in db.query_model("c2", "storage.volumes")] == [
             "vol2"
         ]
-
-
-class TestMigrationsMatchFreshSchema:
-    """Each upgrade step leaves the schema a fresh database has, byte for byte in names/types."""
-
-    @staticmethod
-    def _schema(db: ClusterMetadataDB) -> set[tuple[str, str, str]]:
-        return {
-            (r[0], r[1], r[2])
-            for r in db.conn.execute("SELECT type, name, tbl_name FROM sqlite_master")
-        }
-
-    @staticmethod
-    def _columns(db: ClusterMetadataDB, table: str) -> set[tuple[str, str]]:
-        return {(r[1], r[2]) for r in db.conn.execute(f"PRAGMA table_info({table})")}
-
-    @pytest.mark.parametrize(
-        ("step", "drop_sql", "table"),
-        [
-            ("_upgrade_to_v5", ["ALTER TABLE cloudmetadata DROP COLUMN vm_name"], "cloudmetadata"),
-            ("_upgrade_to_v7", ["DROP TABLE ontapsvmwebservice"], "ontapsvmwebservice"),
-            ("_upgrade_to_v10", ["DROP TABLE clustertraits"], "clustertraits"),
-            ("_upgrade_to_v11", ["DROP TABLE ontapcluster"], "ontapcluster"),
-        ],
-    )
-    def test_step_restores_what_it_owns(
-        self, tmp_path: Path, step: str, drop_sql: list[str], table: str
-    ) -> None:
-        fresh = ClusterMetadataDB(db_path=tmp_path / "fresh.db")
-        db = ClusterMetadataDB(db_path=tmp_path / "old.db")
-        for sql in drop_sql:
-            db.conn.execute(sql)
-        db.conn.commit()
-        assert self._schema(db) != self._schema(fresh) or self._columns(db, table) != (
-            self._columns(fresh, table)
-        )
-
-        getattr(db, step)()
-
-        assert self._schema(db) == self._schema(fresh)
-        assert self._columns(db, table) == self._columns(fresh, table)
-        fresh.close()
-        db.close()
-
-
-class TestUpgradeEdges:
-    """Edge inputs of the v10 and v11 steps."""
-
-    def test_v10_backfills_from_a_clusterinfo_with_exactly_the_needed_columns(
-        self, tmp_path: Path
-    ) -> None:
-        db = TestUpgradeToV10._make_v9_db(tmp_path / "v9.db")
-        db.conn.execute("DROP TABLE clusterinfo")
-        db.conn.execute(
-            "CREATE TABLE clusterinfo (cluster_name TEXT, is_ha INTEGER, is_cloud INTEGER)"
-        )
-        db.conn.execute("INSERT INTO clusterinfo VALUES ('c', 1, 0)")
-        db.conn.commit()
-
-        db._upgrade_to_v10()
-
-        rows = db.conn.execute("SELECT cluster_name, is_ha, is_cloud FROM clustertraits").fetchall()
-        assert [tuple(r) for r in rows] == [("c", 1, 0)]
-        db.close()
-
-    def test_v11_clears_envelope_when_it_only_drops_clusterinfo(self, tmp_path: Path) -> None:
-        db = ClusterMetadataDB(db_path=tmp_path / "both.db")  # has ontapcluster already
-        db.conn.execute("CREATE TABLE clusterinfo (cluster_name TEXT)")
-        _put_envelope(db, "c", "2026-01-01T00:00:00+00:00")
-
-        db._upgrade_to_v11()
-
-        tables = {r[0] for r in db.conn.execute("SELECT name FROM sqlite_master")}
-        assert "clusterinfo" not in tables
-        assert db.conn.execute("SELECT count(*) FROM cluster_metadata").fetchone()[0] == 0
-        db.close()
 
 
 def test_has_entry_reflects_the_envelope_row() -> None:
