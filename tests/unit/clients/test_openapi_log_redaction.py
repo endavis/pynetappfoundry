@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from pynetappfoundry.clients.openapi import APIWrapper, ResponseValidationError
+from pynetappfoundry.core.logging import set_verbose_logging
 from pynetappfoundry.core.models import ValidationConfig
 
 TOKEN = "tok-redaction-check"
@@ -222,10 +223,23 @@ def test_get_response_body_still_logged(
     things_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    with patch.object(things_wrapper.session, "request", return_value=_sentinel_response()):
-        things_wrapper.call_endpoint("/things", "GET")
+    set_verbose_logging(True)
+    try:
+        with patch.object(things_wrapper.session, "request", return_value=_sentinel_response()):
+            things_wrapper.call_endpoint("/things", "GET")
+    finally:
+        set_verbose_logging(False)
     assert "Response Text:" in caplog.text
     assert SENTINEL in caplog.text
+
+
+def test_get_response_body_not_logged_without_debug(
+    things_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    with patch.object(things_wrapper.session, "request", return_value=_sentinel_response()):
+        things_wrapper.call_endpoint("/things", "GET")
+    assert SENTINEL not in caplog.text
 
 
 @pytest.fixture

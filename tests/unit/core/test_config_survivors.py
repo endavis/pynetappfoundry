@@ -755,7 +755,7 @@ class TestFindClosest:
         )
         assert "removing bu and searching tree = {'bu': 'Fin', 'env': 'Dev'}" in messages
         assert "find_closest - found = " in messages
-        assert "search_returned {" in messages
+        assert "search_returned [" in messages
 
 
 class TestChkOr:

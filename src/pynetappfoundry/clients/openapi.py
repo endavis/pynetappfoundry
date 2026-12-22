@@ -24,6 +24,7 @@ from tenacity import (
 )
 from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
 
+from pynetappfoundry.core.logging import verbose_logging
 from pynetappfoundry.core.models import PaginationConfig, RetryConfig, ValidationConfig
 
 NextPageExtractor = Callable[[dict[str, Any]], str | None]
@@ -912,8 +913,13 @@ class APIWrapper:
         resp.raise_for_status()
 
         # Try JSON, else return text
-        if method == "GET":
+        if method == "GET" and verbose_logging():
             logging.debug(f"{self.log_prefix} {path} Response Text: {resp.text}")
+        elif method == "GET":
+            logging.debug(
+                f"{self.log_prefix} {path} Response: {len(resp.content)} bytes "
+                "(body not logged; use --debug)"
+            )
         else:
             logging.debug(
                 f"{self.log_prefix} {path} Response: {len(resp.content)} bytes "

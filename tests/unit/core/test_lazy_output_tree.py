@@ -60,7 +60,7 @@ def test_setup_logger_creates_the_directory_on_first_record(
 ) -> None:
     _, log_file = setup_logger("lazy-log")
     assert not (cwd / "data").exists()
-    logging.getLogger().debug("hello")
+    logging.getLogger().info("hello")
     assert log_file.exists()
     assert "hello" in log_file.read_text()
 
