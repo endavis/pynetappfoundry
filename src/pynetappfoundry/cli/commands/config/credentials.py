@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -68,7 +69,10 @@ def _encrypt_password(password: str, no_encrypt: bool, ctx: click.Context) -> st
         print_warning("SOPS is not installed. Password will be stored as plain text.")
         print_warning("Run 'nf config init-sops' to set up encryption.")
         if not click.confirm("Continue with plain text storage?", default=False):
-            ctx.exit(0)
+            raise CliError(
+                "Nothing was stored: the password was not encrypted and plain text was declined.",
+                hints=["Install sops and run 'nf config init-sops', or pass --no-encrypt."],
+            )
         return password
 
     try:
@@ -137,7 +141,7 @@ def _encrypt_setting_value(value: str) -> str:
         "Store one SOPS-encrypted setting as <file>.<field>, for example "
         "consoleapi.client_secret. Cannot be combined with --cluster, --type, "
         "--name, --user or --no-encrypt; the value is prompted (hidden) or "
-        "taken from --password. Only consoleapi.* accepts --scope."
+        "read with --password-stdin. Only consoleapi.* accepts --scope."
     ),
 )
 @click.option(
@@ -163,7 +167,16 @@ def _encrypt_setting_value(value: str) -> str:
 )
 @click.option(
     "--password",
-    help="Password or value (will prompt, hidden, if not provided).",
+    help=(
+        "Deprecated: the value is visible in the process list and shell history. "
+        "Use the hidden prompt (the default) or --password-stdin."
+    ),
+)
+@click.option(
+    "--password-stdin",
+    "password_stdin",
+    is_flag=True,
+    help="Read the password or value from one line of standard input instead of prompting.",
 )
 @click.option(
     "--no-encrypt",
@@ -177,7 +190,7 @@ def _encrypt_setting_value(value: str) -> str:
     help=(
         "Store the value as a Cloud Insights tenant's own read-write key (rw_enc on "
         "its data entry). Requires --type cloudinsights and --name; takes no --user. "
-        "The key is prompted (hidden) or taken from --password."
+        "The key is prompted (hidden) or read with --password-stdin."
     ),
 )
 @click.pass_context
@@ -190,6 +203,7 @@ def set_credential(
     scope: str | None,
     user: str | None,
     password: str | None,
+    password_stdin: bool,
     no_encrypt: bool,
     read_write: bool,
 ) -> None:
@@ -245,7 +259,18 @@ def set_credential(
         nf config set-credential --setting diiapi.api_rw_token
         nf config set-credential --setting digitaladvisorapi.refresh_token
         nf config set-credential --setting settings.smtp_password
+
+        # Read the value from standard input (never put it on the command line)
+        echo "$SECRET" | nf config set-credential --setting settings.smtp_password --password-stdin
     """
+    if password is not None and password_stdin:
+        raise CliError("--password and --password-stdin cannot be combined.")
+    if password is not None:
+        print_warning(
+            "--password is deprecated: the value is visible in the process list and shell "
+            "history. Use the hidden prompt or --password-stdin."
+        )
+    ctx.meta[_STDIN_META_KEY] = password_stdin
     if setting is not None:
         _check_setting_options(cluster, cred_type, obj_name, user, no_encrypt, read_write)
         _run_setting(ctx, setting, scope, password)
@@ -326,8 +351,20 @@ def _load_config(ctx: click.Context) -> tuple[Path, Config]:
     return config_path, config
 
 
+_STDIN_META_KEY = "nf_password_stdin"
+
+
 def _prompt_secret(label: str) -> str:
-    """Prompt for a hidden value, asking twice."""
+    """Return the secret: one line of standard input with --password-stdin, else a hidden prompt.
+
+    Raises:
+        CliError: If standard input holds no value.
+    """
+    if click.get_current_context().meta.get(_STDIN_META_KEY):
+        value = sys.stdin.readline().rstrip("\r\n")
+        if not value:
+            raise CliError("--password-stdin received no value on standard input.")
+        return value
     return str(click.prompt(label, hide_input=True, confirmation_prompt=True))
 
 

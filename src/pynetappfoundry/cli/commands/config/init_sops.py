@@ -161,21 +161,36 @@ def init_sops(ctx: click.Context, key_path: Path | None, force: bool) -> None:
             console.print("\nUse --force to generate a new keypair.")
         except SOPSError as e:
             print_error(f"Could not read existing key: {e}")
+            raise CliError(
+                f"The existing key at {key_path} could not be read; nothing was set up.",
+                hints=["Fix or remove the key file, or use --force to replace it."],
+            ) from e
         ctx.exit(0)
 
-    # Delete existing key file if force is used
+    # With --force, move the old key aside so a failed generation can put it back
+    backup: Path | None = None
     if force and key_path.exists():
-        key_path.unlink()
-        console.print(f"Removed existing key at {escape(str(key_path))}")
+        backup = key_path.with_name(key_path.name + ".replaced")
+        key_path.replace(backup)
 
     # Generate keypair
     try:
         console.print(f"Generating age keypair at {escape(str(key_path))}...")
         public_key, private_key_path = generate_age_keypair(key_path)
-    except AgeNotInstalledError as e:
-        raise CliError(str(e)) from e
-    except SOPSError as e:
+    except (AgeNotInstalledError, SOPSError) as e:
+        if backup is not None:
+            backup.replace(key_path)
+        if isinstance(e, AgeNotInstalledError):
+            raise CliError(str(e)) from e
         raise CliError(f"Failed to generate keypair: {e}") from e
+    except BaseException:
+        if backup is not None:
+            backup.replace(key_path)
+        raise
+
+    if backup is not None:
+        backup.unlink()
+        console.print(f"Removed existing key at {escape(str(key_path))}")
 
     print_success("Age keypair generated successfully!")
     console.print()
