@@ -129,7 +129,7 @@ The Issue contains the full discussion; the ADR summarizes the outcome.
 | [0002](0002-track-smb-client-impact-azure-maintenance.md) | Track SMB client impact during Azure maintenance | Accepted |
 | [0003](0003-use-base-sqlitedb-class-with-version-based-migrations.md) | Use base SQLiteDB class with version-based migrations | Accepted |
 | [0004](0004-declarative-field-mapping-framework.md) | Declarative field mapping framework for ONTAP collection | Accepted |
-| [0005](0005-uuid-index-for-cache-cross-references.md) | UUID index for cache cross-references | Accepted |
+| [0005](0005-uuid-index-for-cache-cross-references.md) | UUID index for cache cross-references | Superseded |
 | [0006](0006-generalize-field-mapping-for-multi-api.md) | Generalize field mapping framework for multi-API data collection | Accepted |
 | [0007](0007-url-tree-model-registry.md) | Deep URL-tree structure with automatic model and mapping discovery | Accepted |
 | [0008](0008-openapi-codegen-for-model-generation.md) | OpenAPI codegen for model and mapping generation | Accepted |
