@@ -13,6 +13,8 @@ from typing import Any
 
 import xlsxwriter
 
+from pynetappfoundry.core.fs import ensure_parent
+
 MAX_SHEET_NAME_LEN = 31
 _FORBIDDEN_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")
 
@@ -66,6 +68,7 @@ class ExcelWorkbook:
     """An xlsxwriter workbook that de-duplicates and truncates sheet names."""
 
     def __init__(self, path: str | Path) -> None:
+        ensure_parent(path)
         self.workbook = xlsxwriter.Workbook(
             str(path), {"strings_to_urls": False, "nan_inf_to_errors": True}
         )

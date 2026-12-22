@@ -7,6 +7,7 @@ import sqlite3
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from pynetappfoundry.core.fs import ensure_parent
 from pynetappfoundry.db.base import SQLiteDB, adapt_datetime, convert_datetime
 
 if TYPE_CHECKING:
@@ -60,6 +61,7 @@ class MetricDB(SQLiteDB):
             db_name: Name of the database file.
         """
         self.db_location = config.db_dir / db_name
+        ensure_parent(self.db_location)
         self.conn = sqlite3.connect(self.db_location, detect_types=sqlite3.PARSE_DECLTYPES)
         self.conn.row_factory = sqlite3.Row  # Enables dictionary-like access
         self._init_db()

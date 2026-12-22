@@ -6,6 +6,7 @@ import sqlite3
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from pynetappfoundry.core.fs import ensure_parent
 from pynetappfoundry.db.base import SQLiteDB, adapt_datetime
 
 if TYPE_CHECKING:
@@ -129,6 +130,7 @@ class AzEventsDB(SQLiteDB):
             db_name: Name of the database file.
         """
         db_location = config.db_dir / db_name
+        ensure_parent(db_location)
         self.conn = sqlite3.connect(db_location)
         self.conn.row_factory = sqlite3.Row  # Enables dictionary-like access
         self._init_db()

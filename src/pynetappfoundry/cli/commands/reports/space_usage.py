@@ -21,6 +21,7 @@ from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_error, print_info, print_success
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
 from pynetappfoundry.core.config import Config
+from pynetappfoundry.core.fs import ensure_parent
 from pynetappfoundry.core.models import ClusterConfig
 from pynetappfoundry.query import QuerySet
 from pynetappfoundry.utils.size import approximate_size_specific
@@ -82,6 +83,7 @@ class SpaceUsageReport:
         timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         self.filename = config.output_dir / f"space_usage_{timestamp}.xlsx"
 
+        ensure_parent(self.filename)
         self.workbook = xlsxwriter.Workbook(str(self.filename))
         self.totals_ws = self.workbook.add_worksheet("Totals")
         self.usage_ws = self.workbook.add_worksheet("Usage Breakdown")

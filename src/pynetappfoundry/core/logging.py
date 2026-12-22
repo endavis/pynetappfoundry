@@ -6,6 +6,20 @@ import logging
 import os
 from datetime import datetime
 from pathlib import Path
+from typing import Any
+
+from pynetappfoundry.core.fs import ensure_parent
+
+
+class _LazyDirFileHandler(logging.FileHandler):
+    """File handler that opens the file, and creates its directory, on first record."""
+
+    def __init__(self, filename: Path) -> None:
+        super().__init__(filename, delay=True)
+
+    def _open(self) -> Any:
+        ensure_parent(self.baseFilename)
+        return super()._open()
 
 
 def setup_logger(script_name: str) -> tuple[logging.Logger, Path]:
@@ -26,14 +40,13 @@ def setup_logger(script_name: str) -> tuple[logging.Logger, Path]:
     root_logger.setLevel(logging.DEBUG)
 
     log_dir = Path(os.getcwd()) / "data" / script_name / "logs"
-    os.makedirs(log_dir, exist_ok=True)
 
     # create a formatter
     formatter = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
 
     # add a file handler only - console output is handled by Rich
     log_file = log_dir / datetime.now().strftime(f"{script_name}_%Y-%m-%d_%H-%M-%S.log")
-    file_handler = logging.FileHandler(log_file)
+    file_handler = _LazyDirFileHandler(log_file)
     file_handler.setFormatter(formatter)
     file_handler.setLevel(logging.DEBUG)
     root_logger.addHandler(file_handler)
