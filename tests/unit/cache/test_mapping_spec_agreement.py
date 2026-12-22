@@ -8,6 +8,9 @@ mapping's ``response_shape`` and ``records_path`` fit it:
 - ``singleton``: the response is one object, not an array.
 - ``envelope`` with ``records_path=""``: the response is a bare array.
 - ``envelope`` with a path: the path names an array property of the response.
+
+It also checks the identifier (#1354): each part of ``identifier_field`` must resolve, through the
+mapping's own field declarations, to a property of the spec's record schema.
 """
 
 from __future__ import annotations
@@ -117,6 +120,51 @@ def check_mapping(mapping: TypeMapping) -> str | None:
     return None
 
 
+def _record_schema(mapping: TypeMapping) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """Return ``(spec, record schema)`` for ``mapping``, or ``None`` when it cannot be found."""
+    spec = _spec(mapping.api_type)
+    if spec is None or mapping.response_shape == "computed":
+        return None
+    endpoint = mapping.api_endpoint.split("?", 1)[0]
+    endpoint = endpoint.removeprefix(_PATH_PREFIX.get(mapping.api_type, ""))
+    schema = _response_schema(spec, endpoint) if endpoint else None
+    if schema is None:
+        return None
+    if mapping.response_shape == "envelope" and mapping.records_path:
+        schema = _property_at(spec, schema, mapping.records_path) or {}
+    if schema.get("type") == "array":
+        schema = _resolve(spec, schema.get("items", {}))
+    return spec, schema
+
+
+def check_identifier(mapping: TypeMapping) -> str | None:
+    """Return why ``mapping.identifier_field`` is not a property of the spec's record.
+
+    The identifier is a model attribute; its response property is the ``api_path`` of the
+    field mapping with that ``cache_attr`` (the attribute itself when none is declared).
+    Returns ``None`` when there is no identifier, or the spec cannot be read.
+    """
+    declared = mapping.identifier_field
+    if declared is None:
+        return None
+    found = _record_schema(mapping)
+    if found is None:
+        return None
+    spec, record = found
+    by_attr = {f.cache_attr: f for f in mapping.fields}
+    parts = [declared] if isinstance(declared, str) else list(declared)
+    for part in parts:
+        field = by_attr.get(part)
+        api_path = (field.api_path if field is not None else None) or part
+        if _property_at(spec, record, api_path) is None:
+            props = sorted(record.get("properties", {}))[:8]
+            return (
+                f"identifier {part!r} (response property {api_path!r}) is not in the spec "
+                f"record (properties: {props})"
+            )
+    return None
+
+
 def _all_mappings() -> dict[str, TypeMapping]:
     return model_registry.mappings
 
@@ -133,6 +181,43 @@ def test_every_mapping_agrees_with_its_spec() -> None:
         if name not in _UNVERIFIABLE and (reason := check_mapping(m)) is not None
     }
     assert mismatches == {}
+
+
+def test_every_identifier_is_a_spec_property() -> None:
+    """``get(id=...)`` filters on the identifier: a name the record lacks never matches."""
+    mismatches = {
+        name: reason
+        for name, m in _all_mappings().items()
+        if name not in _UNVERIFIABLE and (reason := check_identifier(m)) is not None
+    }
+    assert mismatches == {}
+
+
+def test_identifier_check_covers_every_api() -> None:
+    """Each API with a spec has mappings whose identifier was actually checked."""
+    checked: set[str] = set()
+    for name, m in _all_mappings().items():
+        if name not in _UNVERIFIABLE and m.identifier_field is not None:
+            assert _record_schema(m) is not None, name
+            checked.add(m.api_type)
+    assert {"ontap", "aiqum", "dii", "occm"} <= checked
+
+
+def test_identifier_check_flags_a_name_the_record_lacks() -> None:
+    mapping = _all_mappings()["DiiUsersresponse"]
+    assert check_identifier(mapping) is None
+    broken = TypeMapping(
+        name=mapping.name,
+        model_class=mapping.model_class,
+        api_endpoint=mapping.api_endpoint,
+        api_type="dii",
+        records_path=mapping.records_path,
+        identifier_field="userId",
+        fields=mapping.fields,
+    )
+    reason = check_identifier(broken)
+    assert reason is not None
+    assert "userId" in reason
 
 
 def test_unverifiable_allow_list_is_not_stale() -> None:

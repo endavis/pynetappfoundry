@@ -14,7 +14,7 @@ DIIINVITESRESPONSE_MAPPING = TypeMapping(
     model_class=DiiInvitesresponse,
     api_endpoint="/users/invites",
     api_type="dii",
-    identifier_field="inviteId",
+    identifier_field="id",
     records_path="invites",
     fields=(
         FieldMapping(

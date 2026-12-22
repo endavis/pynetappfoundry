@@ -76,6 +76,14 @@ _IDENTIFIER_FIELD_OVERRIDES: dict[str, str] = {
     "/snapmirror/relationships/{relationship.uuid}/transfers": "uuid",
     "/storage/volumes/{volume.uuid}/snapshots": "uuid",
     "/svm/migrations/{svm_migration.uuid}/volumes": "volume.uuid",
+    # The path parameter's name is not a response property; the record carries ``id`` or
+    # ``name`` instead (#1354).  ``test_mapping_spec_agreement`` checks every identifier.
+    "/collector/datasources": "id",
+    "/collector/datasource_types": "id",
+    "/collector/datasourceTypes": "id",
+    "/users": "id",
+    "/users/invites": "id",
+    "/storage/snaplock/event-retention/policies": "name",
 }
 """Identifier field per API path, applied in :func:`generate_mapping`.
 

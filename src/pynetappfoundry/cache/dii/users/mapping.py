@@ -11,7 +11,7 @@ DIIUSERSRESPONSE_MAPPING = TypeMapping(
     model_class=DiiUsersresponse,
     api_endpoint="/users",
     api_type="dii",
-    identifier_field="userId",
+    identifier_field="id",
     records_path="users",
     fields=(
         FieldMapping(
