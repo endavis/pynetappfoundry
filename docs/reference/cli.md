@@ -226,7 +226,7 @@ the ONTAP CLI path per cluster (Azure and GCP always use the CLI path); see [Rep
 `inventory` writes every node: the first two in the fixed `Node-1`/`Node-2` columns, further nodes in
 `Node-3 Name`, `Node3 IP` and `Node 3 Serial` columns added after the last fixed column. `Type` is
 `CVO` or `CVO HA` for cloud clusters, `ONTAP Select` or `On-prem FAS`/`AFF`/`ASA` when the node model
-says so, and `Unknown` otherwise.
+says so (ONTAP Select models start with `FDvM`), and `Unknown` otherwise.
 
 `space-usage` totals every provider found (Azure and AWS first, then GCP, on-prem and any other).
 `Cluster Type` comes from the node model or serial: `CVO` or `CVO HA` for cloud nodes, `On-prem` or

@@ -83,6 +83,8 @@ doit spec_fetch --api=ontap --host=10.0.0.1 --username=admin --no-verify
 
 Every API is fetched over https and the certificate is verified. Neither the password nor the DII API key is a command-line argument: set `NF_SPEC_FETCH_PASSWORD` (ONTAP, AIQUM, OCCM) or `NF_SPEC_FETCH_API_KEY` (DII) in the shell, or leave it unset and type it at the prompt when run from a terminal. Without either, the task stops with an error. `--no-verify` skips only the certificate check. `--insecure-http` (OCCM only) is a separate opt-in that fetches over unencrypted http and prints a warning.
 
+The check includes the host name, so pass `--host` a name that is in the certificate. An IP address fails with a name mismatch unless the certificate lists it, which an OCCM connector's may not.
+
 ```bash
 export NF_SPEC_FETCH_PASSWORD=...   # or omit it to be prompted
 doit spec_fetch --api=ontap --host=10.0.0.1 --username=admin
