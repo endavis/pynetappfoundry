@@ -228,6 +228,7 @@ exclude = [
   "^tests/agent_roster\\.py$",
   "^tests/doc_scan\\.py$",
   "^tests/hook_loader\\.py$",
+  "^tests/skill_doc\\.py$",
   "^tests/test_merge_pr_skill\\.py$",
 ]
 
@@ -256,6 +257,7 @@ module = [
     "repo_settings",
     "settings",
     "setup_repo",
+    "three_way",
     "utils",
 ]
 ignore_missing_imports = true
@@ -266,9 +268,8 @@ minversion = "8.0"
 # Disabled runs ignore them, so they apply only when a benchmark run adds --benchmark-enable.
 addopts = "--strict-config --strict-markers --benchmark-disable --benchmark-disable-gc --benchmark-warmup=on"
 testpaths = ["tests"]
-# Project divergence: upstream has no tests/__init__.py, so pytest puts tests/ on
-# sys.path and template tests import tests/agent_roster.py as a top-level module.
-# Here tests/ is a package, so it is listed explicitly (#827).
+# "tests" lets the test files import the shared helpers (tests/agent_roster.py) by bare
+# name; with a tests/__init__.py, pytest's rootdir insertion no longer provides that (#1448).
 pythonpath = [".", "tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
@@ -490,9 +491,13 @@ version_provider = "scm"
 update_changelog_on_bump = true
 major_version_zero = true
 merge_prerelease = true
-bump_pattern = "^(feat|fix|refactor|perf)"
-bump_map = { "feat" = "MINOR", "fix" = "PATCH", "refactor" = "PATCH", "perf" = "PATCH" }
 change_type_order = ["BREAKING CHANGE", "feat", "fix", "refactor", "perf"]
+
+[tool.pyproject-fmt]
+# Keep the classifiers declared above. Without this, pyproject-fmt adds a
+# classifier for the newest Python it knows, which can be one the project
+# does not support yet (#1418).
+generate_python_version_classifiers = false
 
 [tool.pyproject-template.doit-naming]
 # Project doit targets (#1230): the Console OpenAPI/codegen tasks, the

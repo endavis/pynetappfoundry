@@ -81,11 +81,12 @@ repos:
         stages: [pre-commit]
 
       # Type checking (uses project's mypy version)
-      # Scope matches `doit code_type_check` and the template's own scope
-      # (src/ tools/ tests/), so the hook cannot pass code CI would reject (#829).
+      # Runs the doit task so the scope has one definition. A literal path list
+      # here named bootstrap.py, which cleanup deletes, and mypy exits 2 on a
+      # missing file (#1407); the task treats it as optional.
       - id: mypy
         name: mypy
-        entry: uv run mypy src/ tools/ tests/
+        entry: uv run doit code_type_check
         language: system
         types: [python]
         pass_filenames: false
