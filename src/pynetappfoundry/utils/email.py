@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import ssl
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from pathlib import Path
@@ -43,7 +44,9 @@ def send_email(
     smtp_port = smtp_settings.port
     smtp_user = smtp_settings.user
     smtp_password = smtp_settings.password.get_secret_value()
-    auth = smtp_settings.auth
+    use_auth = str(smtp_settings.auth).strip().lower() in {"true", "1", "yes", "on"}
+    tls_mode = smtp_settings.tls
+    timeout = smtp_settings.timeout
 
     if not mailto:
         logging.error(f"{_file_name} : No To Email address specified")
@@ -64,8 +67,20 @@ def send_email(
 
     # Send the email
     try:
-        server = smtplib.SMTP(smtp_server, smtp_port)
-        if auth == "True":
+        if tls_mode == "none" and (use_auth or smtp_password):
+            raise ValueError(
+                "Refusing to send SMTP credentials without TLS; set tls to 'starttls' or 'ssl'"
+            )
+        context = ssl.create_default_context()
+        if tls_mode == "ssl":
+            server: smtplib.SMTP = smtplib.SMTP_SSL(
+                smtp_server, smtp_port, timeout=timeout, context=context
+            )
+        else:
+            server = smtplib.SMTP(smtp_server, smtp_port, timeout=timeout)
+            if tls_mode == "starttls":
+                server.starttls(context=context)
+        if use_auth:
             server.login(smtp_user, smtp_password)
         server.sendmail(mailfrom, mailto, msg.as_string())
         server.quit()

@@ -17,6 +17,8 @@ password = "some_password"
 # password = "SOPS[...]"  # encrypted value, written by: nf config set-credential --setting settings.smtp_password
 auth = "False"
 port = 25
+# tls: "starttls" (default), "ssl" (implicit TLS, use port 465) or "none" (unauthenticated relay only)
+tls = "starttls"
 
 [licensing]
 mailfrom = "netapp-licensing@example.com"
