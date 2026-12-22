@@ -714,3 +714,200 @@ class TestSOPSIntegration:
         public_key, _ = age_keypair
         encrypted = encrypt_value("test", public_key)
         assert is_encrypted(encrypted) is True
+
+
+class TestSopsBehaviourContracts:
+    """Behaviour of the sops wrappers that callers and users rely on."""
+
+    def test_is_sops_installed_looks_for_sops(self) -> None:
+        def which(name: str) -> str | None:
+            return "/usr/bin/sops" if name == "sops" else None
+
+        with patch("pynetappfoundry.utils.sops.shutil.which", side_effect=which):
+            assert is_sops_installed() is True
+
+    @pytest.mark.parametrize("func", ["encrypt_value", "decrypt_value"])
+    def test_not_installed_message_guides_the_user(self, func: str) -> None:
+        from pynetappfoundry.utils import sops
+
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=False),
+            pytest.raises(SOPSNotInstalledError) as exc,
+        ):
+            getattr(sops, func)(*(["x", "age1abc"] if func == "encrypt_value" else ["x"]))
+        text = str(exc.value)
+        assert text.startswith("sops is not installed. Install it with: brew install sops (macOS)")
+        assert text.endswith("or see https://github.com/getsops/sops#installation")
+
+    def test_unknown_format_message_shows_a_short_prefix(self) -> None:
+        from pynetappfoundry.utils.sops import decrypt_value
+
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            pytest.raises(SOPSError) as exc,
+        ):
+            decrypt_value("abcdefghijklmnopqrstuvwxyz")
+        assert str(exc.value).endswith("got: abcdefghijklmnopqrst...")
+
+    def test_prefix_without_suffix_is_an_unknown_format(self) -> None:
+        from pynetappfoundry.utils.sops import decrypt_value
+
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            pytest.raises(SOPSError, match="Unknown encrypted value format"),
+        ):
+            decrypt_value("SOPS[abcd")
+
+    def test_suffix_without_prefix_is_an_unknown_format(self) -> None:
+        from pynetappfoundry.utils.sops import decrypt_value
+
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            pytest.raises(SOPSError, match="Unknown encrypted value format"),
+        ):
+            decrypt_value("abcd]")
+
+    def test_bad_base64_message(self) -> None:
+        from pynetappfoundry.utils.sops import decrypt_value
+
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            pytest.raises(SOPSError, match="Failed to decode SOPS value"),
+        ):
+            decrypt_value("SOPS[abcde]")
+
+    def test_decrypt_bad_json_message(self) -> None:
+        from pynetappfoundry.utils.sops import decrypt_value
+
+        completed = subprocess.CompletedProcess([], 0, stdout="nope", stderr="")
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            patch("pynetappfoundry.utils.sops.subprocess.run", return_value=completed),
+            pytest.raises(SOPSError) as exc,
+        ):
+            decrypt_value(_sops_blob())
+        assert str(exc.value) == "Failed to parse SOPS output"
+
+    def test_decrypt_wrong_shape_message(self) -> None:
+        from pynetappfoundry.utils.sops import decrypt_value
+
+        completed = subprocess.CompletedProcess([], 0, stdout="{}", stderr="")
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            patch("pynetappfoundry.utils.sops.subprocess.run", return_value=completed),
+            pytest.raises(SOPSError) as exc,
+        ):
+            decrypt_value(_sops_blob())
+        assert str(exc.value) == "Decrypted SOPS document does not hold a non-empty string 'value'"
+
+    def test_encrypt_bad_json_message(self) -> None:
+        from pynetappfoundry.utils.sops import encrypt_value
+
+        completed = subprocess.CompletedProcess([], 0, stdout="nope", stderr="")
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            patch("pynetappfoundry.utils.sops.subprocess.run", return_value=completed),
+            pytest.raises(SOPSError, match="Failed to parse SOPS output"),
+        ):
+            encrypt_value("secret", "age1abc")
+
+    def test_encrypt_command_and_cleanup(self) -> None:
+        import base64
+        import json
+
+        from pynetappfoundry.utils.sops import encrypt_value
+
+        seen: dict[str, object] = {}
+
+        def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            seen["cmd"] = cmd
+            seen["kwargs"] = kwargs
+            seen["input"] = Path(cmd[-1]).read_text(encoding="utf-8")
+            Path(cmd[-1]).unlink()  # the file may already be gone when cleanup runs
+            return subprocess.CompletedProcess(cmd, 0, stdout='{"sops": {}}', stderr="")
+
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            patch("pynetappfoundry.utils.sops.subprocess.run", side_effect=fake_run),
+        ):
+            out = encrypt_value("sécret", "age1abc")
+        cmd = seen["cmd"]
+        assert isinstance(cmd, list)
+        assert cmd[:-1] == [
+            "sops",
+            "--encrypt",
+            "--input-type",
+            "json",
+            "--output-type",
+            "json",
+            "--age",
+            "age1abc",
+        ]
+        assert json.loads(str(seen["input"])) == {"value": "sécret"}
+        kwargs = seen["kwargs"]
+        assert isinstance(kwargs, dict)
+        assert kwargs["capture_output"] is True
+        assert kwargs["text"] is True
+        assert kwargs["check"] is True
+        assert kwargs["encoding"] == "utf-8"
+        assert out.startswith(SOPS_PREFIX)
+        assert base64.b64decode(out[len(SOPS_PREFIX) : -len(SOPS_SUFFIX)]) == b'{"sops": {}}'
+
+    def test_decrypt_call_options_and_cleanup_of_missing_file(self) -> None:
+        from pynetappfoundry.utils.sops import decrypt_value
+
+        seen: dict[str, object] = {}
+
+        def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            seen["kwargs"] = kwargs
+            Path(cmd[-1]).unlink()  # the file may already be gone when cleanup runs
+            return subprocess.CompletedProcess(cmd, 0, stdout='{"value": "x"}', stderr="")
+
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            patch("pynetappfoundry.utils.sops.subprocess.run", side_effect=fake_run),
+        ):
+            assert decrypt_value(_sops_blob()) == "x"
+        kwargs = seen["kwargs"]
+        assert isinstance(kwargs, dict)
+        assert kwargs["capture_output"] is True
+        assert kwargs["text"] is True
+        assert kwargs["encoding"] == "utf-8"
+
+    def test_decrypt_passes_utf8_input_to_sops(self) -> None:
+        from pynetappfoundry.utils.sops import decrypt_value
+
+        seen: list[str] = []
+
+        def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            seen.append(Path(cmd[-1]).read_text(encoding="utf-8"))
+            return subprocess.CompletedProcess(cmd, 0, stdout='{"value": "x"}', stderr="")
+
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            patch("pynetappfoundry.utils.sops.subprocess.run", side_effect=fake_run),
+        ):
+            decrypt_value(_sops_blob('{"k": "é"}'.encode()))
+        assert seen == ['{"k": "é"}']
+
+    def test_public_key_keeps_everything_after_first_colon(self, tmp_path: Path) -> None:
+        key = tmp_path / "keys.txt"
+        key.write_text("# public key: age1abc:def:ghi\nAGE-SECRET-KEY-1\n", encoding="utf-8")
+        assert get_public_key_from_file(key) == "age1abc:def:ghi"
+
+    def test_generate_keypair_key_keeps_everything_after_first_colon(self, tmp_path: Path) -> None:
+        stderr = "Public key: age1abc:def:ghi\n"
+        completed = subprocess.CompletedProcess(["age-keygen"], 0, stdout="", stderr=stderr)
+        key_path = tmp_path / "key.txt"
+        key_path.write_text("x", encoding="utf-8")
+        with (
+            patch("pynetappfoundry.utils.sops.shutil.which", return_value="/usr/bin/x"),
+            patch("pynetappfoundry.utils.sops.subprocess.run", return_value=completed),
+        ):
+            public_key, _ = generate_age_keypair(key_path)
+        assert public_key == "age1abc:def:ghi"
+
+    def test_sops_config_is_written_in_block_style(self, tmp_path: Path) -> None:
+        path = tmp_path / ".sops.yaml"
+        create_sops_config(path, ["age1abc"])
+        assert "- age: age1abc\n" in path.read_text(encoding="utf-8")
