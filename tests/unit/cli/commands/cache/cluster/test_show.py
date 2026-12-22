@@ -244,7 +244,7 @@ base_api_path = "/api"
         """Choices are the stored sections: no licenses/ha, but license_packages etc."""
         assert "licenses" not in SECTION_CHOICES
         assert "ha" not in SECTION_CHOICES
-        for name in ("license_packages", "mediator", "protocols", "console", "cloud"):
+        for name in ("license_packages", "mediator", "protocols", "cloud"):
             assert name in SECTION_CHOICES
         for name in ("cluster_name", "cached_at", "cache_version"):
             assert name not in SECTION_CHOICES
@@ -255,7 +255,7 @@ base_api_path = "/api"
         assert set(SECTION_CHOICES) == set(CachedClusterMetadata.model_fields) - metadata
 
     @patch("pynetappfoundry.cli.commands.cache.cluster.show.ClusterMetadataDB")
-    @pytest.mark.parametrize("section", ["licenses", "ha"])
+    @pytest.mark.parametrize("section", ["licenses", "ha", "console"])
     def test_removed_section_is_rejected(
         self,
         mock_db_class: MagicMock,

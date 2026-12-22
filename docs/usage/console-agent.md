@@ -110,7 +110,7 @@ retried on 5xx or timeout. `ConsoleAPIClient.ops` holds the tenancy operations, 
 
 ## Connector for a cluster
 
-`ConsoleInfo.connector` caches the compact `Connector` (`pynetappfoundry.models.console_types.Connector`) of the Console agent that manages a cluster.
+The compact `Connector` (`pynetappfoundry.models.console_types.Connector`) describes the Console agent that manages a cluster. It is returned live and is not stored in the ONTAP cache (the `ConsoleInfo` cache field was removed in #1387).
 
 ```python
 connector = agent.get_connector()  # from about(); agent_id, version, system_id, ...
@@ -126,7 +126,7 @@ connector = console.find_connector("cluster-uuid")  # uses agent_ids from consol
 - `Console.find_connector(cluster_uuid, agent_ids=None)` queries the agents in order, stops at the first match, and returns `None` when none matches. Errors propagate: an agent ID the Console does not know, or an agent that cannot be reached, raises `requests.HTTPError` instead of being skipped, so keep `agent_ids` current.
 - Without an `agent_ids` argument it uses `agent_ids` from `consoleapi.toml` `[general]` (see [Config schema](../reference/config-schema.md#consoleapitoml)). With neither it raises `ValueError`, so a missing configuration is not mistaken for "no connector".
 - The agent ids are configured because the tenancy API lists none for a service token.
-- `Connector` keeps `agent_id`, `version`, `system_id`, `environment`, `agent_type` and `siteIdentifier.company` / `site`. `privateIp` and `siteIdentifier.host` are network addresses and are not kept, so they never reach the cache.
+- `Connector` keeps `agent_id`, `version`, `system_id`, `environment`, `agent_type` and `siteIdentifier.company` / `site`. `privateIp` and `siteIdentifier.host` are network addresses and are not kept, so they are never exposed.
 
 ## DataSource
 
@@ -230,7 +230,7 @@ subs = agent.list_marketplace_subscriptions()  # same, on one ConsoleAgentClient
 
 - `MarketplaceSubscription` (`pynetappfoundry.models.console_types.MarketplaceSubscription`) keeps `id`, `name`, `provider`, `active`, `contract`, `by_node_mode` and `eligible_cvo_packages`. The result is one flat list in aws, azure, gcp order; a missing `provider` is filled from the list the item came from.
 - Cloud account IDs (`cloudAccounts`) and the free-trial flags are not kept.
-- The method is org-scoped and not cached: a subscription is shared across clusters, so it is not a `ConsoleInfo` field (see [ADR-0019](../decisions/0019-console-runtime-client-architecture-org-scoped-access-and-per-token-type-wrapper-isolation.md#marketplace-subscriptions-875)).
+- The method is org-scoped and not cached: a subscription is shared across clusters, so it is not stored in the ONTAP cache (see [ADR-0019](../decisions/0019-console-runtime-client-architecture-org-scoped-access-and-per-token-type-wrapper-isolation.md#marketplace-subscriptions-875)).
 - Status, end date and entitlements come from the `dw` licenses subservice; see [Account subscriptions](#account-subscriptions).
 
 ## Account subscriptions

@@ -202,7 +202,7 @@ The cache is rebuild-tolerant: destructive migrations are allowed, and
 
 In addition to the `cache_version` stamped into each snapshot,
 `ClusterMetadataDB` tracks the **on-disk SQLite schema** version through the
-shared `SQLiteDB` base class. The current value is `SCHEMA_VERSION = 12`, and
+shared `SQLiteDB` base class. The current value is `SCHEMA_VERSION = 13`, and
 the DB applies the following upgrades on open:
 
 | DB schema | Migration | What it does |
@@ -211,13 +211,14 @@ the DB applies the following upgrades on open:
 | `v2` → `v3` | `_upgrade_to_v3` | Drops the unused `_uuid_index` table. UUID resolution moved to the in-memory `CachedClusterMetadata.uuid_index` property, now deprecated (#1351; ADR-0005 is superseded by ADR-0032). |
 | `v3` → `v4` | `_upgrade_to_v4` | Drops and recreates every per-model table to switch column names from the old flat naming (`ip_address`) to the new nested-model layout (`ip` stored as JSON), per ADR-0011. The envelope is cleared so callers detect a missing snapshot and trigger a fresh collection. |
 | `v4` → `v5` | `_upgrade_to_v5` | Adds the `vm_name` column to the `cloudmetadata` table via idempotent `ALTER TABLE … ADD COLUMN` (additive-column path from ADR-0018). Introduced with PR #582. |
-| `v5` → `v6` | `_upgrade_to_v6` | Creates the `consoleinfo` table to back `CachedClusterMetadata.console: ConsoleInfo` for cluster-scoped Console SaaS data (ADR-0019). Idempotent via `sqlite_master` check. Introduced with #713. |
+| `v5` → `v6` | `_upgrade_to_v6` | No-op since v13. It created the `consoleinfo` table (ADR-0019, #713); v13 drops that table and this step no longer creates it. |
 | `v6` → `v7` | `_upgrade_to_v7` | Creates the `ontapsvmwebservice` table to back `storage.svm_web_services` (ADR-0021). Idempotent via `sqlite_master` check. Introduced with #866. |
-| `v7` → `v8` | `_upgrade_to_v8` | Adds the `folder` and `project` columns to the `consoleinfo` table for `ConsoleInfo.folder` / `ConsoleInfo.project` via idempotent `ALTER TABLE … ADD COLUMN`. Introduced with #734. |
+| `v7` → `v8` | `_upgrade_to_v8` | No-op since v13. It added the `folder` and `project` columns to `consoleinfo` (#734); v13 drops that table. |
 | `v8` → `v9` | `_upgrade_to_v9` | Reshapes `ontapexportpolicy` from rule-shaped (`index`, `clients`, `ro_rule`, ...) to policy-shaped (`id`, `name`, `svm`, `rules`): drops and recreates the table (ADR-0018 removed-column path) and clears the envelope. Idempotent via a `PRAGMA table_info` check for `id`. Run `nf cache cluster refresh` afterwards. Introduced with #956. |
 | `v9` → `v10` | `_upgrade_to_v10` | Creates the `clustertraits` table for `CachedClusterMetadata.cluster_traits` and backfills it from the `is_ha` / `is_cloud` columns of `clusterinfo` (ADR-0024). Idempotent: the table is created only if missing and only clusters without a row are copied. The envelope is kept, so no refresh is needed. Introduced with #967. |
 | `v10` → `v11` | `_upgrade_to_v11` | Drops the flat `clusterinfo` table, creates `ontapcluster` for the generated `OntapCluster`, and clears the envelope (ADR-0018 section 2: the old flat rows are not copied into the nested shape). Idempotent: the envelope is cleared only when a table was dropped or created. Run `nf cache cluster refresh` afterwards. Introduced with #967. |
-| `v11` → `v12` | `_upgrade_to_v12` | Adds the `connector` column to the `consoleinfo` table for `ConsoleInfo.connector` via idempotent `ALTER TABLE … ADD COLUMN`. The envelope is kept. Introduced with #734. |
+| `v11` → `v12` | `_upgrade_to_v12` | No-op since v13. It added the `connector` column to `consoleinfo` (#734); v13 drops that table. |
+| `v12` → `v13` | `_upgrade_to_v13` | Drops the `consoleinfo` table: `CachedClusterMetadata.console` was removed because nothing wrote or read it (the OCCM cache, ADR-0030, and the cluster resolver, ADR-0032, carry the Console data). Idempotent via a `sqlite_master` check; the envelope is cleared only when the table existed. Stored JSON with a `console` key still loads. Introduced with #1387. |
 
 !!! warning "v3 → v4 is destructive"
     The v4 migration deletes existing cached rows. After upgrading,

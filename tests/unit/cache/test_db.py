@@ -1164,8 +1164,8 @@ class TestClusterMetadataDBMigrationV3:
 
         db.close()
 
-    def test_upgrade_v5_to_v6_creates_consoleinfo_table(self, tmp_path: Path) -> None:
-        """v5→v6 migration creates the consoleinfo table for ADR-0019 / #713."""
+    def test_upgrade_v5_does_not_create_consoleinfo_table(self, tmp_path: Path) -> None:
+        """v5 upgrades no longer create consoleinfo; v13 removed it (#1387)."""
         db_path = tmp_path / "v5.db"
         conn = sqlite3.connect(db_path)
 
@@ -1208,16 +1208,10 @@ class TestClusterMetadataDBMigrationV3:
         cursor = db.conn.execute("SELECT version FROM _schema_version")
         assert cursor.fetchone()[0] == ClusterMetadataDB.SCHEMA_VERSION
 
-        # Verify consoleinfo table exists with an organization column
         cursor = db.conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='consoleinfo'"
         )
-        assert cursor.fetchone() is not None
-
-        cursor = db.conn.execute("PRAGMA table_info(consoleinfo)")
-        columns = {row[1] for row in cursor.fetchall()}
-        assert "organization" in columns
-        assert "cluster_name" in columns
+        assert cursor.fetchone() is None
 
         db.close()
 
@@ -1305,7 +1299,7 @@ class TestClusterMetadataDBMigrationV3:
 
     @staticmethod
     def _create_v7_db(db_path: Path) -> None:
-        """Create a v7 database: consoleinfo without the folder/project columns."""
+        """Create a v7 database: every current table plus a legacy consoleinfo table."""
         from pynetappfoundry.cache.db_schema import (
             _ensure_registry,
             generate_cluster_name_index_ddl,
@@ -1328,14 +1322,13 @@ class TestClusterMetadataDBMigrationV3:
             conn.execute(generate_cluster_name_index_ddl(spec.table_name))
             if spec.has_uuid:
                 conn.execute(generate_uuid_column_index_ddl(spec.table_name))
-        # v7 had no folder/project columns — that's what v8 adds
-        conn.execute("ALTER TABLE consoleinfo DROP COLUMN folder")
-        conn.execute("ALTER TABLE consoleinfo DROP COLUMN project")
+        # v7 had a consoleinfo table without folder/project; v13 drops it (#1387)
+        conn.execute("CREATE TABLE consoleinfo (cluster_name TEXT, organization TEXT)")
         conn.commit()
         conn.close()
 
-    def test_upgrade_v7_to_v8_adds_console_folder_and_project(self, tmp_path: Path) -> None:
-        """v7→v8 migration adds the consoleinfo folder and project columns for #734."""
+    def test_upgrade_v7_drops_legacy_consoleinfo_table(self, tmp_path: Path) -> None:
+        """A v7 database reaches the current version without the consoleinfo table (#1387)."""
         db_path = tmp_path / "v7.db"
         self._create_v7_db(db_path)
 
@@ -1343,58 +1336,10 @@ class TestClusterMetadataDBMigrationV3:
 
         cursor = db.conn.execute("SELECT version FROM _schema_version")
         assert cursor.fetchone()[0] == ClusterMetadataDB.SCHEMA_VERSION
-
-        cursor = db.conn.execute("PRAGMA table_info(consoleinfo)")
-        columns = {row[1] for row in cursor.fetchall()}
-        assert {"organization", "folder", "project"} <= columns
-
-        db.close()
-
-    def test_upgrade_v7_to_v8_then_stores_folder_and_project(self, tmp_path: Path) -> None:
-        """A migrated v7 database stores and returns console.folder / console.project."""
-        from pynetappfoundry.cache._metadata import ConsoleInfo
-        from pynetappfoundry.models.console_types import Folder, Project
-
-        db_path = tmp_path / "v7.db"
-        self._create_v7_db(db_path)
-        folder = Folder.model_validate(
-            {"id": "f-1", "name": "F", "resourceClass": "tenancyv4", "resourceType": "folder"}
+        cursor = db.conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='consoleinfo'"
         )
-        project = Project.model_validate(
-            {
-                "id": "p-1",
-                "name": "P",
-                "resourceClass": "tenancyv4",
-                "resourceType": "project",
-                "parentId": "f-1",
-            }
-        )
-
-        db = ClusterMetadataDB(db_path=db_path)
-        db.set(
-            "test-cluster",
-            CachedClusterMetadata(
-                cluster_name="test-cluster",
-                console=ConsoleInfo(folder=folder, project=project),
-            ),
-        )
-        loaded = db.get("test-cluster")
-        db.close()
-
-        assert loaded is not None
-        assert loaded.console.folder == folder
-        assert loaded.console.project == project
-
-    def test_upgrade_to_v8_is_idempotent(self, tmp_path: Path) -> None:
-        """Running the v8 step on a database that already has the columns is a no-op."""
-        db = ClusterMetadataDB(db_path=tmp_path / "current.db")
-
-        db._upgrade_to_v8()
-
-        cursor = db.conn.execute("PRAGMA table_info(consoleinfo)")
-        names = [row[1] for row in cursor.fetchall()]
-        assert names.count("folder") == 1
-        assert names.count("project") == 1
+        assert cursor.fetchone() is None
         db.close()
 
     @staticmethod
@@ -1858,11 +1803,11 @@ class TestUpgradeToV11:
         assert loaded.cluster == cluster
 
 
-class TestUpgradeToV12:
-    """#734: ``ConsoleInfo.connector`` adds a column to ``consoleinfo``."""
+class TestUpgradeToV13:
+    """#1387: v13 drops the unused ``consoleinfo`` table (``CachedClusterMetadata.console``)."""
 
     @staticmethod
-    def _make_v11_db(db_path: Path) -> None:
+    def _make_v12_db(db_path: Path) -> None:
         from pynetappfoundry.cache.db_schema import (
             ENVELOPE_DDL,
             _ensure_registry,
@@ -1874,65 +1819,68 @@ class TestUpgradeToV12:
         conn = sqlite3.connect(db_path)
         conn.execute(ENVELOPE_DDL)
         conn.execute("CREATE TABLE _schema_version (version INTEGER NOT NULL)")
-        conn.execute("INSERT INTO _schema_version (version) VALUES (11)")
+        conn.execute("INSERT INTO _schema_version (version) VALUES (12)")
         for spec in _ensure_registry().values():
             conn.execute(generate_table_ddl(spec.table_name, spec.model_class))
             conn.execute(generate_cluster_name_index_ddl(spec.table_name))
             if spec.has_uuid:
                 conn.execute(generate_uuid_column_index_ddl(spec.table_name))
-        conn.execute("ALTER TABLE consoleinfo DROP COLUMN connector")
+        conn.execute(
+            "CREATE TABLE consoleinfo (cluster_name TEXT, organization TEXT, folder TEXT, "
+            "project TEXT, connector TEXT)"
+        )
+        conn.execute(
+            "INSERT INTO cluster_metadata (cluster_name, cached_at, cache_version) "
+            "VALUES ('old', '2026-01-01T00:00:00+00:00', '1')"
+        )
         conn.commit()
         conn.close()
 
-    def test_v11_database_gains_connector_column(self, tmp_path: Path) -> None:
-        db_path = tmp_path / "v11.db"
-        self._make_v11_db(db_path)
+    @staticmethod
+    def _has_consoleinfo(db: ClusterMetadataDB) -> bool:
+        row = db.conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='consoleinfo'"
+        ).fetchone()
+        return row is not None
+
+    def test_v12_database_drops_consoleinfo_and_clears_envelope(self, tmp_path: Path) -> None:
+        db_path = tmp_path / "v12.db"
+        self._make_v12_db(db_path)
 
         db = ClusterMetadataDB(db_path=db_path)
 
-        assert db.conn.execute("SELECT version FROM _schema_version").fetchone()[0] == (
-            ClusterMetadataDB.SCHEMA_VERSION
-        )
-        columns = {row[1] for row in db.conn.execute("PRAGMA table_info(consoleinfo)")}
-        assert "connector" in columns
+        assert db._get_schema_version() == 13
+        assert ClusterMetadataDB.SCHEMA_VERSION == 13
+        assert self._has_consoleinfo(db) is False
+        assert db.has_entry("old") is False
         db.close()
 
-    def test_migrated_database_stores_connector(self, tmp_path: Path) -> None:
-        from pynetappfoundry.cache._metadata import ConsoleInfo
-        from pynetappfoundry.models.console_types import Connector, ConnectorSiteIdentifier
-
-        db_path = tmp_path / "v11.db"
-        self._make_v11_db(db_path)
-        connector = Connector.model_validate(
-            {
-                "agent_id": "agent-placeholder-0001",
-                "version": "0.0.0-test",
-                "site_identifier": ConnectorSiteIdentifier(
-                    company="example-company", site="example-site"
-                ),
-            }
-        )
-
-        db = ClusterMetadataDB(db_path=db_path)
-        db.set(
-            "test-cluster",
-            CachedClusterMetadata(
-                cluster_name="test-cluster", console=ConsoleInfo(connector=connector)
-            ),
-        )
-        loaded = db.get("test-cluster")
-        db.close()
-
-        assert loaded is not None
-        assert loaded.console.connector == connector
-
-    def test_upgrade_to_v12_is_idempotent(self, tmp_path: Path) -> None:
+    def test_upgrade_to_v13_without_the_table_keeps_the_envelope(self, tmp_path: Path) -> None:
         db = ClusterMetadataDB(db_path=tmp_path / "current.db")
+        db.set("c", CachedClusterMetadata(cluster_name="c"))
 
-        db._upgrade_to_v12()
+        db._upgrade_to_v13()
+        db._upgrade_to_v13()
 
-        names = [row[1] for row in db.conn.execute("PRAGMA table_info(consoleinfo)")]
-        assert names.count("connector") == 1
+        assert self._has_consoleinfo(db) is False
+        assert db.has_entry("c") is True
+        db.close()
+
+    def test_cached_cluster_metadata_has_no_console_field(self) -> None:
+        assert "console" not in CachedClusterMetadata.model_fields
+
+    def test_stored_json_with_a_console_key_still_loads(self, tmp_path: Path) -> None:
+        """An old exported or history JSON with a ``console`` key is accepted (#1387)."""
+        db = ClusterMetadataDB(db_path=tmp_path / "c.db")
+        payload = CachedClusterMetadata(cluster_name="c").model_dump_json()
+        data = json.loads(payload)
+        data["console"] = {"organization": None, "connector": None}
+
+        db.import_json("c", json.dumps(data))
+
+        loaded = db.get("c")
+        assert loaded is not None
+        assert loaded.cluster_name == "c"
         db.close()
 
 
@@ -2313,19 +2261,9 @@ class TestMigrationsMatchFreshSchema:
         ("step", "drop_sql", "table"),
         [
             ("_upgrade_to_v5", ["ALTER TABLE cloudmetadata DROP COLUMN vm_name"], "cloudmetadata"),
-            ("_upgrade_to_v6", ["DROP TABLE consoleinfo"], "consoleinfo"),
             ("_upgrade_to_v7", ["DROP TABLE ontapsvmwebservice"], "ontapsvmwebservice"),
-            (
-                "_upgrade_to_v8",
-                [
-                    "ALTER TABLE consoleinfo DROP COLUMN folder",
-                    "ALTER TABLE consoleinfo DROP COLUMN project",
-                ],
-                "consoleinfo",
-            ),
             ("_upgrade_to_v10", ["DROP TABLE clustertraits"], "clustertraits"),
             ("_upgrade_to_v11", ["DROP TABLE ontapcluster"], "ontapcluster"),
-            ("_upgrade_to_v12", ["ALTER TABLE consoleinfo DROP COLUMN connector"], "consoleinfo"),
         ],
     )
     def test_step_restores_what_it_owns(

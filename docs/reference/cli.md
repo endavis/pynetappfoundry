@@ -854,7 +854,7 @@ nf cache cluster show
 nf cache cluster show cluster1
 
 # Show only a specific section (cloud, cluster, cluster_traits, nodes, network, storage,
-# license_packages, mediator, relationships, protocols or console); applies to JSON too
+# license_packages, mediator, relationships or protocols); applies to JSON too
 nf cache cluster show cluster1 -s nodes
 
 # Output cached data as JSON

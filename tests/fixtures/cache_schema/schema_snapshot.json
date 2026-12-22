@@ -1,5 +1,5 @@
 {
-  "schema_version": 12,
+  "schema_version": 13,
   "statements": {
     "cluster_metadata": [
       "CREATE TABLE cluster_metadata (",
@@ -963,20 +963,6 @@
     ],
     "ontaps3bucket.uuid_index": [
       "CREATE INDEX IF NOT EXISTS idx_ontaps3bucket_uuid ON ontaps3bucket (\"cluster_name\", \"uuid\")"
-    ],
-    "consoleinfo": [
-      "CREATE TABLE consoleinfo (",
-      "    cluster_name TEXT NOT NULL,",
-      "    _row_id INTEGER PRIMARY KEY AUTOINCREMENT,",
-      "    \"organization\" TEXT,",
-      "    \"folder\" TEXT,",
-      "    \"project\" TEXT,",
-      "    \"connector\" TEXT,",
-      "    _extra_json TEXT DEFAULT NULL",
-      ")"
-    ],
-    "consoleinfo.cluster_name_index": [
-      "CREATE INDEX IF NOT EXISTS idx_consoleinfo_cluster ON consoleinfo (\"cluster_name\")"
     ]
   }
 }

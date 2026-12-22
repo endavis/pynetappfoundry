@@ -26,7 +26,7 @@ Issue [#1097](https://github.com/endavis/pynetappfoundry/issues/1097) asks for o
 4. **Every instance and agent is returned.** All AIQUM instances and every agent and working environment mapping is searched and each hit returned, sorted, with the agent name and the scopes from [#1083](https://github.com/endavis/pynetappfoundry/issues/1083).
 5. **No file is created.** `ClusterResolver.from_config` opens only cache files that already exist, through the new `default_path` of each database class.
 6. **Reader.** `ClusterResolver.read` returns each source's cached data with `cached_at` and `is_stale`; age never filters. Both the ONTAP `CloudMetadata` and the OCCM cloud records are returned, neither is chosen here; the reports choose ([#1086](https://github.com/endavis/pynetappfoundry/issues/1086), [ADR-0033](0033-reports-read-cloud-details-from-the-occm-cache-first-with-a-whole-record-cli-fallback.md)).
-7. **Not links.** `clusterProperties.systemId` and `serialNumber` identify a system or a node, not the cluster. `ConsoleInfo.connector` in the ONTAP cache is written by nothing. The discovery `ConsoleWorkingEnvironment` has no cluster UUID or name.
+7. **Not links.** `clusterProperties.systemId` and `serialNumber` identify a system or a node, not the cluster. `ConsoleInfo.connector` in the ONTAP cache was never written by anything, and the `console` section was removed in [#1387](https://github.com/endavis/pynetappfoundry/issues/1387). The discovery `ConsoleWorkingEnvironment` has no cluster UUID or name.
 8. **Cache layer only.** The module reads the three cache databases and imports nothing from `pynetappfoundry.data` or `pynetappfoundry.clients`, so it cannot make a live call.
 
 ### Linking-key measurement (#1097, read-only, scrubbed)
