@@ -329,7 +329,7 @@ def test_get_user_scope_default_before_root(scoped: Config) -> None:
     assert scoped.get_user("clusters", "org1-nested") == ("org1-user", "org1-pass")
 
 
-def test_get_user_fields_fall_back_independently(
+def test_get_user_never_mixes_object_user_with_scope_password(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     files = {
@@ -339,10 +339,11 @@ def test_get_user_fields_fall_back_independently(
         "users.toml": '[clusters]\nuser = "root-user"\nenc = "root-pass"\n',
     }
     config = _load(tmp_path, monkeypatch, files)
-    assert config.get_user("clusters", "c") == ("obj-user", "scope-pass")
+    with pytest.raises(ConfigurationError, match="sets no 'enc'"):
+        config.get_user("clusters", "c")
 
 
-def test_get_user_scope_falls_back_to_root_for_missing_field(
+def test_get_user_scope_never_pairs_its_user_with_the_root_password(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     files = {
@@ -352,7 +353,8 @@ def test_get_user_scope_falls_back_to_root_for_missing_field(
         "users.toml": '[clusters]\nuser = "root-user"\nenc = "root-pass"\n',
     }
     config = _load(tmp_path, monkeypatch, files)
-    assert config.get_user("clusters", "c") == ("scope-user", "root-pass")
+    with pytest.raises(ConfigurationError, match=r"A/users\.toml"):
+        config.get_user("clusters", "c")
 
 
 def test_get_user_env_vars_still_win(scoped: Config, monkeypatch: pytest.MonkeyPatch) -> None:

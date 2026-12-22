@@ -127,7 +127,7 @@ Any other settings file in a scope (`settings.toml`, `ontapapi.toml`, `aiqumapi.
 
 A scope's settings are shared root defaults that the scope overrides:
 
-- **Credentials** (`get_user`, `get_secret`): environment variable, then the object's own entry, then the scope's `users.toml`, then the root `users.toml`. `user` and `enc` fall back independently. An object outside any scope never sees a scope's defaults.
+- **Credentials** (`get_user`, `get_secret`): environment variable, then the object's own entry, then the scope's `users.toml`, then the root `users.toml`. The first source that sets `user` or `enc` supplies both; a user name and a password are never taken from different sources, and a source that sets only one raises a configuration error. An object outside any scope never sees a scope's defaults.
 - **Other settings** (`get_setting(..., scope="Org1")`, `get_object_setting(data_type, name, *keys)`): the scope's file is read first and a path it does not set falls back to the root. An unknown scope raises `ConfigurationError` listing the scopes.
 
 ### The Console account of a scope
@@ -278,7 +278,7 @@ enc = "SOPS[...]"  # the refresh token, SOPS-encrypted (or plaintext)
 | `user` | string | Yes | Username for authentication |
 | `enc` | string | Yes | The password itself: a `SOPS[...]` value (recommended) or plain text. It is not base64-decoded |
 
-For `[console]`, `enc` holds the NetApp refresh token (not the client secret; store that with `nf config set-credential --setting consoleapi.client_secret`) and `user` is a display label that is never sent. SOPS values are decrypted, and the `NF_CONSOLE_USER` / `NF_CONSOLE_PASSWORD` environment variables override the file. Write the entry with `nf config set-credential --type console --user console`; the password prompt takes the refresh token. For a scope's `users.toml`, add `--scope Org1`.
+For `[console]`, `enc` holds the NetApp refresh token (not the client secret; store that with `nf config set-credential --setting consoleapi.client_secret`) and `user` is a display label that is never sent. SOPS values are decrypted, and the `NF_CONSOLE_USER` / `NF_CONSOLE_PASSWORD` environment variables override the file (set both). Write the entry with `nf config set-credential --type console --user console`; the password prompt takes the refresh token. For a scope's `users.toml`, add `--scope Org1`.
 
 **Note:** Individual resources can override these defaults by specifying `user` and `enc` in their data file entry.
 
@@ -800,7 +800,7 @@ Credentials are resolved in the following order (first found wins):
 3. **Scope defaults** - the object's [scope](#scopes) `users.toml` for the resource type (only for an object in a scope)
 4. **Default credentials** - the root `users.toml` defaults for the resource type
 
-`user` and `enc` fall back independently through steps 2 to 4. This applies to every inventory type (`clusters`, `aiqums`, `connectors`, `cloudinsights`, `azure`, `ibm`). Write an object's entry with `nf config set-credential --type <type> --name <object> --user <user>`; `--cluster NAME` is an alias for `--type clusters --name NAME`.
+The first of steps 2 to 4 that sets `user` or `enc` supplies both; a step that sets only one raises a configuration error, and `NF_<OBJECT>_USER` and `NF_<OBJECT>_PASSWORD` must be set together. This applies to every inventory type (`clusters`, `aiqums`, `connectors`, `cloudinsights`, `azure`, `ibm`). Write an object's entry with `nf config set-credential --type <type> --name <object> --user <user>`; `--cluster NAME` is an alias for `--type clusters --name NAME`.
 
 **Token-style secrets** (a Cloud Insights API token, which has no username) live in the same `enc` field, and `user` is only a label. A tenant's own read-write key is the separate `rw_enc` field on its data entry; it has no environment variable or `users.toml` fallback. They resolve in this order (first found wins):
 

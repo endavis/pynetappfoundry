@@ -475,7 +475,7 @@ class TestGetUser:
         assert "Using user from NF_MYOBJ_USER" in caplog.messages
         assert "Using password from NF_MYOBJ_PASSWORD" in caplog.messages
 
-    def test_env_password_alone_still_reads_the_object_user(
+    def test_env_password_alone_is_not_paired_with_the_object_user(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("NF_C1_PASSWORD", "env-pass")
@@ -486,9 +486,10 @@ class TestGetUser:
                 "users.toml": '[aiqums]\nuser = "default-user"\nenc = "default-pass"\n',
             },
         )
-        assert cfg.get_user("aiqums", "c1") == ("entry-user", "env-pass")
+        with pytest.raises(ConfigurationError, match="NF_C1_PASSWORD is set without NF_C1_USER"):
+            cfg.get_user("aiqums", "c1")
 
-    def test_env_user_alone_still_reads_the_object_password(
+    def test_env_user_alone_is_not_paired_with_the_object_password(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("NF_C1_USER", "env-user")
@@ -499,9 +500,10 @@ class TestGetUser:
                 "users.toml": '[aiqums]\nuser = "default-user"\nenc = "default-pass"\n',
             },
         )
-        assert cfg.get_user("aiqums", "c1") == ("env-user", "entry-pass")
+        with pytest.raises(ConfigurationError, match="NF_C1_USER is set without NF_C1_PASSWORD"):
+            cfg.get_user("aiqums", "c1")
 
-    def test_env_password_alone_still_reads_the_scope_user(
+    def test_env_password_alone_is_not_paired_with_the_scope_user(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("NF_SO1_PASSWORD", "env-pass")
@@ -514,7 +516,8 @@ class TestGetUser:
                 "users.toml": '[aiqums]\nuser = "root-user"\nenc = "root-pass"\n',
             },
         )
-        assert cfg.get_user("aiqums", "so1") == ("scope-user", "env-pass")
+        with pytest.raises(ConfigurationError, match="NF_SO1_PASSWORD is set without NF_SO1_USER"):
+            cfg.get_user("aiqums", "so1")
 
 
 # --- get_secret -----------------------------------------------------------------------
