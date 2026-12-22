@@ -9,6 +9,7 @@ import openpyxl
 from click.testing import CliRunner
 
 from pynetappfoundry.cli.commands.utils.sqlite_to_excel import sqlite_to_excel
+from tests.unit.cli._assertions import assert_cli_exit
 
 
 def _make_db(path: Path, tables: dict[str, str], rows: dict[str, list[tuple[object, ...]]]) -> None:
@@ -91,7 +92,7 @@ def test_awkward_table_names_all_exported(tmp_path: Path) -> None:
 def test_no_tables_fails(tmp_path: Path) -> None:
     sqlite3.connect(tmp_path / "t.db").close()
     result, _ = _convert(tmp_path)
-    assert result.exit_code != 0  # type: ignore[attr-defined]
+    assert_cli_exit(result, 1, "No tables found in database")
 
 
 def test_short_o_rejected(tmp_path: Path) -> None:
@@ -117,12 +118,14 @@ class TestSqliteToExcelExitCode:
     def test_empty_db_exits_nonzero(self, tmp_path: Path) -> None:
         db = tmp_path / "e.db"
         sqlite3.connect(db).close()
-        assert CliRunner().invoke(sqlite_to_excel, [str(db)]).exit_code != 0
+        assert_cli_exit(
+            CliRunner().invoke(sqlite_to_excel, [str(db)]), 1, "No tables found in database"
+        )
 
     def test_conversion_error_exits_nonzero(self, tmp_path: Path) -> None:
         db = tmp_path / "bad.db"
         db.write_text("not a database")
-        assert CliRunner().invoke(sqlite_to_excel, [str(db)]).exit_code != 0
+        assert_cli_exit(CliRunner().invoke(sqlite_to_excel, [str(db)]), 1, "file is not a database")
 
     def test_success_exits_zero(self, tmp_path: Path) -> None:
         db = tmp_path / "ok.db"

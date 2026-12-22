@@ -23,6 +23,7 @@ from pynetappfoundry.cli.commands.cache.cluster.inspect import (
 from pynetappfoundry.cli.main import nf
 from pynetappfoundry.models.ontap.storage.model import StorageInfo
 from pynetappfoundry.models.ontap.storage.volumes.model import OntapVolume
+from tests.unit.cli._assertions import assert_cli_exit
 
 
 class TestResolveCache:
@@ -722,4 +723,4 @@ base_api_path = "/api"
                 "badtype",
             ],
         )
-        assert result.exit_code != 0
+        assert_cli_exit(result, 2, "'badtype' is not one of")

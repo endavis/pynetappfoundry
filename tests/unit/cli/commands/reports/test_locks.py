@@ -17,6 +17,7 @@ from pynetappfoundry.models.ontap.protocols.locks.model import (
     OntapClientLockVolume,
 )
 from pynetappfoundry.utils.excel import ExcelWorkbook
+from tests.unit.cli._assertions import assert_cli_exit
 
 
 def _make_lock(
@@ -50,16 +51,16 @@ def _read(wb: ExcelWorkbook, tmp_path: Path, sheet: str) -> Any:
 
 
 @pytest.fixture
-def mock_config() -> MagicMock:
+def mock_config(tmp_path: Path) -> MagicMock:
     """Create a mock Config object."""
     config = MagicMock()
     config.get_user.return_value = ("admin", "password123")
-    config.output_dir = Path("/tmp/test_output")
+    config.output_dir = tmp_path
     config.get_ontap_api_settings.return_value = MagicMock(
         base_api_path="/api",
         timeout=30.0,
     )
-    config.get_schema_location.return_value = Path("/tmp/schema")
+    config.get_schema_location.return_value = tmp_path / "schema"
     return config
 
 
@@ -214,7 +215,7 @@ class TestLocksExitCode:
     """Exit-code behaviour of the locks command."""
 
     @staticmethod
-    def _run(results: list[bool]) -> Any:
+    def _run(results: list[bool], tmp_path: Path) -> Any:
         from click.testing import CliRunner
 
         from pynetappfoundry.cli.commands.reports.locks import locks
@@ -222,7 +223,7 @@ class TestLocksExitCode:
         clusters = {f"c{i}": {"ip": "1.1.1.1"} for i in range(len(results))}
         cfg = MagicMock()
         cfg.get_clusters.return_value = clusters
-        cfg.output_dir = Path("/tmp/test_output")
+        cfg.output_dir = tmp_path
         with (
             patch("pynetappfoundry.cli.decorators.Config", return_value=cfg),
             patch(
@@ -233,15 +234,19 @@ class TestLocksExitCode:
         ):
             return CliRunner().invoke(locks, ["--all"], obj={})
 
-    def test_all_clusters_fail_exits_one(self) -> None:
-        result = self._run([False, False])
-        assert result.exit_code == 1, result.output
-        assert "Locks report failed: could not read any cluster: c0, c1" in result.output
+    def test_all_clusters_fail_exits_one(self, tmp_path: Path) -> None:
+        assert_cli_exit(
+            self._run([False, False], tmp_path),
+            1,
+            "Locks report failed: could not read any cluster: c0, c1",
+        )
 
-    def test_partial_failure_exits_one(self) -> None:
-        result = self._run([False, True])
-        assert result.exit_code == 1, result.output
-        assert "Locks report incomplete: could not read 1 cluster(s): c0" in result.output
+    def test_partial_failure_exits_one(self, tmp_path: Path) -> None:
+        assert_cli_exit(
+            self._run([False, True], tmp_path),
+            1,
+            "Locks report incomplete: could not read 1 cluster(s): c0",
+        )
 
     def test_gather_returns_false_on_error(
         self, mock_config: MagicMock, sample_details: dict[str, Any], tmp_path: Path

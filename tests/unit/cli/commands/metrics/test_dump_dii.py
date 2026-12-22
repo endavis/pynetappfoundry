@@ -26,6 +26,7 @@ from pynetappfoundry.cli.commands.metrics.dump_dii import (
     _validate_and_clean,
 )
 from pynetappfoundry.cli.main import nf
+from tests.unit.cli._assertions import assert_cli_exit
 
 # ---------------------------------------------------------------------------
 # _compute_window
@@ -612,16 +613,14 @@ class TestTableNameValidation:
         table_name = "my_svm-my_vol"
         assert _TABLE_NAME_PATTERN.match(table_name) is not None
 
-    def test_create_table_raises_on_invalid_name(self) -> None:
+    def test_create_table_raises_on_invalid_name(self, tmp_path: Path) -> None:
         """MetricDB.create_table raises ValueError for names with illegal chars."""
-        from pathlib import Path
-
         from pynetappfoundry.db.metrics import MetricDB
 
         with patch("pynetappfoundry.db.metrics.sqlite3.connect") as mock_conn:
             mock_conn.return_value = MagicMock()
             mock_config = MagicMock()
-            mock_config.db_dir = Path("/tmp")
+            mock_config.db_dir = tmp_path
             db = MetricDB(mock_config, db_name="test.db")
 
         with pytest.raises(ValueError, match="Invalid table name"):
@@ -633,7 +632,7 @@ class TestDumpCommand:
 
     def test_source_is_required(self) -> None:
         result = CliRunner().invoke(nf, ["metrics", "dump", "--date", "2025-01-01"])
-        assert result.exit_code == 2
+        assert_cli_exit(result, 2, "Missing option '--source'")
 
     def test_unknown_source_is_rejected(self) -> None:
         result = CliRunner().invoke(

@@ -29,6 +29,9 @@ def _run(
     results: dict[str, list[_Result]],
 ) -> dict[str, Any]:
     """Run ``_fetch_live_groups`` with a fake DataSource keyed by model name."""
+    # Build the table registry before patching: building it calls the patched
+    # lookup, and a registry built under the patch loses its nested paths.
+    _ensure_registry()
     ds = MagicMock()
     ds.query.side_effect = lambda model_class, **_kw: iter(results.get(model_class.__name__, []))
     with (

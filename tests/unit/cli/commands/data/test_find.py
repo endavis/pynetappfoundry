@@ -11,6 +11,7 @@ from click.testing import CliRunner
 
 from pynetappfoundry.cli.main import nf
 from pynetappfoundry.models.ontap.cluster.nodes.model import OntapNodeResponse
+from tests.unit.cli._assertions import assert_cli_exit
 
 
 class TestCacheCheckCommand:
@@ -424,7 +425,7 @@ base_api_path = "/api"
             ],
         )
 
-        assert result.exit_code == 1
+        assert_cli_exit(result, 1, "node-01")
 
     @patch("pynetappfoundry.cli.commands.data.find._resolve_model_class")
     @patch("pynetappfoundry.cli.commands.data.find.ClusterMetadataDB")
@@ -518,7 +519,7 @@ base_api_path = "/api"
 
         # Click will parse "nodes" as cluster, and there's no MODEL.
         # This should trigger a Click missing argument error or our validation.
-        assert result.exit_code == 2
+        assert_cli_exit(result, 2, "Select clusters with --cluster")
 
     @patch("pynetappfoundry.cli.commands.data.find.DataSource")
     @patch("pynetappfoundry.cli.commands.data.find._resolve_model_class")

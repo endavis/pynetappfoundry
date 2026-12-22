@@ -97,15 +97,15 @@ class TestValidateIpPattern:
         _validate_ip_pattern("10.1.2.*")
 
     def test_invalid_raises(self) -> None:
-        with pytest.raises(click.BadParameter):
+        with pytest.raises(click.BadParameter, match="Invalid IP, glob, or CIDR"):
             _validate_ip_pattern("not-an-ip")
 
     def test_invalid_cidr_raises(self) -> None:
-        with pytest.raises(click.BadParameter):
+        with pytest.raises(click.BadParameter, match="Invalid IP, glob, or CIDR"):
             _validate_ip_pattern("10.1.2.0/99")
 
     def test_empty_raises(self) -> None:
-        with pytest.raises(click.BadParameter):
+        with pytest.raises(click.BadParameter, match="must not be empty"):
             _validate_ip_pattern("")
 
 

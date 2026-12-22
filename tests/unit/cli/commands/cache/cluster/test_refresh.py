@@ -185,10 +185,11 @@ enc = "cGFzc3dvcmQ="
         mock_api_class: MagicMock,
         runner: CliRunner,
         mock_config_dir: Path,
+        tmp_path: Path,
     ) -> None:
         """Test refreshing with verbose flag."""
         # Setup mocks
-        mock_setup_logger.return_value = (MagicMock(), Path("/tmp/test.log"))
+        mock_setup_logger.return_value = (MagicMock(), tmp_path / "test.log")
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
 
@@ -231,9 +232,10 @@ enc = "cGFzc3dvcmQ="
         mock_api_class: MagicMock,
         runner: CliRunner,
         mock_config_dir: Path,
+        tmp_path: Path,
     ) -> None:
         """Test that file logging is always configured (with or without -v)."""
-        mock_setup_logger.return_value = (MagicMock(), Path("/tmp/test.log"))
+        mock_setup_logger.return_value = (MagicMock(), tmp_path / "test.log")
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
 
@@ -264,28 +266,35 @@ enc = "cGFzc3dvcmQ="
     @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
     @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
     @patch("pynetappfoundry.cache.refresher.MetadataCollector")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
     @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
     @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.setup_logger")
     def test_refresh_displays_log_path(
         self,
         mock_setup_logger: MagicMock,
         mock_db_class: MagicMock,
+        mock_history_db_class: MagicMock,
         mock_collector_class: MagicMock,
         mock_cli_class: MagicMock,
         mock_api_class: MagicMock,
         runner: CliRunner,
         mock_config_dir: Path,
+        tmp_path: Path,
     ) -> None:
         """Test that log file path is displayed to user."""
         mock_setup_logger.return_value = (
             MagicMock(),
-            Path("/tmp/data/cache-refresh/logs/cache-refresh_2024-01-15_10-23-45.log"),
+            tmp_path / "data/cache-refresh/logs/cache-refresh_2024-01-15_10-23-45.log",
         )
         mock_db = MagicMock()
         mock_db_class.return_value = mock_db
 
+        mock_history_db = MagicMock()
+        mock_history_db.get_latest_snapshot.return_value = None
+        mock_history_db_class.return_value = mock_history_db
+
         mock_collector = MagicMock()
-        mock_collector.collect_all.return_value = MagicMock()
+        mock_collector.collect_all.return_value = MagicMock(cluster_name="test-cluster")
         mock_collector_class.return_value = mock_collector
 
         result = runner.invoke(
@@ -293,8 +302,12 @@ enc = "cGFzc3dvcmQ="
             ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "--all"],
         )
 
-        # Log file path should be shown in output
-        assert "Log file:" in result.output or "cache-refresh" in result.output
+        assert result.exit_code == 0, result.output
+
+        # rich wraps the long path, so compare with the whitespace removed
+        flat = "".join(result.output.split())
+        assert "Logfile:" in flat
+        assert "cache-refresh_2024-01-15_10-23-45.log" in flat
 
 
 class TestVerboseProgressDisplay:

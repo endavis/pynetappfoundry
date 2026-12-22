@@ -23,6 +23,7 @@ from pynetappfoundry.models.ontap.protocols.cifs.sessions.model import (
     OntapCifsSession,
     OntapCifsSessionSvm,
 )
+from tests.unit.cli._assertions import assert_cli_exit
 
 
 def _make_session(
@@ -57,9 +58,9 @@ def _make_session(
 
 
 @pytest.fixture
-def mock_config() -> MagicMock:
+def mock_config(tmp_path: Path) -> MagicMock:
     cfg = MagicMock()
-    cfg.output_dir = Path("/tmp")
+    cfg.output_dir = tmp_path
     return cfg
 
 
@@ -243,11 +244,11 @@ class TestSessionCommand:
     @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_no_clusters_warns_and_exits_zero(
-        self, mock_config_cls: MagicMock, ds_cls: MagicMock
+        self, mock_config_cls: MagicMock, ds_cls: MagicMock, tmp_path: Path
     ) -> None:
         cfg = MagicMock()
         cfg.get_clusters.return_value = {}
-        cfg.output_dir = Path("/tmp")
+        cfg.output_dir = tmp_path
         mock_config_cls.return_value = cfg
 
         result = CliRunner().invoke(sessions, ["--all"], obj={})
@@ -257,10 +258,12 @@ class TestSessionCommand:
 
     @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
-    def test_lists_all_no_filter(self, mock_config_cls: MagicMock, ds_cls: MagicMock) -> None:
+    def test_lists_all_no_filter(
+        self, mock_config_cls: MagicMock, ds_cls: MagicMock, tmp_path: Path
+    ) -> None:
         cfg = MagicMock()
         cfg.get_clusters.return_value = {"c1": {"ip": "1.1.1.1"}}
-        cfg.output_dir = Path("/tmp")
+        cfg.output_dir = tmp_path
         mock_config_cls.return_value = cfg
 
         qb = _make_qb([_make_session(user="jdoe"), _make_session(user="alice")])
@@ -279,10 +282,12 @@ class TestSessionCommand:
 
     @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
-    def test_no_matches_yellow_message(self, mock_config_cls: MagicMock, ds_cls: MagicMock) -> None:
+    def test_no_matches_yellow_message(
+        self, mock_config_cls: MagicMock, ds_cls: MagicMock, tmp_path: Path
+    ) -> None:
         cfg = MagicMock()
         cfg.get_clusters.return_value = {"c1": {"ip": "1.1.1.1"}}
-        cfg.output_dir = Path("/tmp")
+        cfg.output_dir = tmp_path
         mock_config_cls.return_value = cfg
 
         qb = _make_qb([_make_session(user="alice")])
@@ -296,14 +301,14 @@ class TestSessionCommand:
     @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_per_cluster_exception_continues_then_exits_one(
-        self, mock_config_cls: MagicMock, ds_cls: MagicMock
+        self, mock_config_cls: MagicMock, ds_cls: MagicMock, tmp_path: Path
     ) -> None:
         cfg = MagicMock()
         cfg.get_clusters.return_value = {
             "broken": {"ip": "1.1.1.1"},
             "ok": {"ip": "2.2.2.2"},
         }
-        cfg.output_dir = Path("/tmp")
+        cfg.output_dir = tmp_path
         mock_config_cls.return_value = cfg
 
         good_qb = _make_qb([_make_session(user="jdoe")])
@@ -392,16 +397,16 @@ class TestSessionCommand:
         """The old directory form of ``--csv PATH`` is gone."""
         result = CliRunner().invoke(sessions, ["--all", "--output", str(tmp_path)], obj={})
 
-        assert result.exit_code == 2
+        assert_cli_exit(result, 2, "is a directory")
 
     @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_invalid_ip_returns_bad_parameter(
-        self, mock_config_cls: MagicMock, ds_cls: MagicMock
+        self, mock_config_cls: MagicMock, ds_cls: MagicMock, tmp_path: Path
     ) -> None:
         cfg = MagicMock()
         cfg.get_clusters.return_value = {"c1": {"ip": "1.1.1.1"}}
-        cfg.output_dir = Path("/tmp")
+        cfg.output_dir = tmp_path
         mock_config_cls.return_value = cfg
 
         result = CliRunner().invoke(sessions, ["--all", "--ip", "not-an-ip"], obj={})
@@ -414,11 +419,11 @@ class TestSessionAllClustersFail:
     @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
     def test_all_clusters_fail_exits_nonzero(
-        self, mock_config_cls: MagicMock, ds_cls: MagicMock
+        self, mock_config_cls: MagicMock, ds_cls: MagicMock, tmp_path: Path
     ) -> None:
         cfg = MagicMock()
         cfg.get_clusters.return_value = {"a": {"ip": "1.1.1.1"}, "b": {"ip": "2.2.2.2"}}
-        cfg.output_dir = Path("/tmp")
+        cfg.output_dir = tmp_path
         mock_config_cls.return_value = cfg
         ds_cls.return_value.query.side_effect = RuntimeError("boom")
 
