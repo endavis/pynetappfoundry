@@ -222,6 +222,19 @@ class OccmBackend(Backend):
             return False
         return self._cache_db.is_collected(self._resolve_agent_id(cluster), mapping.name)
 
+    def require_collected(self, mapping: TypeMapping, cluster: str) -> None:
+        """Raise :class:`ValueError` naming the refresh when *cluster* has no entry (#1331).
+
+        A mapping the cache does not hold is left to :meth:`_query_cache`, which reports it.
+        """
+        if mapping.name in OCCM_CACHED_MAPPINGS and not self.has_cache_entry(mapping, cluster):
+            msg = (
+                f"{mapping.name} has not been collected for {cluster!r} (never refreshed, "
+                "skipped as inactive, or the mapping failed); "
+                "run 'nf cache occm refresh' to collect it"
+            )
+            raise ValueError(msg)
+
     def _query_cache(
         self,
         model_class: type[T],

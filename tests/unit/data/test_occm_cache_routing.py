@@ -288,3 +288,29 @@ def test_agent_collected_without_the_mapping_falls_back_to_live(
     results = list(DataSource(_config()).query(ResponseBody, cluster="c1"))
     assert [r.publicId for r in results] == ["live-1"]
     _op(client_cls).assert_called_once_with()
+
+
+def test_cache_source_on_uncollected_agent_names_the_refresh(
+    cache_db: OccmCacheDB, client_cls: MagicMock
+) -> None:
+    with pytest.raises(ValueError, match=r"nf cache occm refresh"):
+        list(DataSource(_config()).query(ResponseBody, cluster="c1", source="cache"))
+    client_cls.assert_not_called()
+
+
+def test_cache_source_get_on_uncollected_agent_raises(
+    cache_db: OccmCacheDB, client_cls: MagicMock
+) -> None:
+    with pytest.raises(ValueError, match="has not been collected"):
+        DataSource(_config()).get(ResponseBody, cluster="c1", id="p1", source="cache")
+
+
+def test_cache_source_on_collected_agent_with_no_match_is_empty(
+    collected: OccmCacheDB, client_cls: MagicMock
+) -> None:
+    results = list(
+        DataSource(_config())
+        .query(ResponseBody, cluster="c1", source="cache")
+        .filter({"publicId": "nope"})
+    )
+    assert results == []

@@ -158,7 +158,8 @@ class OccmCacheDB(SQLiteDB):
         Agents no longer discovered are pruned; a failed or skipped agent keeps
         its rows.  When ``snapshot.scopes`` is set, only the inventory rows and
         the agents of those scopes are replaced and pruned; other scopes keep
-        theirs.
+        theirs.  The agents and working environments of an organization in
+        ``snapshot.failed_organizations`` keep their previous inventory rows.
         """
         from pynetappfoundry.cache._registry import model_registry
 
@@ -168,6 +169,18 @@ class OccmCacheDB(SQLiteDB):
             | set(snapshot.failed_agents)
             | set(snapshot.skipped_agents)
         )
+        # An organization whose discovery failed was not read, not found empty: keep its
+        # previous agent and working-environment rows (#1331).
+        kept: list[sqlite3.Row] = []
+        for failed_scope, failed_org, _reason in snapshot.failed_organizations:
+            kept.extend(
+                self.conn.execute(
+                    "SELECT kind, scope, organization_id, object_id, record, cached_at "
+                    f"FROM {_INVENTORY} WHERE kind != ? AND scope IS ? AND organization_id = ?",
+                    (_ORGANIZATION, failed_scope, failed_org),
+                ).fetchall()
+            )
+        discovered |= {str(r["object_id"]) for r in kept if r["kind"] == _AGENT}
         with self.conn:
             if snapshot.scopes is None:
                 self.conn.execute(f"DELETE FROM {_INVENTORY}")
@@ -214,6 +227,12 @@ class OccmCacheDB(SQLiteDB):
                 "(kind, scope, organization_id, object_id, record, cached_at) "
                 "VALUES (?, ?, ?, ?, ?, ?)",
                 rows,
+            )
+            self.conn.executemany(
+                f"INSERT INTO {_INVENTORY} "
+                "(kind, scope, organization_id, object_id, record, cached_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                [tuple(r) for r in kept],
             )
 
             in_scope = (

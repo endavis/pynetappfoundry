@@ -184,6 +184,7 @@ def empty_cache(tmp_path: Path) -> Iterator[OccmCacheDB]:
     with (
         OccmCacheDB(db_path=tmp_path / "occm_cache.db") as db,
         patch.object(OccmBackend, "_cache_db", db),
+        patch.object(OccmBackend, "_cache_exists", return_value=True),
     ):
         yield db
 
@@ -483,6 +484,12 @@ def test_one_failing_mapping_is_recorded_and_the_rest_collected(error: Exception
     ).collect()
     assert snapshot.failed_agents == ()
     assert snapshot.failed_mappings == (("a1", cloud.name),)
+    reason = snapshot.mapping_errors[("a1", cloud.name)]
+    assert reason.startswith(type(error).__name__)
+    assert "bad" not in reason
+    assert "not-a-bool" not in reason
+    if isinstance(error, ValidationError):
+        assert reason == "ValidationError: isHA"
     (agent,) = snapshot.agents
     assert cloud.name not in agent.records
     assert [r["publicId"] for r in agent.records["OccmAwsHaWorkingEnvironment"]] == ["p-aws"]

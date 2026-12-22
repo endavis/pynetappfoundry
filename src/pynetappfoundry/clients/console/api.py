@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any
 
 import requests
+from pydantic import ValidationError
 
 from pynetappfoundry.clients.console._ops_support import TokenType
 from pynetappfoundry.clients.console.auth import (
@@ -14,6 +16,7 @@ from pynetappfoundry.clients.console.auth import (
 )
 from pynetappfoundry.clients.console.generated import ConsoleTenancyOps
 from pynetappfoundry.clients.openapi import APIWrapper
+from pynetappfoundry.core.error_summary import summarize_error
 from pynetappfoundry.models.console_types import (
     AccountSubscription,
     ConsoleAgentInfo,
@@ -25,6 +28,8 @@ from pynetappfoundry.models.console_types import (
 if TYPE_CHECKING:
     from pynetappfoundry.core.config import Config
     from pynetappfoundry.models.console.tenancyv4 import get_organizations_resources
+
+logger = logging.getLogger(__name__)
 
 
 def call_with_token(wrapper: APIWrapper, provider: TokenProvider | None, **kwargs: Any) -> Any:
@@ -338,6 +343,10 @@ class ConsoleAPIClient:
     def list_agents(self, organization_id: str) -> list[ConsoleAgentInfo]:
         """GET /agents-mgmt/list-connectors/{organization_id} (user or service token).
 
+        An item that does not validate (for example one with no ``agentId``) is skipped
+        with a warning naming its position and the failing fields, so one malformed item
+        does not hide the rest (#1331).
+
         The endpoint is not paginated: one call returns every agent of the
         organization.  ``agent.status`` (``active`` or ``inactive`` as measured)
         identifies inactive agents; the item ``status`` was ``active`` throughout.
@@ -350,10 +359,22 @@ class ConsoleAPIClient:
             The organization's agents, tagged with this client's scope.
         """
         occms = self.ops.list_connectors(organization_id).occms or []
-        return [
-            ConsoleAgentInfo.from_occm(occm, scope=self.scope, organization_id=organization_id)
-            for occm in occms
-        ]
+        agents: list[ConsoleAgentInfo] = []
+        for index, occm in enumerate(occms):
+            try:
+                agents.append(
+                    ConsoleAgentInfo.from_occm(
+                        occm, scope=self.scope, organization_id=organization_id
+                    )
+                )
+            except ValidationError as exc:
+                logger.warning(
+                    "Console organization %s: skipped agent item %d: %s",
+                    organization_id,
+                    index,
+                    summarize_error(exc),
+                )
+        return agents
 
     def get_agent(self, agent_id: str) -> ConsoleAgentInfo:
         """GET /agents-mgmt/agent/{agent_id} (user or service token).

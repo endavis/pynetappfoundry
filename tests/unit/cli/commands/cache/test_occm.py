@@ -75,7 +75,6 @@ class TestRefresh:
         snap = _snapshot(
             agents=(_agent("a[b]1", [{"publicId": "p1"}, {"publicId": "p2"}]),),
             skipped_agents=("a2",),
-            failed_mappings=(("a[b]1", "OccmAwsWorkingEnvironment"),),
         )
         with patch(_REFRESH, return_value=snap) as refresh:
             result = _run(tmp_path, "refresh")
@@ -84,8 +83,32 @@ class TestRefresh:
         assert refresh.call_args.kwargs["scopes"] is None
         assert "a[b]1" in result.output
         assert "a2" in result.output
-        assert "OccmAwsWorkingEnvironment" in result.output
         assert " 2 " in result.output
+
+    def test_failed_mapping_exits_1_with_the_reason(self, tmp_path: Path) -> None:
+        key = ("a1", "OccmAwsWorkingEnvironment")
+        snap = _snapshot(
+            agents=(_agent("a1", []),),
+            failed_mappings=(key,),
+            mapping_errors={key: "ValidationError: isHA"},
+        )
+        with patch(_REFRESH, return_value=snap):
+            result = _run(tmp_path, "refresh")
+        assert result.exit_code == 1
+        assert "OccmAwsWorkingEnvironment" in result.output
+        assert "ValidationError: isHA" in result.output
+        assert "1 failed mapping(s)" in result.output
+
+    def test_failed_organization_exits_1_naming_it(self, tmp_path: Path) -> None:
+        snap = _snapshot(
+            agents=(_agent("a1", []),),
+            failed_organizations=((None, "org-bad", "ConnectionError"),),
+        )
+        with patch(_REFRESH, return_value=snap):
+            result = _run(tmp_path, "refresh")
+        assert result.exit_code == 1
+        assert "org-bad" in result.output
+        assert "ConnectionError" in result.output
 
     def test_failed_agent_exits_1(self, tmp_path: Path) -> None:
         snap = _snapshot(agents=(_agent("a1", []),), failed_agents=("bad",))

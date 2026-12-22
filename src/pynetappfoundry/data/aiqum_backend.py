@@ -209,9 +209,27 @@ class AiqumBackend(Backend):
 
         An instance with no records of a collected mapping has an entry (#1323).
         """
-        return mapping.name in AIQUM_CACHED_MAPPINGS and self._cache_db.is_collected(
-            cluster, mapping.name
-        )
+        if mapping.name not in AIQUM_CACHED_MAPPINGS or not self._cache_exists():
+            return False
+        return self._cache_db.is_collected(cluster, mapping.name)
+
+    def _cache_exists(self) -> bool:
+        """Return whether the AIQUM cache file exists, so a read never creates it (#1331)."""
+        from pynetappfoundry.cache.aiqum_db import AiqumCacheDB
+
+        return AiqumCacheDB.default_path(self._config).exists()
+
+    def require_collected(self, mapping: TypeMapping, cluster: str) -> None:
+        """Raise :class:`ValueError` naming the refresh when *cluster* has no entry (#1331).
+
+        A mapping the cache does not hold is left to :meth:`_query_cache`, which reports it.
+        """
+        if mapping.name in AIQUM_CACHED_MAPPINGS and not self.has_cache_entry(mapping, cluster):
+            msg = (
+                f"{mapping.name} has not been collected for AIQUM instance {cluster!r}; "
+                f"run 'nf cache aiqum refresh {cluster}' to collect it"
+            )
+            raise ValueError(msg)
 
     def _query_cache(
         self,
@@ -240,6 +258,8 @@ class AiqumBackend(Backend):
                 "they cannot be combined with the cache"
             )
             raise ValueError(msg)
+        if not self._cache_exists():
+            return []
         records = self._cache_db.query_records(cluster, mapping.name, filters)
         return self._parse_records(model_class, mapping, records, decision.cache_fields)
 

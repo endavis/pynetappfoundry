@@ -12,12 +12,17 @@ It does not reconcile agents against ``[connectors]``.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+import requests
 from pydantic import BaseModel, Field
+from tenacity import RetryError
 
 from pynetappfoundry.clients.console.api import ConsoleAPIClient
+from pynetappfoundry.clients.console.auth import ConsoleAuthError
+from pynetappfoundry.core.error_summary import summarize_error
 from pynetappfoundry.models.console_types import (
     ConsoleAgentInfo,
     ConsoleWorkingEnvironment,
@@ -26,6 +31,17 @@ from pynetappfoundry.models.console_types import (
 
 if TYPE_CHECKING:
     from pynetappfoundry.core.config import Config
+
+logger = logging.getLogger(__name__)
+
+#: What one organization's discovery calls can raise without ending the other organizations'.
+_ORGANIZATION_ERRORS = (
+    requests.RequestException,
+    ConsoleAuthError,
+    RetryError,
+    TypeError,
+    ValueError,
+)
 
 ON_PREM_RESOURCE_TYPE = "ON_PREM"
 """The organization resource type of a working environment."""
@@ -39,6 +55,11 @@ class AccountInventory(BaseModel):
     organizations: list[Organization] = Field(default_factory=list)
     agents: list[ConsoleAgentInfo] = Field(default_factory=list)
     working_environments: list[ConsoleWorkingEnvironment] = Field(default_factory=list)
+    failed_organizations: dict[str, str] = Field(default_factory=dict)
+    """Organization id -> what failed (exception type and field names, no values).
+
+    An organization listed here contributed no working environments or agents.
+    """
 
 
 class ConsoleInventory(BaseModel):
@@ -54,12 +75,22 @@ class ConsoleInventory(BaseModel):
         """Return the working environments of every account, in account order."""
         return [env for account in self.accounts for env in account.working_environments]
 
+    def failed_organizations(self) -> list[tuple[str | None, str, str]]:
+        """Return ``(scope, organization_id, reason)`` for every organization that failed."""
+        return [
+            (account.scope, org_id, reason)
+            for account in self.accounts
+            for org_id, reason in account.failed_organizations.items()
+        ]
+
 
 class ConsoleDiscovery:
     """Walk the configured Console accounts and report what each can see.
 
     Errors from an account's own calls propagate: a failing account is not
-    skipped, because a partial inventory would look complete.
+    skipped, because a partial inventory would look complete.  An organization whose
+    calls fail is skipped and recorded in ``AccountInventory.failed_organizations``,
+    which callers must report (#1331).
     """
 
     def __init__(
@@ -95,19 +126,35 @@ class ConsoleDiscovery:
             scope: The account's scope, or None for the root account.
 
         Returns:
-            The account's inventory; empty when it sees no organizations.
+            The account's inventory; empty when it sees no organizations.  An
+            organization whose own calls fail is skipped, so the others are still
+            walked, and is recorded in ``failed_organizations`` (#1331).  A failure
+            listing the account's organizations propagates.
         """
         client = self._client(scope)
         inventory = AccountInventory(scope=scope, organizations=client.list_organizations())
         for organization in inventory.organizations:
-            for resource in client.list_organization_resources(organization.id):
-                if resource.resourceType == ON_PREM_RESOURCE_TYPE:
-                    inventory.working_environments.append(
-                        ConsoleWorkingEnvironment.from_resource(
-                            resource, scope=scope, organization_id=organization.id
-                        )
+            try:
+                environments = [
+                    ConsoleWorkingEnvironment.from_resource(
+                        resource, scope=scope, organization_id=organization.id
                     )
-            inventory.agents.extend(client.list_agents(organization.id))
+                    for resource in client.list_organization_resources(organization.id)
+                    if resource.resourceType == ON_PREM_RESOURCE_TYPE
+                ]
+                agents = client.list_agents(organization.id)
+            except _ORGANIZATION_ERRORS as exc:
+                reason = summarize_error(exc)
+                logger.warning(
+                    "Console organization %s (scope %s): discovery failed: %s",
+                    organization.id,
+                    scope or "root",
+                    reason,
+                )
+                inventory.failed_organizations[organization.id] = reason
+                continue
+            inventory.working_environments.extend(environments)
+            inventory.agents.extend(agents)
         return inventory
 
     def discover(self) -> ConsoleInventory:

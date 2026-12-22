@@ -166,3 +166,41 @@ def test_default_factory_is_the_api_client(monkeypatch: pytest.MonkeyPatch) -> N
     ConsoleDiscovery(config).discover()
 
     assert built == [(config, {"scope": "A"})]
+
+
+def test_failing_organization_is_recorded_and_the_others_are_walked() -> None:
+    client = _fake_client(
+        "A",
+        ["org-1", "org-2", "org-3"],
+        {"org-1": [_resource("r1", "ON_PREM")], "org-3": [_resource("r3", "ON_PREM")]},
+        {"org-1": ["agent-1"], "org-3": ["agent-3"]},
+    )
+    original = client.list_agents.side_effect
+
+    def agents(org: str) -> list[ConsoleAgentInfo]:
+        if org == "org-2":
+            raise ValueError("secret-value should not be reported")
+        return original(org)  # type: ignore[no-any-return]
+
+    client.list_agents.side_effect = agents
+    discovery, _, _ = _discovery(["A"], {"A": client})
+
+    inventory = discovery.discover_account("A")
+
+    assert [a.agent_id for a in inventory.agents] == ["agent-1", "agent-3"]
+    assert [e.id for e in inventory.working_environments] == ["r1", "r3"]
+    assert inventory.failed_organizations == {"org-2": "ValueError"}
+    assert ConsoleInventory(accounts=[inventory]).failed_organizations() == [
+        ("A", "org-2", "ValueError")
+    ]
+
+
+def test_organization_failure_leaves_no_partial_inventory_for_it() -> None:
+    client = _fake_client("A", ["org-1"], {"org-1": [_resource("r1", "ON_PREM")]}, {})
+    client.list_agents.side_effect = TypeError("boom")
+    discovery, _, _ = _discovery(["A"], {"A": client})
+
+    inventory = discovery.discover_account("A")
+
+    assert inventory.working_environments == []
+    assert inventory.failed_organizations == {"org-1": "TypeError"}
