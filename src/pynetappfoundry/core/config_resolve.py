@@ -673,13 +673,99 @@ class ConfigResolveMixin:
         # Replace hyphens with underscores and convert to uppercase
         return "NF_" + object_name.replace("-", "_").upper()
 
+    def _resolve_credential_pair(
+        self, utype: str, uobject: str, eff_scope: str | None
+    ) -> tuple[str, str]:
+        """Pick a user name and password that come from the same source.
+
+        The environment is one source (``NF_<OBJECT>_USER`` and
+        ``NF_<OBJECT>_PASSWORD`` must both be set or both unset). Otherwise
+        the levels are the object's own entry, the scope's ``users.toml`` and
+        the root ``users.toml``; the first level that sets either key
+        supplies both. A name and a password are never paired across sources.
+
+        Raises:
+            ConfigurationError: If a source supplies only one half. The message
+                names the source and never includes a secret.
+        """
+        env_prefix = self._get_env_var_name(uobject) if uobject else "NF_<OBJECT>"
+        if uobject:
+            env_user = os.environ.get(f"{env_prefix}_USER")
+            env_password = os.environ.get(f"{env_prefix}_PASSWORD")
+            if env_user and env_password:
+                logging.debug(f"Using user from {env_prefix}_USER")
+                logging.debug(f"Using password from {env_prefix}_PASSWORD")
+                return env_user, env_password
+            if env_user or env_password:
+                have, missing = ("_USER", "_PASSWORD") if env_user else ("_PASSWORD", "_USER")
+                raise ConfigurationError(
+                    f"{env_prefix}{have} is set without {env_prefix}{missing}; "
+                    "set both, or neither, so a user name and a password from "
+                    "different sources are never paired."
+                )
+
+        levels: list[tuple[str, Any]] = []
+        entry = self.data.get(utype, {}).get(uobject) if uobject else None
+        levels.append((f"the {utype} data file, table [{utype}.{uobject}]", entry))
+        if eff_scope is not None:
+            scope_users = self._scope_tree(eff_scope).get("users", {})
+            levels.append((f"{eff_scope}/users.toml, table [{utype}]", scope_users.get(utype)))
+        root_users = self.settings.get("users")
+        levels.append(
+            (
+                "users.toml, table [" + utype + "]",
+                root_users.get(utype) if isinstance(root_users, dict) else None,
+            )
+        )
+        for label, section in levels:
+            if not isinstance(section, Mapping):
+                continue
+            level_user = section.get("user") or None
+            level_enc = section.get("enc") or None
+            if level_user and level_enc:
+                return str(level_user), str(level_enc)
+            if level_user or level_enc:
+                missing = "enc" if level_user else "user"
+                logging.error(
+                    f"Could not find {'password' if level_user else 'user'} "
+                    f"for {utype} and {uobject}"
+                )
+                if label.startswith("users.toml"):
+                    raise self._missing_credential_error(utype, uobject, env_prefix, missing)
+                raise ConfigurationError(
+                    f"Incomplete credentials for type={utype!r}, object={uobject!r}: "
+                    f"{label} sets no {missing!r}. A user name and a password must "
+                    "come from the same place; set both there."
+                )
+
+        logging.error(f"Could not find user for {utype} and {uobject}")
+        raise self._missing_credential_error(utype, uobject, env_prefix, "user")
+
+    @staticmethod
+    def _missing_credential_error(
+        utype: str, uobject: str, env_prefix: str, missing: str
+    ) -> ConfigurationError:
+        """Build the error for a credential half that no source supplies."""
+        if missing == "user":
+            return ConfigurationError(
+                f"Could not find user for type={utype!r}, object={uobject!r}. "
+                f"Set {env_prefix}_USER environment variable, or configure in "
+                "users.toml (root or the object's scope) or the object's data file."
+            )
+        return ConfigurationError(
+            f"Could not find password for type={utype!r}, object={uobject!r}. "
+            f"Set {env_prefix}_PASSWORD environment variable, "
+            "or configure 'enc' in config files."
+        )
+
     def get_user(
         self, utype: str = "clusters", uobject: str = "", *, scope: str | None = None
     ) -> tuple[str, str]:
         """Get user credentials for a given type and object.
 
-        Credentials are resolved in the following order (first found wins; each of
-        user and password falls back independently):
+        Credentials are resolved in the following order (the first source that sets
+        either key supplies both; a user name and a password are never paired
+        across sources):
         1. Environment variables: NF_<OBJECT>_USER and NF_<OBJECT>_PASSWORD
         2. Object-specific config in data files (e.g., clusters.toml)
         3. The object's scope's users.toml for the type (scoped objects only)
@@ -697,65 +783,8 @@ class ConfigResolveMixin:
         Raises:
             ConfigurationError: If credentials cannot be found, or ``scope`` is unknown.
         """
-        user: str | None = None
-        enc: str | None = None
         eff_scope = scope if scope is not None else self.get_scope(utype, uobject)
-
-        # 1. Check environment variables first (highest priority)
-        if uobject:
-            env_prefix = self._get_env_var_name(uobject)
-            env_user = os.environ.get(f"{env_prefix}_USER")
-            env_password = os.environ.get(f"{env_prefix}_PASSWORD")
-            if env_user:
-                logging.debug(f"Using user from {env_prefix}_USER")
-                user = env_user
-            if env_password:
-                logging.debug(f"Using password from {env_prefix}_PASSWORD")
-                enc = env_password
-
-        # 2. Check object-specific config (if not already set by env vars)
-        if not user or not enc:
-            try:
-                if not user:
-                    user = self.data[utype][uobject]["user"]
-                if not enc:
-                    enc = self.data[utype][uobject]["enc"]
-            except KeyError:
-                pass
-
-        # 3. The scope's own default credentials for the type
-        if eff_scope is not None and (not user or not enc):
-            scope_default = self._scope_tree(eff_scope).get("users", {}).get(utype)
-            if isinstance(scope_default, dict):
-                user = user or scope_default.get("user") or None
-                enc = enc or scope_default.get("enc") or None
-
-        # 4. Fall back to default credentials for the type
-        if not user or not enc:
-            try:
-                if not user:
-                    user = self.settings["users"][utype]["user"]
-                if not enc:
-                    enc = self.settings["users"][utype]["enc"]
-            except KeyError:
-                pass
-
-        if not user:
-            logging.error(f"Could not find user for {utype} and {uobject}")
-            env_prefix = self._get_env_var_name(uobject) if uobject else "NF_<OBJECT>"
-            raise ConfigurationError(
-                f"Could not find user for type={utype!r}, object={uobject!r}. "
-                f"Set {env_prefix}_USER environment variable, or configure in "
-                "users.toml (root or the object's scope) or the object's data file."
-            )
-        if not enc:
-            logging.error(f"Could not find password for {utype} and {uobject}")
-            env_prefix = self._get_env_var_name(uobject) if uobject else "NF_<OBJECT>"
-            raise ConfigurationError(
-                f"Could not find password for type={utype!r}, object={uobject!r}. "
-                f"Set {env_prefix}_PASSWORD environment variable, "
-                "or configure 'enc' in config files."
-            )
+        user, enc = self._resolve_credential_pair(utype, uobject, eff_scope)
 
         # Decrypt SOPS-encrypted passwords
         password = self._decrypt_if_encrypted(enc, object_name=uobject)

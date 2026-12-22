@@ -82,7 +82,7 @@ Default credentials updated for type 'clusters' in scope 'bu1'
 
 The command prompts for the password without echoing it, and encrypts it. For one object, add `--cluster cluster3` instead of `--type`, as in [Add an ONTAP cluster](add-ontap-cluster.md).
 
-For a cluster in the scope, `nf` looks up credentials in this order: the `NF_<NAME>_USER` and `NF_<NAME>_PASSWORD` environment variables, the cluster's own entry, the scope's `users.toml`, then the root `users.toml`. `user` and `enc` fall back independently. A cluster outside any scope never reads a scope's `users.toml`.
+For a cluster in the scope, `nf` looks up credentials in this order: the `NF_<NAME>_USER` and `NF_<NAME>_PASSWORD` environment variables, the cluster's own entry, the scope's `users.toml`, then the root `users.toml`. The first source that sets `user` or `enc` supplies both, so a user name and a password are never taken from different places; a source that sets only one raises a configuration error. Set both environment variables or neither. A cluster outside any scope never reads a scope's `users.toml`.
 
 ### 4. Set the scope's thresholds (optional)
 

@@ -267,10 +267,11 @@ class TestEnvironmentVariableSupport:
             )
             # Set env var AFTER config creation but BEFORE get_user call
             monkeypatch.setenv("NF_TEST_CLUSTER_1_USER", "env-user")
-            user, enc = config.get_user("clusters", "test-cluster-1")
-            assert user == "env-user"
-            # Password should fall back to config
-            assert enc == "encoded_password_123"
+            # A lone user override is not paired with the configured password
+            with pytest.raises(ConfigurationError, match="NF_TEST_CLUSTER_1_USER is set without"):
+                config.get_user("clusters", "test-cluster-1")
+            monkeypatch.setenv("NF_TEST_CLUSTER_1_PASSWORD", "env-encoded-pass")
+            assert config.get_user("clusters", "test-cluster-1") == ("env-user", "env-encoded-pass")
         finally:
             os.chdir(original_cwd)
 
@@ -289,10 +290,11 @@ class TestEnvironmentVariableSupport:
                 script_name="test",
             )
             monkeypatch.setenv("NF_TEST_CLUSTER_1_PASSWORD", "env-encoded-pass")
-            user, enc = config.get_user("clusters", "test-cluster-1")
-            # User should fall back to config
-            assert user == "admin"
-            assert enc == "env-encoded-pass"
+            # A lone password override is not paired with the configured user
+            with pytest.raises(
+                ConfigurationError, match="NF_TEST_CLUSTER_1_PASSWORD is set without"
+            ):
+                config.get_user("clusters", "test-cluster-1")
         finally:
             os.chdir(original_cwd)
 
@@ -341,11 +343,11 @@ class TestEnvironmentVariableSupport:
             )
             # test-cluster-2 has its own credentials in config
             monkeypatch.setenv("NF_TEST_CLUSTER_2_USER", "env-override")
-            user, enc = config.get_user("clusters", "test-cluster-2")
-            # Env var should win
-            assert user == "env-override"
-            # Password should come from object config
-            assert enc == "cluster2-encoded-pass"
+            with pytest.raises(ConfigurationError, match="NF_TEST_CLUSTER_2_USER is set without"):
+                config.get_user("clusters", "test-cluster-2")
+            monkeypatch.setenv("NF_TEST_CLUSTER_2_PASSWORD", "env-pass")
+            # Env vars win over the object's config only as a pair
+            assert config.get_user("clusters", "test-cluster-2") == ("env-override", "env-pass")
         finally:
             os.chdir(original_cwd)
 
