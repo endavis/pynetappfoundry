@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Any
 
 import click
 
-from pynetappfoundry.cli.commands.reports._cloud_source import CloudDetails, ReportCloudSource
 from pynetappfoundry.cli.decorators import with_config
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_info, print_success
@@ -22,6 +21,7 @@ from pynetappfoundry.core.cluster_entry import ClusterEntry
 from pynetappfoundry.core.cluster_platform import cluster_platform
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.data.source import DataSource
+from pynetappfoundry.reports.cloud_source import CloudDetails, ReportCloudSource
 from pynetappfoundry.utils.console_links import (
     CONSOLE_UI_BASE_URL,
     build_console_agent_edit_link,

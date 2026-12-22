@@ -328,8 +328,8 @@ class TestInventoryConsoleAgent:
 
 def _occm_details(*, aggregates: bool = True, system_manager: str = "") -> Any:
     from pynetappfoundry.cache.occm_cloud_metadata import ConsoleWorkingEnvironmentLinks
-    from pynetappfoundry.cli.commands.reports._cloud_source import CloudDetails
     from pynetappfoundry.models.ontap.cloud.metadata.model import CloudMetadata
+    from pynetappfoundry.reports.cloud_source import CloudDetails
 
     meta = [
         CloudMetadata(
@@ -439,7 +439,7 @@ class TestInventoryOccmCloud:
         assert _HEADERS.count("System Manager") == 1
 
     def test_no_console_links_gives_empty_cells(self) -> None:
-        from pynetappfoundry.cli.commands.reports._cloud_source import CloudDetails
+        from pynetappfoundry.reports.cloud_source import CloudDetails
 
         source = MagicMock()
         source.details.return_value = CloudDetails("none", [], None)

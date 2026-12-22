@@ -12,7 +12,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from pynetappfoundry.cli.commands.reports._cloud_source import CloudDetails
 from pynetappfoundry.cli.commands.reports.html import ClusterData, HTMLReportBuilder
 from pynetappfoundry.models.ontap.cluster.nodes.model import OntapNodeResponse
 from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
@@ -22,6 +21,7 @@ from pynetappfoundry.models.ontap.network.ip.interfaces.model import (
     OntapIpInterfaceLocationHomeNode,
 )
 from pynetappfoundry.models.ontap.svm.svms.model import OntapSvm
+from pynetappfoundry.reports.cloud_source import CloudDetails
 
 HTML_MODULE = "pynetappfoundry.cli.commands.reports.html"
 

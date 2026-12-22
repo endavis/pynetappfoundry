@@ -8,7 +8,6 @@ from unittest.mock import MagicMock, call, patch
 
 import openpyxl
 
-from pynetappfoundry.cli.commands.reports._cloud_source import CloudDetails
 from pynetappfoundry.cli.commands.reports.inventory import (
     _HEADERS,
     InventoryReport,
@@ -26,6 +25,7 @@ from pynetappfoundry.models.ontap.cluster.nodes.model import (
     OntapNodeResponseManagementInterfaceIp,
 )
 from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
+from pynetappfoundry.reports.cloud_source import CloudDetails
 from pynetappfoundry.utils.console_links import CONSOLE_UI_BASE_URL
 
 _MODULE = "pynetappfoundry.cli.commands.reports.inventory"

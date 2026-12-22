@@ -1549,8 +1549,8 @@ def _occm_details(
     links: bool = True,
 ) -> Any:
     from pynetappfoundry.cache.occm_cloud_metadata import ConsoleWorkingEnvironmentLinks
-    from pynetappfoundry.cli.commands.reports._cloud_source import CloudDetails
     from pynetappfoundry.models.ontap.cloud.metadata.model import CloudMetadata
+    from pynetappfoundry.reports.cloud_source import CloudDetails
 
     meta = [
         CloudMetadata(
@@ -1629,7 +1629,7 @@ class TestBuildCloudInfoOccm:
         assert kwargs["node_names"] == ["n1"]
 
     def test_cli_label(self, mock_config: MagicMock) -> None:
-        from pynetappfoundry.cli.commands.reports._cloud_source import CloudDetails
+        from pynetappfoundry.reports.cloud_source import CloudDetails
 
         details = _occm_details()
         source = MagicMock()
@@ -1641,7 +1641,7 @@ class TestBuildCloudInfoOccm:
         assert cluster.console_links is None
 
     def test_on_prem_gets_console_links_only(self, mock_config: MagicMock) -> None:
-        from pynetappfoundry.cli.commands.reports._cloud_source import CloudDetails
+        from pynetappfoundry.reports.cloud_source import CloudDetails
 
         source = MagicMock()
         source.details.return_value = CloudDetails("none", [], _occm_details().console)

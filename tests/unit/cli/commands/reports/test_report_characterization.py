@@ -22,7 +22,6 @@ from click.testing import CliRunner
 from yattag import indent
 
 from pynetappfoundry.cache.occm_cloud_metadata import ConsoleWorkingEnvironmentLinks
-from pynetappfoundry.cli.commands.reports._cloud_source import CloudDetails
 from pynetappfoundry.cli.commands.reports.html import html
 from pynetappfoundry.cli.commands.reports.inventory import inventory
 from pynetappfoundry.cli.commands.reports.space_usage import space_usage
@@ -40,6 +39,7 @@ from pynetappfoundry.models.ontap.cluster.nodes.model import (
 )
 from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
 from pynetappfoundry.models.ontap.storage.volumes.model import OntapVolume, OntapVolumeSpace
+from pynetappfoundry.reports.cloud_source import CloudDetails
 from tests.unit.cli.commands.reports.conftest import assert_matches_golden
 
 _REPORTS = "pynetappfoundry.cli.commands.reports"
