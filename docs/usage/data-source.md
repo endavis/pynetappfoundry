@@ -254,7 +254,7 @@ if vol is not None:
 Some models have composite identifiers. Pass `id=` as a dict containing all required key fields.
 
 ```python
-from pynetappfoundry.models.ontap.networking.ip.interfaces.model import OntapIpInterface
+from pynetappfoundry.models.ontap.network.ip.interfaces.model import OntapIpInterface
 
 lif = ds.get(
     OntapIpInterface,

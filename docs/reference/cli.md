@@ -171,11 +171,11 @@ nf licenses [OPTIONS] COMMAND [ARGS]...
 | `--live` | Bypass the cache and fetch licenses live from each cluster |
 
 !!! note "About `--live`"
-    The `--live` flag bypasses the metadata cache and fetches every license
-    field group directly from each cluster over the network. This is
-    **significantly slower** than the default cache-backed path. Currently
-    `licenses get` is the only command that supports `--live`; all other
-    commands in this reference read from the cache.
+    The `--live` flag bypasses the metadata cache and fetches the data
+    directly from each cluster over the network. This is **significantly
+    slower** than the default cache-backed path. `licenses get`, `data query`
+    and `data find` support it; the other commands read from the cache.
+    On `data find` it cannot be combined with `--where`.
 
 **`licenses check` options:**
 
@@ -286,7 +286,6 @@ nf cifs [OPTIONS] COMMAND [ARGS]...
 | Command | Description |
 |---------|-------------|
 | `sessions` | List active CIFS/SMB sessions across in-scope clusters |
-| `find-user` | (Legacy) Find CIFS sessions for a user via the netapp_ontap SDK |
 
 **`cifs sessions` options:**
 
@@ -450,6 +449,11 @@ and per-cluster overrides); an unknown name exits 2 and lists the available rule
 checks each field against the model's declared fields and exits 2 for an unknown name; list the valid
 ones with `nf cache schema --flat`. A list field needs an index or wildcard before a sub-field, such as
 `management_interfaces[0].name`.
+
+`data query` also takes `--live` (fetch only the requested field groups from the clusters), `--raw`, and
+`--key PATH`, the identifier field that labels wildcard and filter-predicate results (default order:
+`name`, `svm.name`, `uuid`, then the array index). `data find` takes `-w, --where` (repeatable),
+`-F, --fields`, `--count` and `--live`.
 
 ### config
 
@@ -706,7 +710,7 @@ nf reports space-usage -f '{"env":"Prod"}'
 ### Event Monitoring
 
 ```bash
-# Get the most recent 50 events across all clusters (default)
+# Get the oldest 50 events from each cluster (default; add --sort -time for the newest)
 nf events get --all
 
 # Get only error-severity events

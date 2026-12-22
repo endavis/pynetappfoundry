@@ -98,7 +98,6 @@ include = [
     "/tests",
     "/tools",
     "/docs",
-    "/examples",
     "/completions",
     "/dodo.py",
     "/mkdocs.yml",
