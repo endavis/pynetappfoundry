@@ -1113,14 +1113,14 @@ class TestCollectGroup:
 
         top_metrics.assert_called_once()
 
-    def test_console_is_not_collected(self) -> None:
-        """collect_all() leaves console at its default; so does collect_group()."""
+    def test_console_group_is_unknown(self) -> None:
+        """``console`` was removed from the cached model (#1387), so it is not a group."""
         client = _build_mock_api_client()
         collector = MetadataCollector(api_client=client, parallel=False)
 
-        assert collector.collect_group("test-cluster", "console") is None
+        with pytest.raises(ValueError, match="Unknown CachedClusterMetadata field group"):
+            collector.collect_group("test-cluster", "console")
         client.get_all_records.assert_not_called()
-        client.call_endpoint.assert_not_called()
 
     def test_unknown_group_raises(self) -> None:
         collector = MetadataCollector(api_client=_build_mock_api_client(), parallel=False)

@@ -312,7 +312,7 @@ class ClusterMetadataDB(SQLiteDB):
     for data safety and isolation.
     """
 
-    SCHEMA_VERSION: ClassVar[int] = 12
+    SCHEMA_VERSION: ClassVar[int] = 13
     REBUILDABLE: ClassVar[bool] = True
     TABLE_NAME: ClassVar[str] = "cluster_metadata"
 
@@ -485,23 +485,13 @@ class ClusterMetadataDB(SQLiteDB):
     # ------------------------------------------------------------------
 
     def _upgrade_to_v6(self) -> None:
-        """Create the consoleinfo table for the Console cache wrapper (#713).
+        """No-op: the consoleinfo table this step created was removed in v13 (#1387).
 
-        v6 adds ``CachedClusterMetadata.console: ConsoleInfo`` to support
-        cluster-scoped Console SaaS data (ADR-0019).  Existing v5 databases
-        have no ``consoleinfo`` table; create it via the same DDL generator
-        used in ``_create_schema``.  Idempotent via ``sqlite_master`` check; the
-        envelope is cleared only when the table was created (#1330).
+        v6 created ``consoleinfo`` for ``CachedClusterMetadata.console``
+        (#713, ADR-0019).  Nothing ever filled it, so v13 drops it and this step
+        no longer creates it; ``_upgrade_to_v13`` removes it from any database
+        that already has it.  The method stays so the step sequence is unbroken.
         """
-        from pynetappfoundry.cache._metadata import ConsoleInfo
-
-        cursor = self.conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='consoleinfo'"
-        )
-        if cursor.fetchone() is None:
-            self.conn.execute(generate_table_ddl("consoleinfo", ConsoleInfo))
-            self.conn.execute(generate_cluster_name_index_ddl("consoleinfo"))
-            self._clear_envelope()
 
     # ------------------------------------------------------------------
     # Migration v6 → v7
@@ -533,25 +523,12 @@ class ClusterMetadataDB(SQLiteDB):
     # ------------------------------------------------------------------
 
     def _upgrade_to_v8(self) -> None:
-        """Add ``folder`` and ``project`` columns to the consoleinfo table (#734).
+        """No-op: the consoleinfo table this step altered was removed in v13 (#1387).
 
-        v8 adds ``ConsoleInfo.folder`` and ``ConsoleInfo.project``.
-        Existing v7 databases lack these columns.  The column check is
-        idempotent: the v6 migration may have created the table with the
-        current DDL, which already includes them.  The envelope is cleared only
-        when a column was added (#1330).
+        v8 added ``folder`` and ``project`` columns to ``consoleinfo`` (#734).
+        v13 drops the table, so there is nothing to alter; ``_upgrade_to_v13``
+        removes it from any database that already has it.
         """
-        cursor = self.conn.execute("PRAGMA table_info(consoleinfo)")
-        existing_cols = {row[1] for row in cursor.fetchall()}
-        changed = False
-        if "folder" not in existing_cols:
-            self.conn.execute('ALTER TABLE consoleinfo ADD COLUMN "folder" TEXT')
-            changed = True
-        if "project" not in existing_cols:
-            self.conn.execute('ALTER TABLE consoleinfo ADD COLUMN "project" TEXT')
-            changed = True
-        if changed:
-            self._clear_envelope()
 
     # ------------------------------------------------------------------
     # Migration v8 → v9
@@ -649,16 +626,30 @@ class ClusterMetadataDB(SQLiteDB):
     # ------------------------------------------------------------------
 
     def _upgrade_to_v12(self) -> None:
-        """Add the ``connector`` column to the consoleinfo table (#734).
+        """No-op: the consoleinfo table this step altered was removed in v13 (#1387).
 
-        v12 adds ``ConsoleInfo.connector``.  Existing v11 databases lack the
-        column.  The column check is idempotent: earlier migrations may have
-        created the table with the current DDL, which already includes it.
+        v12 added the ``connector`` column to ``consoleinfo`` (#734).  v13 drops
+        the table, so there is nothing to alter; ``_upgrade_to_v13`` removes it
+        from any database that already has it.
         """
-        cursor = self.conn.execute("PRAGMA table_info(consoleinfo)")
-        existing_cols = {row[1] for row in cursor.fetchall()}
-        if "connector" not in existing_cols:
-            self.conn.execute('ALTER TABLE consoleinfo ADD COLUMN "connector" TEXT')
+
+    # ------------------------------------------------------------------
+    # Migration v12 → v13
+    # ------------------------------------------------------------------
+
+    def _upgrade_to_v13(self) -> None:
+        """Drop the consoleinfo table (#1387).
+
+        v13 removes ``CachedClusterMetadata.console``: nothing wrote it and
+        nothing read it (the OCCM cache, ADR-0030, and the cluster resolver,
+        ADR-0032, carry the Console data).  Idempotent via ``sqlite_master``
+        check; the envelope is cleared only when the table existed (#1330).
+        """
+        cursor = self.conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='consoleinfo'"
+        )
+        if cursor.fetchone() is not None:
+            self.conn.execute("DROP TABLE consoleinfo")
             self._clear_envelope()
 
     # ------------------------------------------------------------------

@@ -159,7 +159,7 @@ class TestEnvelopeAfterUpgrade:
         db.close()
 
     def test_v11_upgrade_clears_the_envelope(self, tmp_path: Path) -> None:
-        """v12 adds consoleinfo.connector, so the v11 cluster has no entry afterwards."""
+        """v13 drops consoleinfo, so the v11 cluster has no entry afterwards."""
         old = tmp_path / "old.db"
         _db_from_sql(old, "v11.sql", 11)
         db = ClusterMetadataDB(db_path=old)
@@ -172,7 +172,6 @@ class TestEnvelopeAfterUpgrade:
     @pytest.mark.parametrize(
         ("table", "step"),
         [
-            ("consoleinfo", "_upgrade_to_v6"),
             ("ontapsvmwebservice", "_upgrade_to_v7"),
             ("clustertraits", "_upgrade_to_v10"),
         ],
@@ -191,12 +190,12 @@ class TestEnvelopeAfterUpgrade:
         assert db.get("c") is None
         db.close()
 
-    def test_v12_step_clears_the_envelope(self, tmp_path: Path) -> None:
+    def test_v13_step_clears_the_envelope_when_it_drops_consoleinfo(self, tmp_path: Path) -> None:
         db = ClusterMetadataDB(db_path=tmp_path / "c.db")
         db.set("c", _cluster())
-        db.conn.execute("ALTER TABLE consoleinfo DROP COLUMN connector")
+        db.conn.execute("CREATE TABLE consoleinfo (cluster_name TEXT)")
 
-        db._upgrade_to_v12()
+        db._upgrade_to_v13()
 
         assert db.has_entry("c") is False
         db.close()
@@ -218,20 +217,18 @@ class TestEnvelopeAfterUpgrade:
 # step number -> SQL that reverts the schema the step owns to its pre-step state.
 _REVERT: dict[int, list[str]] = {
     5: ["ALTER TABLE cloudmetadata DROP COLUMN vm_name"],
-    6: ["DROP TABLE consoleinfo"],
     7: ["DROP TABLE ontapsvmwebservice"],
-    8: [
-        "ALTER TABLE consoleinfo DROP COLUMN folder",
-        "ALTER TABLE consoleinfo DROP COLUMN project",
-    ],
     10: ["DROP TABLE clustertraits"],
     11: ["DROP TABLE ontapcluster", "CREATE TABLE clusterinfo (cluster_name TEXT)"],
-    12: ["ALTER TABLE consoleinfo DROP COLUMN connector"],
+    13: ["CREATE TABLE consoleinfo (cluster_name TEXT)"],
 }
 # step number -> why it has no revert recipe.  A new step must be added to _REVERT or here.
 _EXEMPT: dict[int, str] = {
     4: "drops and recreates every model table and clears the envelope itself; the steps "
     "before it rebuild from v1-v3 data and cannot be reverted to a pre-state from a v12 DB",
+    6: "no-op since v13 removed consoleinfo",
+    8: "no-op since v13 removed consoleinfo",
+    12: "no-op since v13 removed consoleinfo",
     9: "reshapes ontapexportpolicy from the old rule shape; reverting needs the historical "
     "DDL, covered by the dedicated TestUpgradeToV9 tests in test_db.py",
 }

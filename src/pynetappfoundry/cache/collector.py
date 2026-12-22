@@ -291,22 +291,17 @@ class MetadataCollector(ApiPhasesMixin, CloudPhaseMixin):
         ``svm_top_metrics_users``. Phase results are memoized on this
         collector, so a shared dependency is collected once.
 
-        ``console`` is not collected by :meth:`collect_all` either, so it
-        returns ``None`` and the caller falls back to the field default.
-
         Args:
             cluster_name: Name of the cluster being collected.
             group: A ``CachedClusterMetadata`` data field name.
 
         Returns:
-            The collected field-group value, or ``None`` for ``console``.
+            The collected field-group value.
 
         Raises:
             ValueError: If *group* is not a ``CachedClusterMetadata`` data field.
         """
         self._cluster_name = cluster_name
-        if group == "console":
-            return None
         if group == "cluster":
             return self._collect_phase(CollectionPhase.CLUSTER)
         if group == "cluster_traits":

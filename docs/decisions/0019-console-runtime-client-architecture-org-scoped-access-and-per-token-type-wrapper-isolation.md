@@ -14,6 +14,8 @@ tags:
 
 Accepted. v1 implementation landed in issue #713.
 
+**Amendment (#1387):** `CachedClusterMetadata.console` (`ConsoleInfo`, the cache table `consoleinfo`) was removed in schema v13 because nothing wrote or read it. The decision here is unchanged: access stays org-scoped through the `Console` facade, and the Console agent data is cached by the OCCM cache ([ADR-0030](0030-occm-cache-is-discovery-driven-and-maps-working-environments-to-agents.md)). Where this ADR below mentions `ConsoleInfo`, it records what #713 and #734 built at the time.
+
 ## Context
 
 PR #698 added a parser that produces an OpenAPI 3.0.3 spec for NetApp's BlueXP / Console SaaS (`tools/console_openapi/`), and PR #700 (issue #699) generated Pydantic v2 models from that spec (`src/pynetappfoundry/models/console/`). Both are *static artifacts*: no runtime client has been wired up, so the generated models are unreachable from `pynetappfoundry` callers.
@@ -145,7 +147,7 @@ Amendment for the agent (`/occm/api`) client.
 - **Token routing, first match wins.** An injected `token_provider` (for example `ConsoleAPIClient.service_token_provider`), then `user_token`, then OAuth client credentials, then a static `service_token`. Static tokens go in `auth_header`; provider tokens are sent per call through the shared `call_with_token` (401, invalidate, retry once), extracted from `ConsoleAPIClient._call`.
 - **No retry on mutations.** Since #1335 `APIWrapper` itself no longer repeats POST, PATCH, PUT or DELETE after a 5xx, read timeout or reset (only a 429 or a failure to connect is retried, and `RetryConfig(retry_ambiguous_writes=True)` opts in), so this is the default and not only per-operation. `add` and `delete` still disable the wrapper's 5xx and timeout retry so a transient failure cannot create the same working environment twice. The 401 token refresh still applies.
 
-- **Connector (#734).** `ConsoleInfo.connector` holds a compact `Connector` built from the agent's `about()`; `privateIp` and `siteIdentifier.host` are not kept. `Console.find_connector(cluster_uuid, agent_ids=None)` matches a cluster on each agent's on-prem working environment list and falls back to the optional `agent_ids` setting in `consoleapi.toml`, raising `ValueError` when neither is given. The setting exists because the tenancy API lists no agents for a service token.
+- **Connector (#734).** `Console.find_connector` returns a compact `Connector` built from the agent's `about()`; `privateIp` and `siteIdentifier.host` are not kept. `Console.find_connector(cluster_uuid, agent_ids=None)` matches a cluster on each agent's on-prem working environment list and falls back to the optional `agent_ids` setting in `consoleapi.toml`, raising `ValueError` when neither is given. The setting exists because the tenancy API lists no agents for a service token.
 
 Usage is described in [Console Agent](../usage/console-agent.md).
 
@@ -183,7 +185,7 @@ See [Console Agent](../usage/console-agent.md) and [Console OpenAPI Generator](.
 Amendment that applies the "Category match" rule above to subscription data.
 
 - **Source: cvo, not `dw`.** The `cvo` subservice is already parsed (#1009), so the data comes from `GET /occm/api/occm/saas-mp-service/account` (`cvo_get_occm_api_occm_saas_mp_service_account`), generated as `ConsoleAgentOps.get_saas_marketplace_account`. It is reachable only through an agent (`x-agent-id`).
-- **Org-scoped facade only.** `Console.list_marketplace_subscriptions(agent_id)` and `ConsoleAgentClient.list_marketplace_subscriptions()` return a flat `list[MarketplaceSubscription]` (`src/pynetappfoundry/models/console_types.py`). There is no `ConsoleInfo` field and no schema migration: a subscription is shared across clusters, nothing fills `ConsoleInfo` today, and the one per-cluster endpoint works per CVO working environment, which `find_onprem_working_environment` does not resolve.
+- **Org-scoped facade only.** `Console.list_marketplace_subscriptions(agent_id)` and `ConsoleAgentClient.list_marketplace_subscriptions()` return a flat `list[MarketplaceSubscription]` (`src/pynetappfoundry/models/console_types.py`). There is no cache field and no schema migration: a subscription is shared across clusters, and the one per-cluster endpoint works per CVO working environment, which `find_onprem_working_environment` does not resolve.
 - **`dw` was not parsed then.** It is now; see "Account subscriptions (#1034)".
 
 ## Account subscriptions (#1034)
@@ -230,7 +232,8 @@ The `/agents-mgmt` operations that list and read Console agents are not in the N
 - Issue #1001: feat: add a console agent (occm) api client (see "Console agent client (#1001)")
 - Issue #1080: feat: scope directories in the config dir, each with its own Console account (see ADR-0028)
 - Issue #1050: feat: add a Console agent (OCCM) DataSource backend (see [ADR-0027](0027-occm-backend-is-live-only-and-delegates-to-the-typed-console-agent-ops.md))
-- Issue #734: feat: extend ConsoleInfo with the cluster-scoped `connector` field (see "Console agent client (#1001)")
+- Issue #734: feat: extend ConsoleInfo with the cluster-scoped `connector` field (see "Console agent client (#1001)"); the `ConsoleInfo` cache field was removed in #1387
+- Issue #1387: fix: remove the unused `console` section (`ConsoleInfo`) from the ONTAP cache; the org-scoped `Console` facade is unchanged
 - Issue #736: feat: add OAuth refresh-token grant flow to ConsoleAPIClient (see "User refresh-token grant (#736)")
 - Issue #735: feat: generate typed client surface for Console OpenAPI (see "Generated operation surface (#735)")
 - Issue #1027: feat: typed request/response models for generated tenancy Console ops (see "Generated operation surface (#735)")

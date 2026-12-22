@@ -187,7 +187,7 @@ nf doctor
 │   ├── age key: key file ~/.sops/age/keys.txt
 │   └── scope.bu1.users.clusters.enc: decrypts
 └── Caches
-    └── ONTAP cache: v12, 3 entries, oldest entry 0 day(s) old
+    └── ONTAP cache: v13, 3 entries, oldest entry 0 day(s) old
 
 Summary: 8 ok, 0 warning, 0 error, 1 skipped (offline)
 ```

@@ -119,7 +119,7 @@ nf doctor
 │   ├── settings.users.clusters.enc: decrypts
 │   └── scope.bu1.users.clusters.enc: decrypts
 └── Caches
-    └── ONTAP cache: v12, 3 entries, oldest entry 0 day(s) old
+    └── ONTAP cache: v13, 3 entries, oldest entry 0 day(s) old
 
 Summary: 14 ok, 0 warning, 0 error, 5 skipped (offline)
 ```
@@ -137,7 +137,7 @@ Here `cluster1` is not reachable from where `nf` runs. The config and SOPS secti
 ```
 ...
 ├── Caches
-│   └── ONTAP cache: v12, 3 entries, oldest entry 0 day(s) old
+│   └── ONTAP cache: v13, 3 entries, oldest entry 0 day(s) old
 └── ONTAP
     └── cluster1: unreachable (ConnectTimeout)
         └── Check the address, the network path and any proxy.
