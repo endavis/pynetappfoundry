@@ -442,6 +442,19 @@ class TestParseOpenAPISpec:
         expensive_fields = [f for f in _all_fields(ep.fields) if f.requires_explicit_fetch]
         assert len(expensive_fields) > 0
 
+    def test_required_query_params_skip_pagination(
+        self, parameterized_spec: dict, tmp_path: Path
+    ) -> None:
+        get = parameterized_spec["paths"]["/svm/svms/{svm.uuid}/web"]["get"]
+        get["parameters"] = [
+            {"name": "resource.key", "in": "query", "required": True},
+            {"name": "limit", "in": "query", "required": True},
+            {"name": "optional", "in": "query", "required": False},
+            {"name": "svm.uuid", "in": "path", "required": True},
+        ]
+        endpoints = parse_openapi_spec(_write_spec(parameterized_spec, tmp_path), "aiqum")
+        assert endpoints[0].required_query_params == ("resource.key",)
+
     def test_non_ontap_no_expensive(self, expensive_spec: dict, tmp_path: Path) -> None:
         spec_path = _write_spec(expensive_spec, tmp_path)
         endpoints = parse_openapi_spec(spec_path, "dii")

@@ -12,6 +12,7 @@ AIQUMACCESSENDPOINT_MAPPING = TypeMapping(
     api_endpoint="/storage-provider/access-endpoints",
     api_type="aiqum",
     identifier_field="key",
+    required_query_params=("resource.key",),
     fields=(
         FieldMapping(
             cache_attr="data_protocols",

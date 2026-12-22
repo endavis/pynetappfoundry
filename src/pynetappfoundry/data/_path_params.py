@@ -21,6 +21,22 @@ def placeholders(mapping: TypeMapping) -> list[str]:
     return re.findall(r"\{([^}]+)\}", mapping.api_endpoint.split("?", 1)[0])
 
 
+def require_query_params(mapping: TypeMapping, filters: dict[str, Any] | None) -> None:
+    """Raise :class:`ValueError` when a required query parameter has no value (#1345).
+
+    ``mapping.required_query_params`` names query parameters the endpoint requires
+    and nothing else supplies, so the caller passes each one as a filter.
+    """
+    missing = [q for q in mapping.required_query_params if not (filters and q in filters)]
+    if missing:
+        names = ", ".join(repr(q) for q in missing)
+        msg = (
+            f"{mapping.name}: endpoint {mapping.api_endpoint} requires query "
+            f"parameter(s) {names}; pass them as filters"
+        )
+        raise ValueError(msg)
+
+
 def caller_path_params(
     mapping: TypeMapping, placeholders: list[str], path_params: dict[str, Any]
 ) -> dict[str, str]:

@@ -267,6 +267,19 @@ class ModelRegistry:
             self._fallback_walk()
         return self._mappings_by_class.get(model_class)
 
+    def caller_input_mappings(self) -> dict[str, tuple[str, ...]]:
+        """Return the mappings a live query cannot fill by itself, with what they need (#1345).
+
+        Each value lists what only the caller can supply: path placeholders of a
+        mapping with no ``parent_mapping`` (``{name}``, passed as ``path_params``),
+        then required query parameters (passed as filters).  Loads every mapping.
+        """
+        return {
+            name: inputs
+            for name, mapping in sorted(self.mappings.items())
+            if (inputs := mapping.caller_inputs())
+        }
+
     @property
     def mappings(self) -> dict[str, TypeMapping]:
         """Return a defensive copy of all registered mappings.

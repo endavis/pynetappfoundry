@@ -207,7 +207,7 @@ class LazyClusterMetadata:
             # ``_query_registry_subset`` over the backend's shared cache
             # DB connection so all I/O still flows through the unified
             # stack.
-            mapping = model_registry.get_mapping(model_class.__name__)
+            mapping = model_registry.get_mapping_by_model_class(model_class)
             if mapping is not None:
                 builder = data_source.query(model_class, cluster=self._cluster_name, source="cache")
                 results = list(builder)

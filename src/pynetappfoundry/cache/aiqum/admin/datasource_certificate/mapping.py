@@ -12,6 +12,10 @@ AIQUMCERTIFICATERESPONSE_MAPPING = TypeMapping(
     api_endpoint="/admin/datasource-certificate",
     api_type="aiqum",
     response_shape="singleton",
+    required_query_params=(
+        "address",
+        "port",
+    ),
     fields=(
         FieldMapping(
             cache_attr="detail_certificate_string",

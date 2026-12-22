@@ -185,6 +185,36 @@ def test_query_params_are_keyword_only(models_root: Path) -> None:
     assert "thing_id: str, *, order_by" in src
 
 
+@pytest.mark.parametrize("wire", ["self", "kwargs", "quote", "query", "response", "drop_none"])
+def test_reserved_path_param_name_raises(models_root: Path, wire: str) -> None:
+    spec = _spec()
+    spec["paths"]["/v1/things/{thing_id}"]["delete"]["parameters"] = [
+        {"name": wire, "in": "path", "schema": {"type": "string"}}
+    ]
+    with pytest.raises(cg.CodegenError, match="would shadow"):
+        _render([_entry("thing_delete")], models_root, spec)
+
+
+@pytest.mark.parametrize("wire", ["self", "kwargs", "quote"])
+def test_reserved_query_param_name_raises(models_root: Path, wire: str) -> None:
+    spec = _spec()
+    spec["paths"]["/v1/any"]["get"]["parameters"] = [
+        {"name": wire, "in": "query", "schema": {"type": "string"}}
+    ]
+    with pytest.raises(cg.CodegenError, match="would shadow"):
+        _render([_entry("any_get")], models_root, spec)
+
+
+def test_param_named_like_response_module_raises(models_root: Path) -> None:
+    spec = _spec()
+    spec["paths"]["/agent/things"]["get"]["parameters"] = [
+        {"name": "get_thing", "in": "query", "schema": {"type": "string"}},
+        _AGENT_ID,
+    ]
+    with pytest.raises(cg.CodegenError, match="response model"):
+        _render([_entry("agent_list", "agent", response="list")], models_root, spec)
+
+
 def test_ref_query_param_without_overlay_raises(models_root: Path) -> None:
     with pytest.raises(cg.CodegenError, match="not a plain string"):
         _render([_entry("agent_list", "agent")], models_root)

@@ -50,7 +50,7 @@ def _resolve_realtime(
     Raises:
         ValueError: If no TypeMapping is registered for the model class.
     """
-    mapping = model_registry.get_mapping(model_class.__name__)
+    mapping = model_registry.get_mapping_by_model_class(model_class)
     if mapping is None:
         msg = (
             f"No TypeMapping registered for '{model_class.__name__}'. "

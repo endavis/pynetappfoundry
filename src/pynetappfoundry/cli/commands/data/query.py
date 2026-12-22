@@ -369,7 +369,7 @@ def _fetch_live_groups(
 
         group_data: dict[str, Any] = {}
         for path, spec in group_entries:
-            mapping = model_registry.get_mapping(spec.model_class.__name__)
+            mapping = model_registry.get_mapping_by_model_class(spec.model_class)
             if mapping is None:
                 print_warning(
                     f"Field group '{path}' cannot be fetched live (no TypeMapping); skipping."

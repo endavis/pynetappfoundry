@@ -128,6 +128,7 @@ See [Adding a New API Backend](../development/adding-backends.md#pagination).
 - Issue #1310: fix: return DII single-object responses instead of an empty list
 - Issue #985: bug: DiiBackend live queries request endpoints with unfilled path placeholders
 - Issue #990: feat: make the DII placeholder mappings without a parent queryable live
+- Issue #1345: refactor: resolve models by mapping instead of class name; `TypeMapping.caller_inputs()` and `doit mapping_caller_inputs` list the mappings that need `path_params` or required query parameters
 - Issue #533: feat: DataSource non-ONTAP backends (partially addressed; DII is the first non-ONTAP backend)
 - Issue #618: feat: early validation for where()/typed-DSL + incompatible source mode
 - Issue #1052: bug: DataSource source=auto raises on DII instead of going live (sets `DiiBackend.live_only`)

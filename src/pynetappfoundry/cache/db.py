@@ -75,12 +75,13 @@ def _validate_cluster_name(cluster_name: str) -> None:
 def realtime_attrs(model_class: type[BaseModel]) -> frozenset[str]:
     """Return cache_attr names of realtime fields for a model class.
 
-    Uses deferred import of ``model_registry`` to avoid circular imports.
+    The mapping is found by the class object, not its name: two models may share a name
+    (#1345).  Uses deferred import of ``model_registry`` to avoid circular imports.
     The ``functools.cache`` ensures each model class is resolved only once.
     """
     from pynetappfoundry.cache._registry import model_registry
 
-    mapping = model_registry.get_mapping(model_class.__name__)
+    mapping = model_registry.get_mapping_by_model_class(model_class)
     if mapping is None:
         return frozenset()
     return frozenset(f.cache_attr for f in mapping.realtime_fields())

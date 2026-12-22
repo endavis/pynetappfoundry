@@ -62,6 +62,29 @@ class CodegenError(ValueError):
     """The manifest or the spec cannot be turned into a client operation."""
 
 
+# Names the generated method body binds or reads: a parameter with one of these names would
+# shadow it and generate broken code (#1345). ``body`` is checked with the collision rule.
+_RESERVED_PARAM_NAMES = frozenset(
+    {
+        "self",
+        "kwargs",
+        "quote",
+        "query",
+        "response",
+        "drop_none",
+        "csv_param",
+        "expect_list",
+        "expect_object",
+        "RetryConfig",
+        "Any",
+        "Sequence",
+        "Dispatch",
+        "str",
+        "dict",
+    }
+)
+
+
 @dataclass(frozen=True)
 class Param:
     """One path or query parameter."""
@@ -260,6 +283,12 @@ def resolve_operation(
     py_names = [p.py for p in (*path_params, *query_params)]
     if len(set(py_names)) != len(py_names) or "body" in py_names:
         raise CodegenError(f"{op_id}: parameter names collide: {py_names}")
+    reserved = sorted(set(py_names) & _RESERVED_PARAM_NAMES)
+    if reserved:
+        raise CodegenError(
+            f"{op_id}: parameter name(s) {reserved} would shadow a name the generated method "
+            "uses; the spec cannot be rendered as written"
+        )
 
     request_body = op.get("requestBody")
     request = None
@@ -285,6 +314,12 @@ def resolve_operation(
         response = _model_ref(schema.get("items"), "ResponseBody", models_root)
     else:
         response = _model_ref(schema, "ResponseBody", models_root) if has_response else None
+
+    if response is not None and response.module in py_names:
+        raise CodegenError(
+            f"{op_id}: parameter name {response.module!r} would shadow the response model "
+            "module the generated method imports"
+        )
 
     return Operation(
         client=entry["client"],

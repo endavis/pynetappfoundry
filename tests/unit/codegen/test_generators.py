@@ -400,6 +400,14 @@ class TestGenerateMapping:
         assert 'response_shape="singleton"' in code
         assert "records_path=" not in code
 
+    def test_required_query_params_are_emitted(self) -> None:
+        ep = _make_endpoint()
+        ep.required_query_params = ("address", "port")
+        assert 'required_query_params=("address", "port",),' in generate_mapping(ep)
+
+    def test_no_required_query_params_emits_nothing(self) -> None:
+        assert "required_query_params" not in generate_mapping(_make_endpoint())
+
     def test_envelope_emits_no_response_shape(self) -> None:
         code = generate_mapping(_make_endpoint())
         assert "response_shape" not in code

@@ -210,7 +210,7 @@ class DiiBackend(Backend):
             msg = (
                 f"{mapping.name}: endpoint {mapping.api_endpoint} has unfilled path "
                 f"placeholder(s) {names} and no parent_mapping to supply them; "
-                "it cannot be queried live"
+                "pass path_params to supply them"
             )
             raise ValueError(msg)
         if placeholders:

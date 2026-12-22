@@ -12,6 +12,7 @@ DIIASSETSFABRICSPORT_MAPPING = TypeMapping(
     api_endpoint="/assets/fabrics/{id}/ports",
     api_type="dii",
     records_path="",
+    required_query_params=("sort",),
     parent_mapping="DiiAssetsFabric",
     parent_id_field="id",
     fields=(

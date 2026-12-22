@@ -1192,3 +1192,22 @@ class TestFetchLiveByIdentifiers:
             _Thing, _thing_mapping("/things"), "c1", ["a"], "name", ("uuid",)
         )
         assert [parse_qs(urlparse(u).query)["fields"] for u in router.urls] == [["*"], ["uuid"]]
+
+
+def test_live_query_without_required_query_params_raises(mock_config: Any) -> None:
+    """A mapping with required query parameters is refused before any request (#1345)."""
+    from pynetappfoundry.cache.field_mapping import TypeMapping
+    from pynetappfoundry.data._routing import RoutingDecision
+    from pynetappfoundry.models.ontap.cluster.model import OntapCluster
+
+    mapping = TypeMapping(
+        name="Needs",
+        model_class=OntapCluster,
+        api_endpoint="/x?fields=*",
+        required_query_params=("svm.uuid", "volume.uuid"),
+    )
+    backend, factory = _backend(MagicMock(), mock_config)
+    decision = RoutingDecision(cache_fields=(), live_fields=("name",))
+    with pytest.raises(ValueError, match=r"'svm\.uuid', 'volume\.uuid'"):
+        backend.query(OntapCluster, mapping, decision, "c1", {})
+    factory.assert_not_called()
