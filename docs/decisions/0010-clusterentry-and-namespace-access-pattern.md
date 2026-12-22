@@ -74,7 +74,7 @@ Integration point: `Config._wrap_clusters()` replaces each raw cluster dict with
 
 - `ClusterEntry` implementation: `src/pynetappfoundry/core/cluster_entry.py`
 - `LazyClusterMetadata` implementation: `src/pynetappfoundry/cache/_lazy.py`
-- Config integration: `src/pynetappfoundry/core/config.py` (`_wrap_clusters()`)
+- Config integration: `src/pynetappfoundry/core/config_loader.py` (`_wrap_clusters()`)
 - [ADR-0004: Declarative field mapping framework](0004-declarative-field-mapping-framework.md)
 - [ADR-0009: Per-model SQL table storage](0009-sql-table-storage.md)
 - [ADR-0012: Unified DataSource accessor for all cluster reads](0012-unified-datasource-accessor.md)

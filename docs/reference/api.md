@@ -23,6 +23,7 @@ Configuration management for cluster connections.
     options:
       show_root_heading: true
       show_source: false
+      inherited_members: true
 
 ### setup_logger
 
@@ -150,7 +151,10 @@ pynetappfoundry/
 ├── _version.py          # Version (generated)
 ├── cli.py               # Click CLI entry point
 ├── core/
-│   ├── config.py        # Configuration management
+│   ├── config.py        # Config facade, search and relaxation
+│   ├── config_errors.py # ConfigurationError
+│   ├── config_loader.py # File loading and merging (ConfigLoaderMixin)
+│   ├── config_resolve.py # Settings, scope and credential lookups (ConfigResolveMixin)
 │   └── logging.py       # Logging setup
 ├── clients/
 │   ├── openapi.py       # Generic API wrapper
