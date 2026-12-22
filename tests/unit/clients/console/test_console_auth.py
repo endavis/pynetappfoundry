@@ -82,6 +82,7 @@ class TestClientCredentialsTokenProvider:
                 "grant_type": "client_credentials",
             },
             timeout=12.5,
+            allow_redirects=False,
         )
 
     def test_caches_token(self) -> None:

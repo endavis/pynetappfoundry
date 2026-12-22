@@ -1299,10 +1299,10 @@ class TestGetAllRecords:
             assert second_call[0][1] == "https://api.example.com/api/v1/users?start=2"
 
     def test_absolute_url_in_next_link(self, api_wrapper: APIWrapper) -> None:
-        """Test that absolute URLs in next links are used as-is."""
+        """Test that absolute same-origin URLs in next links are used as-is."""
         page1 = {
             "records": [{"name": "vol1"}],
-            "_links": {"next": {"href": "https://other.example.com/api/v1/users?start=2"}},
+            "_links": {"next": {"href": "https://api.example.com/api/v1/users?start=2"}},
         }
         page2 = {"records": [{"name": "vol2"}]}
 
@@ -1315,7 +1315,7 @@ class TestGetAllRecords:
             api_wrapper.get_all_records("/users", "GET")
 
             second_call = mock_request.call_args_list[1]
-            assert second_call[0][1] == "https://other.example.com/api/v1/users?start=2"
+            assert second_call[0][1] == "https://api.example.com/api/v1/users?start=2"
 
     def test_pagination_disabled(self, api_wrapper: APIWrapper) -> None:
         """Test that disabled pagination returns first page as-is with _links preserved."""
@@ -2775,12 +2775,12 @@ class TestTriageGetAllRecords:
     def test_absolute_next_link_used_verbatim(self, api_wrapper: APIWrapper) -> None:
         page1 = {
             "records": [{"a": 1}],
-            "_links": {"next": {"href": "http://other.example.com/next"}},
+            "_links": {"next": {"href": "https://api.example.com/next"}},
         }
         with patch.object(api_wrapper.session, "request") as mock_request:
             mock_request.side_effect = [_ok_response(page1), _ok_response({"records": []})]
             api_wrapper.get_all_records("/users")
-        assert mock_request.call_args_list[1].args[1] == "http://other.example.com/next"
+        assert mock_request.call_args_list[1].args[1] == "https://api.example.com/next"
 
     def test_two_page_log_lines(
         self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture

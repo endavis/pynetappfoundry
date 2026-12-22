@@ -116,6 +116,7 @@ class TestRefreshTokenProvider:
                 "client_id": "test-client-id",
             },
             timeout=12.5,
+            allow_redirects=False,
         )
         assert "audience" not in session.post.call_args.kwargs["json"]
 

@@ -299,6 +299,7 @@ class RefreshingTokenProvider:
                 self._token_url,
                 json={"refresh_token": self._refresh_token},
                 timeout=self._timeout,
+                allow_redirects=False,
             )
         except requests.RequestException as e:
             raise DigitalAdvisorAuthError(

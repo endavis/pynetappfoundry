@@ -9,7 +9,7 @@ import socket
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode, urljoin, urlsplit
 
 import requests
 import yaml
@@ -109,6 +109,36 @@ def ontap_next_page_extractor(response: dict[str, Any]) -> str | None:
     except (KeyError, TypeError):
         return None
     return href
+
+
+class CrossOriginError(ValueError):
+    """Raised when a next-page link or redirect points at another origin.
+
+    The client sends its credentials with every request, so it never follows a
+    link or redirect to a different scheme, host or port than ``base_url``.
+    """
+
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+_MAX_REDIRECTS = 10
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    """Return the normalized ``(scheme, host, port)`` of ``url``."""
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    try:
+        port = parts.port
+    except ValueError:
+        port = -1
+    return scheme, (parts.hostname or "").lower(), port or _DEFAULT_PORTS.get(scheme)
+
+
+def _is_same_origin(url: str, base_url: str) -> bool:
+    """Whether ``url`` has the same scheme, host and port as ``base_url``."""
+    origin = _origin(url)
+    return bool(origin[1]) and origin[2] != -1 and origin == _origin(base_url)
 
 
 class PaginationLimitError(Exception):
@@ -771,14 +801,7 @@ class APIWrapper:
         config = retry_config if retry_config is not None else self.retry_config
 
         if not config.enabled:
-            return self.session.request(
-                method,
-                url,
-                json=body,
-                headers=headers,
-                timeout=self.timeout,
-                verify=self.verify_ssl,
-            )
+            return self._send(method, url, body, headers)
 
         # A write whose outcome is unknown is never repeated unless the caller opts
         # in: only a 429 (rejected before processing) and a failure to connect
@@ -824,16 +847,55 @@ class APIWrapper:
             reraise=True,
         )
         def make_request() -> requests.Response:
-            return self.session.request(
+            return self._send(method, url, body, headers)
+
+        return make_request()
+
+    def _send(
+        self,
+        method: str,
+        url: str,
+        body: Any,
+        headers: dict[str, str | bytes] | dict[str, str] | None,
+    ) -> requests.Response:
+        """Send one request, following redirects only within the ``base_url`` origin.
+
+        ``requests`` would resend custom headers (API keys, tokens) and a JSON body to
+        any host a redirect names, so redirects are followed here instead.
+
+        Raises:
+            CrossOriginError: If a redirect leaves the origin of ``base_url``.
+        """
+        for _ in range(_MAX_REDIRECTS + 1):
+            resp = self.session.request(
                 method,
                 url,
                 json=body,
                 headers=headers,
                 timeout=self.timeout,
                 verify=self.verify_ssl,
+                allow_redirects=False,
             )
-
-        return make_request()
+            location = (
+                resp.headers.get("Location") if resp.status_code in _REDIRECT_STATUSES else None
+            )
+            if not isinstance(location, str) or not location:
+                return resp
+            target = urljoin(url, location)
+            if not _is_same_origin(target, self.base_url):
+                msg = (
+                    f"{self.log_prefix} Refusing redirect to another origin; "
+                    f"expected {self.base_url}"
+                )
+                logging.error(msg)
+                raise CrossOriginError(msg)
+            url = target
+            if resp.status_code == 303 or (
+                resp.status_code in (301, 302) and method.upper() == "POST"
+            ):
+                method, body = "GET", None
+        msg = f"{self.log_prefix} Too many redirects"
+        raise requests.TooManyRedirects(msg)
 
     def call_endpoint(
         self,
@@ -1045,6 +1107,15 @@ class APIWrapper:
                 full_url = next_url
             else:
                 full_url = f"{self.base_url}{next_url}"
+            # Credentials go with every page request: refuse any link that leaves
+            # the origin of base_url, absolute or built from a relative one.
+            if not _is_same_origin(full_url, self.base_url):
+                msg = (
+                    f"{self.log_prefix} Refusing next-page link to another origin "
+                    f"(page {page_count}); expected {self.base_url}"
+                )
+                logging.error(msg)
+                raise CrossOriginError(msg)
 
             logging.debug(f"{self.log_prefix} Fetching page {page_count}: {full_url}")
 

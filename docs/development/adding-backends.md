@@ -477,7 +477,9 @@ to extract the records list.
 `_links.next.href`. For APIs with different pagination (offset-based,
 cursor-based, token-based), provide a custom extractor. Reaching
 `PaginationConfig.max_pages` with a next link still present raises
-`PaginationLimitError`, never a silently short list:
+`PaginationLimitError`, never a silently short list. A next link must be relative or
+have the same scheme, host and port as `base_url`; any other link raises
+`CrossOriginError`. `APIWrapper` follows redirects the same way (same origin only).
 
 `DIIAPIClient.get_all_pages` pages by `offset` instead: each request's `offset` is the
 number of records received so far, and only an empty page (or the envelope total) ends
