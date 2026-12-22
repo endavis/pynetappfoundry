@@ -673,6 +673,42 @@ class ConfigResolveMixin:
         # Replace hyphens with underscores and convert to uppercase
         return "NF_" + object_name.replace("-", "_").upper()
 
+    def _credential_env(self, utype: str, uobject: str, suffix: str) -> str | None:
+        """Read ``NF_<OBJECT>_<suffix>``, which must stand for one configured object.
+
+        Different objects can share a variable name: names that differ only in
+        case or ``-``/``_``, or one name used in two inventory types. The Console
+        account always owns ``NF_CONSOLE_*``.
+
+        Args:
+            utype: Type of object (e.g., 'clusters').
+            uobject: Name of the specific object.
+            suffix: ``USER`` or ``PASSWORD``.
+
+        Returns:
+            The value, or None when the variable is unset or empty.
+
+        Raises:
+            ConfigurationError: If the variable is set and its name also fits
+                another object. The message never includes the value.
+        """
+        prefix = self._get_env_var_name(uobject)
+        value = os.environ.get(f"{prefix}_{suffix}")
+        if not value:
+            return None
+        owners = {(utype, uobject), ("console", "console")} | {
+            (data_type, name) for data_type, objects in self.data.items() for name in objects
+        }
+        matches = sorted(o for o in owners if self._get_env_var_name(o[1]) == prefix)
+        if len(matches) > 1:
+            names = ", ".join(f"[{data_type}.{name}]" for data_type, name in matches)
+            raise ConfigurationError(
+                f"{prefix}_{suffix} is set, but it could be for any of: {names}. "
+                "Unset it and store the credentials in the configuration files, "
+                "or rename an object."
+            )
+        return value
+
     def _resolve_credential_pair(
         self, utype: str, uobject: str, eff_scope: str | None
     ) -> tuple[str, str]:
@@ -685,13 +721,14 @@ class ConfigResolveMixin:
         supplies both. A name and a password are never paired across sources.
 
         Raises:
-            ConfigurationError: If a source supplies only one half. The message
+            ConfigurationError: If a source supplies only one half, or an
+                environment variable fits more than one object. The message
                 names the source and never includes a secret.
         """
         env_prefix = self._get_env_var_name(uobject) if uobject else "NF_<OBJECT>"
         if uobject:
-            env_user = os.environ.get(f"{env_prefix}_USER")
-            env_password = os.environ.get(f"{env_prefix}_PASSWORD")
+            env_user = self._credential_env(utype, uobject, "USER")
+            env_password = self._credential_env(utype, uobject, "PASSWORD")
             if env_user and env_password:
                 logging.debug(f"Using user from {env_prefix}_USER")
                 logging.debug(f"Using password from {env_prefix}_PASSWORD")
@@ -781,7 +818,8 @@ class ConfigResolveMixin:
             value, or the plain string as given; it is never base64-decoded.
 
         Raises:
-            ConfigurationError: If credentials cannot be found, or ``scope`` is unknown.
+            ConfigurationError: If credentials cannot be found, ``scope`` is unknown,
+                or a set environment variable fits more than one object.
         """
         eff_scope = scope if scope is not None else self.get_scope(utype, uobject)
         user, enc = self._resolve_credential_pair(utype, uobject, eff_scope)
@@ -809,14 +847,15 @@ class ConfigResolveMixin:
             The decrypted secret, or None if none is configured.
 
         Raises:
-            ConfigurationError: If the winning ``enc`` is set but not a string, or a
-                ``SOPS[...]`` value cannot be decrypted. The message never includes
+            ConfigurationError: If the winning ``enc`` is set but not a string, a
+                ``SOPS[...]`` value cannot be decrypted, or the environment variable
+                fits more than one object. The message never includes
                 the ciphertext or the plaintext.
         """
         value: Any = None
         section = f"{utype}.{uobject}"
         file = "the object's data file"
-        env_value = os.environ.get(f"{self._get_env_var_name(uobject)}_PASSWORD") if uobject else ""
+        env_value = self._credential_env(utype, uobject, "PASSWORD") if uobject else None
         if env_value:
             value = env_value
             file = "environment"
