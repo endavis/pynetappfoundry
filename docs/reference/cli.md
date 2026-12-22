@@ -492,7 +492,7 @@ nf config [OPTIONS] COMMAND [ARGS]...
 |--------|-------------|
 | `-s, --section TEXT` | Show only a specific section (e.g. `clusters`, `settings`, `users`) |
 | `--scope TEXT` | Show only this [scope](config-schema.md#scopes)'s own files, not a merged view: its objects, its `users`, `monitoring` and `consoleapi` files (`enc` masked) and its `scope.toml` description and tags. Keys the scope does not set fall back to the root. `-s` selects one of those sections. An unknown scope exits 1 |
-| `--unmask` | Show passwords and tokens unmasked (use with caution) |
+| `--unmask` | Show secret-bearing values (passwords, tokens, `enc`, encrypted values) unmasked; without it they are masked at every level, including per-cluster entries (use with caution) |
 
 Without `--scope` the summary adds a `Scopes:` line when the config has scopes.
 

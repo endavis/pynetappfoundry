@@ -13,42 +13,19 @@ from rich.tree import Tree
 
 from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.core.config import Config, ConfigurationError
+from pynetappfoundry.core.masking import mask_sensitive
 
 console = Console()
 
-# Pattern for detecting sensitive keys
-SENSITIVE_KEYS = {"password", "enc", "token", "secret", "key", "api_key", "api_token"}
-
 
 def _mask_sensitive(data: Any, unmask: bool = False) -> Any:
-    """Recursively mask sensitive values in data.
+    """Mask secret-bearing values at every depth (see ``core.masking``).
 
     Args:
         data: Data to process.
         unmask: If True, don't mask values.
-
-    Returns:
-        Data with sensitive values masked.
     """
-    if unmask:
-        return data
-
-    if isinstance(data, dict):
-        result = {}
-        for key, value in data.items():
-            key_lower = key.lower()
-            if any(sensitive in key_lower for sensitive in SENSITIVE_KEYS):
-                if isinstance(value, str) and value:
-                    result[key] = "********"
-                else:
-                    result[key] = value
-            else:
-                result[key] = _mask_sensitive(value, unmask)
-        return result
-    elif isinstance(data, list):
-        return [_mask_sensitive(item, unmask) for item in data]
-    else:
-        return data
+    return data if unmask else mask_sensitive(data)
 
 
 def _format_value(value: Any, indent: int = 0) -> str:
