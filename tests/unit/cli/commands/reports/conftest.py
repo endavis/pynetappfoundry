@@ -39,13 +39,17 @@ GOLDEN_DIR = Path(__file__).parent / "golden"
 UPDATE_HINT = "UPDATE_GOLDEN=1 uv run pytest tests/unit/cli/commands/reports/test_html_golden.py"
 
 
-def assert_matches_golden(name: str, html: str, golden_dir: Path = GOLDEN_DIR) -> None:
-    """Compare rendered HTML with ``<golden_dir>/<name>.html`` byte for byte.
+def assert_matches_golden(
+    name: str, html: str, golden_dir: Path = GOLDEN_DIR, *, suffix: str = ".html"
+) -> None:
+    """Compare rendered text with ``<golden_dir>/<name><suffix>`` byte for byte.
+
+    ``suffix`` defaults to ``.html``; pass ``.json`` for a JSON snapshot.
 
     With ``UPDATE_GOLDEN=1`` in the environment the file is (re)written and the check passes.
     Review a regenerated golden in the diff like code.
     """
-    path = golden_dir / f"{name}.html"
+    path = golden_dir / f"{name}{suffix}"
     if os.environ.get("UPDATE_GOLDEN") == "1":
         golden_dir.mkdir(parents=True, exist_ok=True)
         with path.open("w", encoding="utf-8", newline="\n") as handle:
@@ -61,14 +65,14 @@ def assert_matches_golden(name: str, html: str, golden_dir: Path = GOLDEN_DIR) -
         difflib.unified_diff(
             expected.splitlines(),
             html.splitlines(),
-            fromfile=f"golden/{name}.html",
+            fromfile=f"golden/{name}{suffix}",
             tofile="rendered",
             lineterm="",
         )
     )
     excerpt = "\n".join(diff[:60])
     pytest.fail(
-        f"Rendered HTML differs from golden {name}.html. If the change is intended, "
+        f"Rendered output differs from golden {name}{suffix}. If the change is intended, "
         f"regenerate with: {UPDATE_HINT}\n{excerpt}"
     )
 
