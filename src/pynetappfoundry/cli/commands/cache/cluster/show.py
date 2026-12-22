@@ -6,13 +6,14 @@ import logging
 from pathlib import Path
 
 import click
+from pydantic import BaseModel
 from rich.console import Console
 from rich.markup import escape
 from rich.panel import Panel
 from rich.tree import Tree
 
 from pynetappfoundry.cache import ClusterMetadataDB
-from pynetappfoundry.cache.db import all_realtime_attrs
+from pynetappfoundry.cache.db import realtime_attrs
 from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.options import output_options
 from pynetappfoundry.cli.output import OutputSpec, write_json
@@ -23,6 +24,12 @@ from pynetappfoundry.cli.utils import (
 from pynetappfoundry.core.config import Config
 
 logger = logging.getLogger(__name__)
+
+# A key of this name is never shown, on any model or in any plain dict: it can hold a
+# secret, and only some models mark it realtime. Core masking's broad key matching would
+# hide unrelated fields, so the name is matched exactly.
+_ALWAYS_HIDDEN_FIELD = "password"
+
 console = Console()
 
 
@@ -63,30 +70,77 @@ def _select_section(data: dict[str, object], section: str) -> object:
     return data[section_lower]
 
 
-def _strip_realtime_fields(data: dict[str, object], rt_attrs: frozenset[str]) -> dict[str, object]:
-    """Remove realtime fields from a nested model dump dict.
+def _hidden_for_children(hidden: frozenset[str], key: str) -> frozenset[str]:
+    """Return the hidden names that apply below ``key``.
 
-    Args:
-        data: Dictionary from ``model_dump()``.
-        rt_attrs: Set of realtime attribute names to strip.
+    A dotted entry such as ``transfer.state`` hides ``state`` once the walk is
+    inside ``transfer``.
+    """
+    prefix = f"{key}."
+    return frozenset(name[len(prefix) :] for name in hidden if name.startswith(prefix))
 
-    Returns:
-        New dictionary with realtime keys removed at every nesting level.
+
+def _strip_value(obj: object, dumped: object, hidden: frozenset[str]) -> object:
+    """Strip hidden keys from one dumped value, following *obj* in parallel."""
+    if isinstance(obj, BaseModel) and isinstance(dumped, dict):
+        return _strip_model(obj, dumped, hidden)
+    if isinstance(obj, list) and isinstance(dumped, list) and len(obj) == len(dumped):
+        return [_strip_value(o, d, hidden) for o, d in zip(obj, dumped, strict=True)]
+    if isinstance(obj, dict) and isinstance(dumped, dict):
+        return _strip_mapping(obj, dumped, hidden)
+    return dumped
+
+
+def _strip_mapping(
+    obj: object, dumped: dict[str, object], hidden: frozenset[str]
+) -> dict[str, object]:
+    """Strip hidden keys from a dumped model or dict.
+
+    A key is dropped only when it is in *hidden* or is ``password``;
+    a sub-dict that the stripping emptied is dropped with it.
     """
     result: dict[str, object] = {}
-    for key, value in data.items():
-        if key in rt_attrs:
+    for key, value in dumped.items():
+        if key == _ALWAYS_HIDDEN_FIELD:
             continue
-        if isinstance(value, dict):
-            result[key] = _strip_realtime_fields(value, rt_attrs)
-        elif isinstance(value, list):
-            result[key] = [
-                _strip_realtime_fields(item, rt_attrs) if isinstance(item, dict) else item
-                for item in value
-            ]
+        child_obj: object = obj.get(key) if isinstance(obj, dict) else getattr(obj, key, None)
+        if isinstance(obj, dict) and isinstance(child_obj, BaseModel):
+            # A dict of models: the keys are data, so the hidden names pass through.
+            child_hidden = hidden
         else:
-            result[key] = value
+            if key in hidden:
+                continue
+            child_hidden = _hidden_for_children(hidden, key)
+        stripped = _strip_value(child_obj, value, child_hidden)
+        if isinstance(stripped, dict) and not stripped and isinstance(value, dict) and value:
+            continue
+        result[key] = stripped
     return result
+
+
+def _strip_model(
+    model: BaseModel, dumped: dict[str, object], inherited: frozenset[str]
+) -> dict[str, object]:
+    """Strip the fields that are realtime on *model* (plus *inherited* names)."""
+    hidden = realtime_attrs(type(model)) | inherited
+    return _strip_mapping(model, dumped, hidden)
+
+
+def strip_realtime_fields(model: BaseModel, dumped: dict[str, object]) -> dict[str, object]:
+    """Remove the realtime fields of each model from its own dump.
+
+    A field is left out only when it is realtime on the model that holds it, or
+    when a parent model names it through a dotted entry (``transfer.state``).
+    A name that is realtime on another model stays. ``password`` is always left out.
+
+    Args:
+        model: The model that was dumped.
+        dumped: ``model.model_dump()`` or ``model.model_dump(mode="json")``.
+
+    Returns:
+        A new dict without the hidden fields.
+    """
+    return _strip_model(model, dumped, frozenset())
 
 
 def _format_value(value: object) -> str:
@@ -220,15 +274,13 @@ def show(ctx: click.Context, cluster: str | None, section: str | None, output: O
             hints=[f"Use 'nf cache cluster refresh -C {escape(cluster)}' to populate the cache."],
         )
 
-    rt = all_realtime_attrs()
-
     if output.is_machine:
-        data = _strip_realtime_fields(metadata.model_dump(mode="json"), rt)
+        data = strip_realtime_fields(metadata, metadata.model_dump(mode="json"))
         write_json(output, _select_section(data, section) if section else data, indent=2)
         return
 
     # Build display tree
-    data = _strip_realtime_fields(metadata.model_dump(), rt)
+    data = strip_realtime_fields(metadata, metadata.model_dump())
 
     if section:
         section_data = _select_section(data, section)
