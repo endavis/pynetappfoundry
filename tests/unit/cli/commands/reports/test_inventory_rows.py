@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import MagicMock, call, patch
 
 import openpyxl
+import pytest
 
 from pynetappfoundry.cli.commands.reports.inventory import InventoryReport
 from pynetappfoundry.models.ontap.cloud.metadata.model import CloudMetadata
@@ -285,6 +286,22 @@ class TestRowVariants:
         node.model_ = "AFF-A400"
         row = _by_header(_row({}, cluster_info=OntapCluster(name="cl1"), nodes=[node]))
         assert row["Type"] == "On-prem AFF"
+
+    @pytest.mark.parametrize(
+        ("model", "expected"),
+        [
+            ("FDvM300", "ONTAP Select"),
+            ("fdvm300", "ONTAP Select"),
+            ("ONTAP Select", "ONTAP Select"),
+            ("SIMBOX", "Unknown"),
+            ("CDvM200", "CVO"),
+        ],
+    )
+    def test_type_for_select_and_virtual_models(self, model: str, expected: str) -> None:
+        node = _node("n1", "S1", "")
+        node.model_ = model
+        row = _by_header(_row({}, cluster_info=OntapCluster(name="cl1"), nodes=[node]))
+        assert row["Type"] == expected
 
     def test_every_node_is_written(self) -> None:
         nodes = [_node(f"n{i}", f"S{i}", f"10.0.0.{i}") for i in range(1, 5)]
