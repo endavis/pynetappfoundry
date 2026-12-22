@@ -40,6 +40,7 @@ Complete index of all documentation, organized by audience and as a full alphabe
 - [pynetappfoundry Documentation](index.md) - ONTAP administration library and CLI tools
 - [Query Layer](usage/query-layer.md) - Guide to the REST query layer (QuerySet, Query, Mutation for ONTAP and DII writes, JobTracker, related, realtime)
 - [Report Cloud Details](usage/report-cloud-details.md) - How the inventory and HTML reports take cloud provider details from the OCCM cache, when they fall back to the ONTAP CLI path, and the Console links (including System Manager) they add
+- [Report Data Layer](usage/report-data.md) - Where the data behind the html, inventory and space-usage reports is built, how to call it without rendering, and the one shared cluster platform and license type answer
 - [Run Compliance Checks Against Your Fleet](how-to/run-compliance-checks.md) - Write compliance rules, run them against the cached cluster metadata with nf data compliance, and read the results and exit codes
 - [Run nf Unattended](how-to/run-unattended.md) - Run nf commands from cron or a systemd timer, with the config directory, the SOPS age key, logs and exit codes set up for a scheduled job
 - [Script Against the Python API](how-to/script-python-api.md) - Load the config in Python, find clusters, read cached cluster data through ClusterEntry.ontap, and query with DataSource
@@ -102,6 +103,7 @@ Complete index of all documentation, organized by audience and as a full alphabe
 - [ADR-0042: One cluster selector for every multi-cluster command](decisions/0042-one-cluster-selector-for-every-multi-cluster-command.md) - Every multi-cluster command takes one selector, --cluster/-C, --filter/-f or --all/-a, and exactly one of them is required.
 - [ADR-0043: Shared --format and --output options for commands that print data](decisions/0043-shared-format-and-output-options-for-commands-that-print-data.md) - Nineteen commands that print data take --format table|json|csv and --output FILE, and in a JSON or CSV run messages go to stderr.
 - [ADR-0044: CLI commands are noun groups with verb subcommands named for what they do](decisions/0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md) - The naming rule for nf commands, and the renames of data check, config download-schema and download-spec, and metrics dump-dii, and the move of utils run-cmd to cluster exec.
+- [ADR-0045: Report data-building lives in a library reports package with one cache-backed cluster platform answer](decisions/0045-report-data-building-lives-in-a-library-reports-package-with-one-cache-backed-cluster-platform-answer.md) - Report data-building moves into a library reports package, and one cache-backed answer decides cluster platform, HA, provider and license type.
 - [ADR-9001: Use uv for package management](decisions/9001-use-uv-for-package-management.md) - Use uv for dependency management, virtual environments and package installation
 - [ADR-9002: Use doit for task automation](decisions/9002-use-doit-for-task-automation.md) - Use doit as the task runner for testing, linting, building and other routine operations
 - [ADR-9003: Use ruff for linting and formatting](decisions/9003-use-ruff-for-linting-and-formatting.md) - Use ruff as the one tool for linting and formatting, in place of flake8, black and isort
@@ -168,6 +170,7 @@ Complete index of all documentation, organized by audience and as a full alphabe
 - [Python Project Coding Standards](development/coding-standards.md) - Guidelines for exceptions, typing, structure, testing, and documentation
 - [Query Layer](usage/query-layer.md) - Guide to the REST query layer (QuerySet, Query, Mutation for ONTAP and DII writes, JobTracker, related, realtime)
 - [Release Automation & Security](development/release-and-automation.md) - Automated versioning, release management, and security tooling
+- [Report Data Layer](usage/report-data.md) - Where the data behind the html, inventory and space-usage reports is built, how to call it without rendering, and the one shared cluster platform and license type answer
 - [Review Focus Areas](development/ai/review-focus-areas.md) - Checklists for the errors, tests, types and comments focus areas available to every review and adversarial-review surface
 - [Ruff Auto-Fix on Edit Hook](development/ai/ruff-fix-hook.md) - PostToolUse hook that runs ruff --fix on edited Python files
 - [Slash Commands and Workflows](development/ai/slash-commands.md) - Reference for the slash commands and dual-agent workflow this project ships with
@@ -245,6 +248,7 @@ Complete index of all documentation, organized by audience and as a full alphabe
 - [ADR-0042: One cluster selector for every multi-cluster command](decisions/0042-one-cluster-selector-for-every-multi-cluster-command.md) - Every multi-cluster command takes one selector, --cluster/-C, --filter/-f or --all/-a, and exactly one of them is required.
 - [ADR-0043: Shared --format and --output options for commands that print data](decisions/0043-shared-format-and-output-options-for-commands-that-print-data.md) - Nineteen commands that print data take --format table|json|csv and --output FILE, and in a JSON or CSV run messages go to stderr.
 - [ADR-0044: CLI commands are noun groups with verb subcommands named for what they do](decisions/0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md) - The naming rule for nf commands, and the renames of data check, config download-schema and download-spec, and metrics dump-dii, and the move of utils run-cmd to cluster exec.
+- [ADR-0045: Report data-building lives in a library reports package with one cache-backed cluster platform answer](decisions/0045-report-data-building-lives-in-a-library-reports-package-with-one-cache-backed-cluster-platform-answer.md) - Report data-building moves into a library reports package, and one cache-backed answer decides cluster platform, HA, provider and license type.
 - [ADR-9001: Use uv for package management](decisions/9001-use-uv-for-package-management.md) - Use uv for dependency management, virtual environments and package installation
 - [ADR-9002: Use doit for task automation](decisions/9002-use-doit-for-task-automation.md) - Use doit as the task runner for testing, linting, building and other routine operations
 - [ADR-9003: Use ruff for linting and formatting](decisions/9003-use-ruff-for-linting-and-formatting.md) - Use ruff as the one tool for linting and formatting, in place of flake8, black and isort
@@ -334,6 +338,7 @@ Complete index of all documentation, organized by audience and as a full alphabe
 - [Query Layer](usage/query-layer.md) - Guide to the REST query layer (QuerySet, Query, Mutation for ONTAP and DII writes, JobTracker, related, realtime)
 - [Release Automation & Security](development/release-and-automation.md) - Automated versioning, release management, and security tooling
 - [Report Cloud Details](usage/report-cloud-details.md) - How the inventory and HTML reports take cloud provider details from the OCCM cache, when they fall back to the ONTAP CLI path, and the Console links (including System Manager) they add
+- [Report Data Layer](usage/report-data.md) - Where the data behind the html, inventory and space-usage reports is built, how to call it without rendering, and the one shared cluster platform and license type answer
 - [Review Focus Areas](development/ai/review-focus-areas.md) - Checklists for the errors, tests, types and comments focus areas available to every review and adversarial-review surface
 - [Ruff Auto-Fix on Edit Hook](development/ai/ruff-fix-hook.md) - PostToolUse hook that runs ruff --fix on edited Python files
 - [Run Compliance Checks Against Your Fleet](how-to/run-compliance-checks.md) - Write compliance rules, run them against the cached cluster metadata with nf data compliance, and read the results and exit codes
