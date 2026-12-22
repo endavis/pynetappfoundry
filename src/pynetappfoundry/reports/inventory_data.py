@@ -133,6 +133,9 @@ def short_version(ontap_version: str) -> str:
 
 
 _ONPREM_PLATFORM = re.compile(r"^(FAS|AFF|ASA)", re.IGNORECASE)
+# ONTAP Select nodes report a model such as ``FDvM300`` (read from a live cluster, #1439), not the
+# word "select".
+_SELECT_MODEL_PREFIX = "fdvm"
 
 
 def cloud_type(traits: ClusterTraits | None, nodes: list[OntapNodeResponse] | None = None) -> str:
@@ -147,7 +150,8 @@ def cloud_type(traits: ClusterTraits | None, nodes: list[OntapNodeResponse] | No
         return platform.cluster_type
     for node in nodes or []:
         model = (node.model_ or "").strip()
-        if "select" in model.lower():
+        lowered = model.lower()
+        if "select" in lowered or lowered.startswith(_SELECT_MODEL_PREFIX):
             return "ONTAP Select"
         match = _ONPREM_PLATFORM.match(model)
         if match:
