@@ -103,6 +103,17 @@ The plausible alternatives at decision time were:
 - **Single token type, push x-token-type concerns to the caller (raw httpx).** Rejected — gives up the `APIWrapper` retry / error handling for Console specifically. Inconsistent with other clients.
 - **Auto-attach auxiliary header parameters from spec extensions.** Rejected — couples the client to operation-parameter inspection; out-of-band query/header parameters stay caller-supplied per OpenAPI semantics.
 
+## Scope wording and the `consoleinfo` table ([#1352](https://github.com/endavis/pynetappfoundry/issues/1352), 2026-12)
+
+Amendment. The Context, Decision 1 and the Rationale say Console data is org-scoped and has no cluster-scoped shape, and Decision 3 names `CloudMetadata.organization` as the one v1 consumer. Those words predate the cluster cache's `consoleinfo` table. Checked against the code:
+
+- **The access path is org-scoped, as decided.** `Console` (`src/pynetappfoundry/console/__init__.py`) is the org-level facade, and its docstring still says there is no `ClusterEntry.console` accessor.
+- **The cluster cache has a cluster-keyed Console table.** `CachedClusterMetadata.console: ConsoleInfo` (`src/pynetappfoundry/cache/_metadata.py`) holds `organization`, `folder`, `project` and `connector`. Schema v6 created the `consoleinfo` table (#713), v8 added `folder` and `project`, and v12 added `connector` (#734); see [Cache System Reference](../reference/cache.md). Like every per-model table it is keyed by `cluster_name`. It is a cluster-scoped copy of org-level data, which the "No false promise of cluster scoping" rationale warned about. Read the Rationale as: the live client and facade are org-scoped, while the cluster cache may carry a per-cluster record of which org, folder, project and connector own a cluster.
+- **Nothing fills it yet.** No code under `src/` assigns `CachedClusterMetadata.console` or builds a `ConsoleInfo`; the OCCM cache ([ADR-0030](0030-occm-cache-is-discovery-driven-and-maps-working-environments-to-agents.md)) and the reports ([ADR-0033](0033-reports-read-cloud-details-from-the-occm-cache-first-with-a-whole-record-cli-fallback.md)) read their own tables.
+- **The v1 consumer.** `CloudMetadata` (`src/pynetappfoundry/models/ontap/cloud/metadata/model.py`) has no `organization` field. The v1 consumer is `ConsoleInfo.organization`, not a `CloudMetadata` attribute.
+- **`ConsoleTokenTypeMismatch`** (Decision 2) was never defined. Wrong-token cases raise `ConsoleServiceTokenMissingError` and `ConsoleUserTokenMissingError` (`src/pynetappfoundry/clients/console/api.py`).
+- **"forthcoming with issue #713"** (Related Documentation): `src/pynetappfoundry/clients/console/api.py` exists.
+
 ## Untagged operations and grant-backed tokens (#1000)
 
 Amendment for the OAuth client-credentials grant.

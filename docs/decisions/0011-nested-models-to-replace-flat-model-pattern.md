@@ -12,7 +12,7 @@ tags:
 
 ## Status
 
-Accepted
+Accepted, amended by [#1352](https://github.com/endavis/pynetappfoundry/issues/1352)
 
 ## Context
 
@@ -98,6 +98,16 @@ The codegen tool (ADR-0008) can leverage `datamodel-code-generator` more directl
 - ADR-0004 (FieldMapping) may need amendments for simplified field mapping
 - ADR-0008 (codegen) will be amended for nested model generation
 - Issue #443 (fix 75 transforms) becomes unnecessary — superseded by this change
+
+## Amendment ([#1352](https://github.com/endavis/pynetappfoundry/issues/1352), 2026-12): no flatten/nest adapter was built; sub-models are JSON columns
+
+The "Cache Serialization" section, the "Cache read/write layer needs flatten/nest adapters" consequence and the "custom flattening logic in `adapters.py`" line describe an adapter that does not exist. The nested models were adopted, but the cache boundary works another way.
+
+- **No adapter.** No function flattens a nested model into a flat dict for SQLite or nests one on read. `grep -rniE "flatten_api_record"` over `src/` and `tools/` finds nothing. The two helpers with similar names do other jobs: `_nest_kwargs` (`src/pynetappfoundry/cache/field_mapping.py`) turns dot-path API values into nested dicts when a model is built, and `_flatten_model_attrs` (`src/pynetappfoundry/cache/diff.py`) flattens attributes for the history diff.
+- **Sub-models are JSON columns.** `_is_json_column` and `_python_type_to_sql` (`src/pynetappfoundry/cache/db_schema.py`) map any `list`, `dict` or nested `BaseModel` field to a `TEXT` column. `src/pynetappfoundry/cache/db.py` writes it with `model_dump_json` or `json.dumps` and reads it back through the model class. A nested value is one column holding JSON, not a set of flat columns. Schema v4 ([Cache System Reference](../reference/cache.md)) dropped the old flat column names for this layout.
+- **Codegen.** `tools/codegen/adapters.py` `_flatten_schema` now builds a tree of dot-path fields with `sub_fields`, and `tools/codegen/generators.py` emits one nested `OntapModel` class per sub-object. `datamodel-code-generator` was not adopted for the cache pipeline (see [ADR-0008](0008-openapi-codegen-for-model-generation.md)).
+
+What this means for the Decision: nested models and `iface.ip.address` access stand. The cache-boundary adapter stands only as the JSON-column storage above. SQL-level filters on a sub-field go through `json_extract`, not a flat column.
 
 ## Related Issues
 

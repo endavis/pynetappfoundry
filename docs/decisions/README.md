@@ -125,20 +125,20 @@ The Issue contains the full discussion; the ADR summarizes the outcome.
 
 | ADR | Title | Status |
 |-----|-------|--------|
-| [0001](0001-use-sqlite-for-cluster-metadata-caching.md) | Use SQLite for cluster metadata caching | Accepted |
+| [0001](0001-use-sqlite-for-cluster-metadata-caching.md) | Use SQLite for cluster metadata caching | Accepted, amended by #1352 |
 | [0002](0002-track-smb-client-impact-azure-maintenance.md) | Track SMB client impact during Azure maintenance | Accepted |
 | [0003](0003-use-base-sqlitedb-class-with-version-based-migrations.md) | Use base SQLiteDB class with version-based migrations | Accepted |
-| [0004](0004-declarative-field-mapping-framework.md) | Declarative field mapping framework for ONTAP collection | Accepted |
+| [0004](0004-declarative-field-mapping-framework.md) | Declarative field mapping framework for ONTAP collection | Accepted, amended by #1352 |
 | [0005](0005-uuid-index-for-cache-cross-references.md) | UUID index for cache cross-references | Superseded |
 | [0006](0006-generalize-field-mapping-for-multi-api.md) | Generalize field mapping framework for multi-API data collection | Accepted |
 | [0007](0007-url-tree-model-registry.md) | Deep URL-tree structure with automatic model and mapping discovery | Accepted |
 | [0008](0008-openapi-codegen-for-model-generation.md) | OpenAPI codegen for model and mapping generation | Accepted |
 | [0009](0009-sql-table-storage.md) | Per-Model SQL Table Storage for Cache Layer | Accepted |
 | [0010](0010-clusterentry-and-namespace-access-pattern.md) | ClusterEntry and namespace access pattern | Accepted |
-| [0011](0011-nested-models-to-replace-flat-model-pattern.md) | Nested models to replace flat model pattern | Accepted |
+| [0011](0011-nested-models-to-replace-flat-model-pattern.md) | Nested models to replace flat model pattern | Accepted, amended by #1352 |
 | [0012](0012-unified-datasource-accessor.md) | Unified DataSource Accessor for All Cluster Reads | Superseded |
 | [0013](0013-datasource-as-a-thin-facade-over-the-collector.md) | DataSource as a Thin Facade Over the Collector | Proposed |
-| [0014](0014-parallel-cluster-refresh.md) | Parallel Cluster Refresh | Accepted |
+| [0014](0014-parallel-cluster-refresh.md) | Parallel Cluster Refresh | Accepted, amended by #1352 |
 | [0015](0015-dii-backend-live-only-bare-array-envelope-offsetlimit-pagination.md) | DII backend: live-only, bare-array envelope, offset/limit pagination | Accepted |
 | [0016](0016-pr-based-release-is-the-only-supported-flow.md) | PR-based release is the only supported flow | Accepted |
 | [0017](0017-where-expressions-are-cache-only-rationale.md) | where-expressions are cache-only (rationale) | Accepted |
@@ -150,21 +150,21 @@ The Issue contains the full discussion; the ADR summarizes the outcome.
 | [0023](0023-register-cache-mappings-lazily-from-a-generated-index.md) | Register cache mappings lazily from a generated index | Accepted |
 | [0024](0024-generated-models-carry-only-api-data-computed-values-live-in-separate-hand-written-models.md) | Generated models carry only API data; computed values live in separate hand-written models | Accepted |
 | [0025](0025-pin-ontap-ssh-host-keys-and-tls-certificate-fingerprints-on-first-use.md) | Pin ONTAP SSH host keys and TLS certificate fingerprints on first use | Accepted |
-| [0026](0026-aiqum-backend-is-live-only-and-reads-the-hal-records-envelope.md) | AIQUM backend caches collected collections and reads the HAL records envelope | Accepted, amended by #1055 |
-| [0027](0027-occm-backend-is-live-only-and-delegates-to-the-typed-console-agent-ops.md) | OCCM backend is live-only and delegates to the typed Console agent ops | Accepted |
+| [0026](0026-aiqum-backend-is-live-only-and-reads-the-hal-records-envelope.md) | AIQUM backend caches collected collections and reads the HAL records envelope | Accepted, amended by #1055, #1303, #1352 |
+| [0027](0027-occm-backend-is-live-only-and-delegates-to-the-typed-console-agent-ops.md) | OCCM backend is live-only and delegates to the typed Console agent ops | Accepted, amended by #1352 |
 | [0028](0028-scope-directories-partition-the-config-dir-with-per-scope-credentials-thresholds-and-console-account.md) | Scope directories partition the config dir with per-scope credentials, thresholds and Console account | Accepted, amended by #1081, #1089 |
 | [0029](0029-console-discovery-walks-scope-accounts-and-merges-hand-written-spec-fragments.md) | Console discovery walks scope accounts and merges hand-written spec fragments | Accepted |
-| [0030](0030-occm-cache-is-discovery-driven-and-maps-working-environments-to-agents.md) | OCCM cache is discovery-driven and maps working environments to agents | Accepted |
+| [0030](0030-occm-cache-is-discovery-driven-and-maps-working-environments-to-agents.md) | OCCM cache is discovery-driven and maps working environments to agents | Accepted, amended by #1352 |
 | [0031](0031-one-command-stores-every-sops-secret-and-encrypt-value-is-removed.md) | One command stores every SOPS secret and encrypt-value is removed | Accepted |
 | [0032](0032-cross-cache-cluster-resolution-is-uuid-first-with-a-name-fallback-over-one-linking-table.md) | Cross-cache cluster resolution is UUID-first with a name fallback over one linking table | Accepted |
 | [0033](0033-reports-read-cloud-details-from-the-occm-cache-first-with-a-whole-record-cli-fallback.md) | Reports read cloud details from the OCCM cache first with a whole-record CLI fallback | Accepted |
 | [0034](0034-config-checks-are-shared-static-functions-returning-structured-results.md) | Config checks are shared static functions returning structured results | Accepted |
-| [0035](0035-nf-doctor-runs-static-environment-and-read-only-live-checks-with-fix-hints.md) | nf doctor runs static, environment and read-only live checks with fix hints | Accepted |
+| [0035](0035-nf-doctor-runs-static-environment-and-read-only-live-checks-with-fix-hints.md) | nf doctor runs static, environment and read-only live checks with fix hints | Accepted, amended by #1352 |
 | [0036](0036-digital-advisor-client-is-a-read-only-graphql-client-with-rotating-refresh-token-write-back.md) | Digital Advisor client is a read-only GraphQL client with rotating refresh-token write-back | Accepted |
 | [0037](0037-digital-advisor-backend-is-live-only-and-generates-curated-graphql-selections-from-its-models.md) | Digital Advisor backend is live-only and generates curated GraphQL selections from its models | Accepted |
 | [0038](0038-nf-config-download-spec-fetches-the-committed-api-specs-of-the-installed-release.md) | nf config download-spec fetches the committed API specs of the installed release | Accepted |
 | [0039](0039-dii-writes-use-a-separate-read-write-key-client-and-extend-mutation.md) | DII writes use a separate read-write key client and extend Mutation | Accepted, amended by #1185, #1184 |
-| [0040](0040-split-cluster-data-commands-out-of-nf-cache-into-nf-data.md) | Split cluster data commands out of nf cache into nf data | Accepted |
+| [0040](0040-split-cluster-data-commands-out-of-nf-cache-into-nf-data.md) | Split cluster data commands out of nf cache into nf data | Accepted, amended by #1352 |
 | [0041](0041-group-cluster-cache-commands-under-nf-cache-cluster.md) | Group cluster cache commands under nf cache cluster | Accepted |
 | [0042](0042-one-cluster-selector-for-every-multi-cluster-command.md) | One cluster selector for every multi-cluster command | Accepted |
 | [0043](0043-shared-format-and-output-options-for-commands-that-print-data.md) | Shared --format and --output options for commands that print data | Accepted |

@@ -12,7 +12,7 @@ tags:
 
 ## Status
 
-Accepted
+Accepted, amended by [#1352](https://github.com/endavis/pynetappfoundry/issues/1352)
 
 ## Context
 
@@ -116,6 +116,17 @@ annotated mappings from API specs, with per-field customization via TOML overlay
 - Adding a new type means running codegen against the spec and customizing the TOML overlay.
 - Field annotations drive collection behavior: `parse_api_record()` skips non-cache fields during bulk collection, and `parse_api_response()` applies `post_collection` transforms for derived fields.
 - The `collection_endpoint` property on `TypeMapping` strips `{id}` placeholders for bulk collection URLs, eliminating the need for hardcoded endpoint strings in the collector.
+
+## Amendment ([#1352](https://github.com/endavis/pynetappfoundry/issues/1352), 2026-12): API and CLI parity was never built
+
+The Rationale item "Ensures API/CLI parity" and the Context item "API/CLI parity gaps" describe an aim, not the code. `FieldMapping` and `TypeMapping` still have `cli_field`, `cli_transform` and `cli_command`, but only one mapping uses them.
+
+- 548 `mapping.py` files exist under `src/pynetappfoundry/`; 542 of them define a `TypeMapping`. Exactly one sets `cli_command`: `src/pynetappfoundry/cache/ontap/cloud/metadata/mapping.py` (`virtual-machine instance show`). All 19 `cli_field=` uses are in that file too.
+- Every other mapping is API-only. Collection is all-or-nothing with no CLI fallback (issue #237 above; [Field Mapping Framework Developer Guide](../development/field-mapping.md)).
+- The mapping fields stay because the cloud metadata mapping needs them and because `nf cache cluster inspect` prints the CLI command. They are not a parity mechanism: two sources do not produce one model from one definition.
+- CLI-only ONTAP data that has a private REST passthrough is collected through [ADR-0021](0021-collect-cli-only-ontap-data-through-the-private-cli-rest-passthrough.md), with `api_endpoint` set and no `cli_command`.
+
+Read "both sources produce the same model" as "the framework can parse either source", and read the single-source-of-truth claim as true for `api_endpoint` only.
 
 ## Related Issues
 

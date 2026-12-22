@@ -12,7 +12,7 @@ tags:
 
 ## Status
 
-Accepted
+Accepted, amended by [#1352](https://github.com/endavis/pynetappfoundry/issues/1352)
 
 `nf data check` is now `nf data find`; see [ADR-0044](0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md).
 
@@ -38,6 +38,15 @@ Rejected alternatives:
 - Keep everything under `nf cache`: leaves the `--live` mismatch.
 
 Follow-up: the `nf cache cluster` subgroup for the cluster-scoped cache commands is decided in [ADR-0041](0041-group-cluster-cache-commands-under-nf-cache-cluster.md).
+
+## Amendment ([#1352](https://github.com/endavis/pynetappfoundry/issues/1352), 2026-12): the Decision list predates ADR-0041
+
+The Decision's list of what `nf cache` holds is out of date, and it still names `check`.
+
+- **`nf cache` root.** After [ADR-0041](0041-group-cluster-cache-commands-under-nf-cache-cluster.md) the root holds `aiqum`, `cluster`, `occm` and `schema`. `refresh`, `show`, `status`, `clear`, `history` and `inspect` are `nf cache cluster ...`. `nf cache refresh` fails with "No such command".
+- **`nf data`.** The commands are `query`, `find` and `compliance` (`check` was renamed by [ADR-0044](0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md)).
+- **`--live`.** `nf data query` and `nf data find` take `--live`; `nf data compliance` does not (`nf data compliance --help` lists no such option). The Decision's "`query` and `check` take `--live`" is right for those two commands only.
+- **`pynetappfoundry.cli.deprecation`** and `deprecated_alias` are deleted (#1238); the file no longer exists.
 
 ## Related Issues
 

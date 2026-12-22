@@ -12,7 +12,7 @@ tags:
 
 ## Status
 
-Accepted
+Accepted. D6 and the "no cache" consequence are superseded for the cached mappings by [ADR-0030](0030-occm-cache-is-discovery-driven-and-maps-working-environments-to-agents.md); amended by [#1352](https://github.com/endavis/pynetappfoundry/issues/1352)
 
 ## Context
 
@@ -53,6 +53,14 @@ Read-only probes against a lab Console agent through Console SaaS, using `ops.li
 - The backend is small and has no cache, no pagination and no codegen.
 - Each new OCCM endpoint needs a manifest op, an `_OPS` entry and a hand-written mapping.
 - Filtering is client-side, so a large agent inventory is fetched whole.
+
+## Amendment ([#1352](https://github.com/endavis/pynetappfoundry/issues/1352), 2026-12): the backend now has a cache
+
+The title, the Context and the Consequences describe the backend as live-only with no cache. [ADR-0030](0030-occm-cache-is-discovery-driven-and-maps-working-environments-to-agents.md) (#1076) added the OCCM cache, and D6 already notes the change. The other statements follow it:
+
+- `OccmBackend.live_only` is `False`, and `is_live_only(mapping)` returns `mapping.name not in OCCM_CACHED_MAPPINGS` (`src/pynetappfoundry/data/occm_backend.py`). `source="cache"` and `source="auto"` read `occm_cache.db` for the cached mappings, and `auto` falls back to live once when an agent was never collected (`has_cache_entry`, #1323).
+- The Consequence "The backend is small and has no cache, no pagination and no codegen" is now: no pagination and no codegen, and a cache for the mappings in `OCCM_CACHED_MAPPINGS`.
+- The title is kept so the file name and the links to it stay valid. Cite it as ADR-0027, and read "live-only" as true for every mapping outside `OCCM_CACHED_MAPPINGS`.
 
 ## Related Issues
 
