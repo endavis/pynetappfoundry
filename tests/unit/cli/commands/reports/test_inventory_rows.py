@@ -8,11 +8,7 @@ from unittest.mock import MagicMock, call, patch
 
 import openpyxl
 
-from pynetappfoundry.cli.commands.reports.inventory import (
-    _HEADERS,
-    InventoryReport,
-    _license_expiration,
-)
+from pynetappfoundry.cli.commands.reports.inventory import InventoryReport
 from pynetappfoundry.models.ontap.cloud.metadata.model import CloudMetadata
 from pynetappfoundry.models.ontap.cluster.licensing.licenses.model import (
     OntapLicensePackageResponse,
@@ -26,6 +22,12 @@ from pynetappfoundry.models.ontap.cluster.nodes.model import (
 )
 from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
 from pynetappfoundry.reports.cloud_source import CloudDetails
+from pynetappfoundry.reports.inventory_data import (
+    HEADERS,
+    build_row,
+    collect_cloud,
+    license_expiration,
+)
 from pynetappfoundry.utils.console_links import CONSOLE_UI_BASE_URL
 
 _MODULE = "pynetappfoundry.cli.commands.reports.inventory"
@@ -75,14 +77,26 @@ def _row(
     traits: ClusterTraits | None = None,
     console: Any = None,
 ) -> list[Any]:
-    report = InventoryReport(config or _config(), {})
-    return report._build_row(
-        "cl1", entry, cluster_info, nodes or [], licenses or [], cloud_meta or [], traits, console
+    cfg = config or _config()
+    ui_base_url = str(
+        cfg.get_setting("consoleapi", "general", "ui_base_url", default=CONSOLE_UI_BASE_URL)
+    )
+    return build_row(
+        cfg,
+        "cl1",
+        entry,
+        cluster_info,
+        nodes or [],
+        licenses or [],
+        cloud_meta or [],
+        traits,
+        console,
+        ui_base_url=ui_base_url,
     )
 
 
 def _by_header(row: list[Any]) -> dict[str, Any]:
-    return dict(zip(_HEADERS, row, strict=True))
+    return dict(zip(HEADERS, row, strict=True))
 
 
 class TestSparseRow:
@@ -130,7 +144,7 @@ class TestSparseRow:
             "",
         ]
         # "Node 2 Serial" is not asserted: its N/A fallback is a bug, see #1289.
-        skip = _HEADERS.index("Node 2 Serial")
+        skip = HEADERS.index("Node 2 Serial")
         actual = _row({})
         assert actual[:skip] + actual[skip + 1 :] == expected[:skip] + expected[skip + 1 :]
 
@@ -275,8 +289,8 @@ class TestRowVariants:
     def test_every_node_is_written(self) -> None:
         nodes = [_node(f"n{i}", f"S{i}", f"10.0.0.{i}") for i in range(1, 5)]
         row = _row({}, nodes=nodes)
-        assert len(row) == len(_HEADERS) + 6
-        assert row[len(_HEADERS) :] == ["n3", "10.0.0.3", "S3", "n4", "10.0.0.4", "S4"]
+        assert len(row) == len(HEADERS) + 6
+        assert row[len(HEADERS) :] == ["n3", "10.0.0.3", "S3", "n4", "10.0.0.4", "S4"]
 
     def test_saved_sheet_has_headers_for_extra_nodes(self, tmp_path: Path) -> None:
         nodes = [_node(f"n{i}", f"S{i}", f"10.0.0.{i}") for i in range(1, 4)]
@@ -285,7 +299,7 @@ class TestRowVariants:
         path = tmp_path / "inv.xlsx"
         report.save(path)
         ws = openpyxl.load_workbook(path)["NetApps"]
-        n = len(_HEADERS)
+        n = len(HEADERS)
         assert [ws.cell(row=1, column=n + i).value for i in (1, 2, 3)] == [
             "Node-3 Name",
             "Node3 IP",
@@ -350,7 +364,7 @@ class TestRowVariants:
         meta = [CloudMetadata(node="n1", vm_name="vm-1"), CloudMetadata(node="n2")]
         nodes = [_node("n1", "S1", ""), _node("n2", "S2", ""), _node("n3", "S3", "")]
         row = _row({}, nodes=nodes, cloud_meta=meta)
-        assert _by_header(row[: len(_HEADERS)])["VM Names"] == "vm-1"
+        assert _by_header(row[: len(HEADERS)])["VM Names"] == "vm-1"
 
 
 class TestInitialState:
@@ -367,40 +381,34 @@ class TestInitialState:
 class TestCollectCloud:
     def test_source_gets_the_cluster_and_nodes(self) -> None:
         source = MagicMock()
-        report = InventoryReport(_config(), {}, cloud_source=source)
         entry = _entry()
-        result = report._collect_cloud(
-            "cl1", entry, ClusterTraits(is_cloud=True), [OntapNodeResponse(name="n1")]
+        result = collect_cloud(
+            "cl1", entry, ClusterTraits(is_cloud=True), [OntapNodeResponse(name="n1")], source
         )
         assert result is source.details.return_value
         source.details.assert_called_once_with("cl1", is_cloud=True, node_names=["n1"], entry=entry)
 
     def test_non_cloud_without_source(self) -> None:
-        report = InventoryReport(_config(), {})
-        result = report._collect_cloud("cl1", _entry(), ClusterTraits(is_cloud=False), [])
+        result = collect_cloud("cl1", _entry(), ClusterTraits(is_cloud=False), [], None)
         assert result == CloudDetails("none", [], None)
 
     def test_cloud_without_cached_ontap_data(self) -> None:
-        report = InventoryReport(_config(), {})
-        result = report._collect_cloud("cl1", _entry(), ClusterTraits(is_cloud=True), [])
+        result = collect_cloud("cl1", _entry(), ClusterTraits(is_cloud=True), [], None)
         assert result == CloudDetails("cli", [], None)
 
     def test_cloud_with_empty_cached_cloud_list(self) -> None:
-        report = InventoryReport(_config(), {})
         entry = _entry(ontap=MagicMock(cloud=[]))
-        result = report._collect_cloud("cl1", entry, ClusterTraits(is_cloud=True), [])
+        result = collect_cloud("cl1", entry, ClusterTraits(is_cloud=True), [], None)
         assert result == CloudDetails("cli", [], None)
 
     def test_cloud_with_cached_cloud_list(self) -> None:
-        report = InventoryReport(_config(), {})
         meta = [CloudMetadata(node="n1")]
         entry = _entry(ontap=MagicMock(cloud=meta))
-        result = report._collect_cloud("cl1", entry, ClusterTraits(is_cloud=True), [])
+        result = collect_cloud("cl1", entry, ClusterTraits(is_cloud=True), [], None)
         assert result == CloudDetails("cli", meta, None)
 
     def test_missing_traits_is_not_cloud(self) -> None:
-        report = InventoryReport(_config(), {})
-        assert report._collect_cloud("cl1", _entry(), None, []).source == "none"
+        assert collect_cloud("cl1", _entry(), None, [], None).source == "none"
 
 
 class TestBuildQueries:
@@ -438,7 +446,7 @@ class TestLicenseOrder:
                 ],
             )
         ]
-        assert _license_expiration(packages) == "2027-01-01"
+        assert license_expiration(packages) == "2027-01-01"
 
 
 class TestSavedFormats:
@@ -451,14 +459,14 @@ class TestSavedFormats:
         return openpyxl.load_workbook(path)["NetApps"]
 
     def test_wrapped_columns_use_the_body_size_and_wrap(self, tmp_path: Path) -> None:
-        ws = self._saved(tmp_path, [["x"] * len(_HEADERS)])
+        ws = self._saved(tmp_path, [["x"] * len(HEADERS)])
         cell = ws.cell(row=2, column=5)
         assert cell.alignment.wrap_text
         assert cell.font.size == 10
         assert cell.alignment.vertical == "top"
 
     def test_wrapped_link_keeps_link_style_and_wrap(self, tmp_path: Path) -> None:
-        row: list[Any] = [""] * len(_HEADERS)
+        row: list[Any] = [""] * len(HEADERS)
         row[4] = ("text", "https://example.test/x")
         row[16] = ("plain", "https://example.test/y")
         ws = self._saved(tmp_path, [row])
@@ -474,7 +482,7 @@ class TestSavedFormats:
         assert plain.font.size == 10
 
     def test_tuple_without_url_is_written_as_its_text(self, tmp_path: Path) -> None:
-        row: list[Any] = [""] * len(_HEADERS)
+        row: list[Any] = [""] * len(HEADERS)
         row[0] = ("shown", "")
         ws = self._saved(tmp_path, [row])
         assert ws.cell(row=2, column=1).value == "shown"
