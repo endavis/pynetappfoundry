@@ -9,6 +9,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from pynetappfoundry.cli.decorators import with_config
+from pynetappfoundry.cli.errors import incomplete_error, raise_if_incomplete
 from pynetappfoundry.cli.options import cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import console, print_error, print_info
@@ -38,19 +39,29 @@ def savings(
     Use --format json or csv for scripting, and --output FILE to write a file.
     """
     merged: list[tuple[Any, ...]] = []
+    failed: list[str] = []
     for name, details in clusters.items():
         print_info(f"Analyzing license savings for {name}...")
         if not output.is_machine:
-            _analyze_cluster_savings(name, details, config)
+            if not _analyze_cluster_savings(name, details, config):
+                failed.append(name)
             continue
         rows = _collect_cluster_savings(name, details, config)
-        if rows is not None:
+        if rows is None:
+            failed.append(name)
+        else:
             merged.extend((name, *row) for row in rows)
+
+    if failed and len(failed) == len(clusters):
+        # No cluster worked: write no empty file.
+        raise incomplete_error("License savings", failed, total=len(clusters))
 
     if output.format is OutputFormat.CSV:
         write_csv(output, SAVINGS_COLUMNS, merged)
     elif output.format is OutputFormat.JSON:
         write_json(output, [dict(zip(SAVINGS_COLUMNS, r, strict=True)) for r in merged], indent=2)
+
+    raise_if_incomplete("License savings", failed, total=len(clusters))
 
 
 def _collect_cluster_savings(
@@ -106,11 +117,15 @@ def _analyze_cluster_savings(
     name: str,
     details: dict[str, Any],
     config: Config,
-) -> None:
-    """Analyze savings for a single cluster and print a table."""
+) -> bool:
+    """Analyze savings for a single cluster and print a table.
+
+    Returns:
+        True when the cluster was read, False when it failed.
+    """
     rows = _collect_cluster_savings(name, details, config)
     if rows is None:
-        return
+        return False
 
     table = Table(title=f"License Usage for {name}")
     table.add_column("Package")
@@ -125,3 +140,4 @@ def _analyze_cluster_savings(
             "N/A" if entitled is None else str(entitled),
         )
     console.print(table)
+    return True

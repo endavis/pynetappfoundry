@@ -295,7 +295,7 @@ class TestSessionCommand:
 
     @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
-    def test_per_cluster_exception_continues(
+    def test_per_cluster_exception_continues_then_exits_one(
         self, mock_config_cls: MagicMock, ds_cls: MagicMock
     ) -> None:
         cfg = MagicMock()
@@ -318,8 +318,9 @@ class TestSessionCommand:
         with patch("pynetappfoundry.cli.commands.cifs.sessions._render_table") as mock_render:
             result = CliRunner().invoke(sessions, ["--all"], obj={})
 
-        assert result.exit_code == 0, result.output
-        # Per-cluster error surfaced but scan continued.
+        # Scan continued and the working cluster was rendered, but the run exits 1 (#1320).
+        assert result.exit_code == 1, result.output
+        assert "CIFS sessions incomplete: could not read 1 cluster(s): broken" in result.output
         assert "boom" in result.output
         mock_render.assert_called_once()
         rendered_rows = mock_render.call_args[0][0]

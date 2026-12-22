@@ -198,3 +198,32 @@ class TestHistoryRestoreIncompatibleSchema:
         assert result.exit_code == 1
         assert result.output.count("incompatible schema version") == 1
         assert "Failed to restore snapshot" not in result.output
+
+
+class TestIncompleteError:
+    """The shared partial-failure error (ADR-0022, #1320)."""
+
+    def test_some_failed_message(self) -> None:
+        from pynetappfoundry.cli.errors import incomplete_error
+
+        err = incomplete_error("Report", ["a", "b"], total=3)
+        assert err.exit_code == 1
+        assert err.message == "Report incomplete: could not read 2 cluster(s): a, b"
+
+    def test_all_failed_message(self) -> None:
+        from pynetappfoundry.cli.errors import incomplete_error
+
+        err = incomplete_error("Report", ["a", "b"], total=2)
+        assert err.message == "Report failed: could not read any cluster: a, b"
+
+    def test_without_total_is_incomplete(self) -> None:
+        from pynetappfoundry.cli.errors import incomplete_error
+
+        assert "incomplete" in incomplete_error("Report", ["a"]).message
+
+    def test_raise_if_incomplete(self) -> None:
+        from pynetappfoundry.cli.errors import raise_if_incomplete
+
+        raise_if_incomplete("Report", [])
+        with pytest.raises(CliError, match="could not read 1 cluster"):
+            raise_if_incomplete("Report", ["a"])

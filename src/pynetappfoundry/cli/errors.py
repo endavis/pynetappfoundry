@@ -62,3 +62,27 @@ class CliError(click.ClickException):
             print_error(self.message, stderr=self.stderr)
         for hint in self.hints:
             message_console(self.stderr).print(hint)
+
+
+def incomplete_error(what: str, failed: Sequence[str], *, total: int | None = None) -> CliError:
+    """Build the error for a multi-cluster run in which some clusters could not be read.
+
+    ADR-0022 partial-failure rule: the caller writes the output for the clusters that
+    worked, then raises this error so the exit code is 1.
+
+    Args:
+        what: The result that is incomplete, e.g. ``"Space usage report"``.
+        failed: Names of the clusters that could not be read.
+        total: Number of clusters attempted. When every one failed the message says
+            so instead of "incomplete".
+    """
+    names = ", ".join(failed)
+    if total is not None and len(failed) >= total:
+        return CliError(f"{what} failed: could not read any cluster: {names}")
+    return CliError(f"{what} incomplete: could not read {len(failed)} cluster(s): {names}")
+
+
+def raise_if_incomplete(what: str, failed: Sequence[str], *, total: int | None = None) -> None:
+    """Raise ``incomplete_error`` when *failed* is not empty."""
+    if failed:
+        raise incomplete_error(what, failed, total=total)

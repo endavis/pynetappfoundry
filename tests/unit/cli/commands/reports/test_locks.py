@@ -233,12 +233,15 @@ class TestLocksExitCode:
         ):
             return CliRunner().invoke(locks, ["--all"], obj={})
 
-    def test_all_clusters_fail_exits_nonzero(self) -> None:
-        assert self._run([False, False]).exit_code != 0
+    def test_all_clusters_fail_exits_one(self) -> None:
+        result = self._run([False, False])
+        assert result.exit_code == 1, result.output
+        assert "Locks report failed: could not read any cluster: c0, c1" in result.output
 
-    def test_partial_failure_exits_zero(self) -> None:
+    def test_partial_failure_exits_one(self) -> None:
         result = self._run([False, True])
-        assert result.exit_code == 0, result.output
+        assert result.exit_code == 1, result.output
+        assert "Locks report incomplete: could not read 1 cluster(s): c0" in result.output
 
     def test_gather_returns_false_on_error(
         self, mock_config: MagicMock, sample_details: dict[str, Any], tmp_path: Path
@@ -362,3 +365,36 @@ class TestAllLockTypes:
         assert "1 lock row(s)" in result.output
         assert "mystery" in result.output
         assert len(list(tmp_path.glob("locks_*.xlsx"))) == 1
+
+
+class TestLocksPartialFailureWorkbook:
+    """The workbook of a partial failure still holds the working clusters (#1320)."""
+
+    def test_good_cluster_written_and_failed_cluster_named(self, tmp_path: Path) -> None:
+        from click.testing import CliRunner
+
+        from pynetappfoundry.cli.commands.reports.locks import locks
+
+        cfg = MagicMock()
+        cfg.get_clusters.return_value = {"good": {"ip": "1.1.1.1"}, "bad": {"ip": "2.2.2.2"}}
+        cfg.output_dir = tmp_path
+
+        def client(*, cluster: Any, config: Any) -> MagicMock:
+            if cluster.ip == "2.2.2.2":
+                raise RuntimeError("down")
+            return MagicMock()
+
+        with (
+            patch("pynetappfoundry.cli.decorators.Config", return_value=cfg),
+            patch("pynetappfoundry.cli.commands.reports.locks.ONTAPAPIClient", side_effect=client),
+            patch("pynetappfoundry.cli.commands.reports.locks.QuerySet") as qs,
+        ):
+            qs.return_value.all.return_value = [_make_lock()]
+            result = CliRunner().invoke(locks, ["--all"], obj={})
+
+        assert result.exit_code == 1, result.output
+        assert "could not read 1 cluster(s): bad" in result.output
+        (path,) = tmp_path.glob("locks_*.xlsx")
+        wb = openpyxl.load_workbook(path)
+        assert wb["good"].cell(row=2, column=5).value == "read"
+        assert "bad" in wb.sheetnames

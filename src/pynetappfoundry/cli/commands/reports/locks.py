@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.errors import CliError, incomplete_error
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_debug, print_error, print_info, print_success
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
@@ -84,16 +84,17 @@ def locks(
     wb.close()
     print_success(f"Report saved to {filename}")
 
+    problems: list[str] = []
+    if failed:
+        problems.append(incomplete_error("Locks report", failed, total=len(clusters)).message)
     if dropped:
-        raise CliError(
+        problems.append(
             f"{len(dropped)} lock row(s) could not be written and were dropped: "
             + "; ".join(dropped)
         )
-
-    if clusters and len(failed) == len(clusters):
-        raise click.ClickException(
-            f"Could not gather lock data on any cluster: {', '.join(failed)}"
-        )
+    if problems:
+        # One exit-1 error; the workbook (with an Error sheet per failed cluster) is written.
+        raise CliError("; ".join(problems))
 
 
 def _gather_lock_data(

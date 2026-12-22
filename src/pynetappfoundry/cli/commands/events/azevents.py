@@ -10,6 +10,7 @@ import click
 import requests
 
 from pynetappfoundry.cli.decorators import with_config
+from pynetappfoundry.cli.errors import raise_if_incomplete
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import (
     print_debug,
@@ -46,6 +47,8 @@ def save_azure(
     """
     db = AzEventsDB(config)
     dt_now = datetime.now()
+    attempted = 0
+    failed: list[str] = []
 
     for name, details in clusters.items():
         # Skip non-Azure clusters
@@ -54,10 +57,23 @@ def save_azure(
 
         print_info(f"Getting Azure events for {name}...")
         cluster_data = ClusterData(name, details, config, db, dt_now)
+        attempted += 1
         cluster_data.gather_data()
+        if cluster_data.failed:
+            failed.append(name)
+            continue
         cluster_data.process_data()
 
     db.conn.close()
+    if not attempted:
+        print_info("No Azure clusters selected.")
+        return
+    if failed:
+        if len(failed) < attempted:
+            print_success(
+                f"Azure events saved for {attempted - len(failed)} of {attempted} cluster(s)"
+            )
+        raise_if_incomplete("Azure events", failed, total=attempted)
     print_success("Azure events saved to database")
 
 
@@ -134,6 +150,8 @@ class ClusterData:
         self.cluster_type = ""
         self.current_azevent = ""
         self.invalid_maintenance = False
+        # True when the cluster could not be read, so its events must not be saved.
+        self.failed = False
         self.azmaints: dict[str, dict[str, Any]] = {}
         self.ems_events: list[dict[str, Any]] = []
         # Timing data from "Unknown" events, keyed by node name
@@ -528,8 +546,10 @@ class ClusterData:
                 self._add_azmaint(azevent_dict)
 
         except requests.RequestException:
+            self.failed = True
             print_error(f"{self.name}: Could not connect to API")
         except Exception as e:
+            self.failed = True
             print_error(f"Could not retrieve events for {self.name}: {e}")
             if emsevent:
                 print_debug(f"Last EMS event was: {emsevent}")

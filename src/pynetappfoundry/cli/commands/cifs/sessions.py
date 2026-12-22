@@ -16,6 +16,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from pynetappfoundry.cli.decorators import with_config
+from pynetappfoundry.cli.errors import raise_if_incomplete
 from pynetappfoundry.cli.options import cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import (
@@ -369,7 +370,4 @@ def sessions(
         _render_table(all_rows, f"CIFS Sessions ({desc})")
         print_info(f"Total matching sessions: {len(all_rows)}")
 
-    if len(failed_clusters) == len(clusters):
-        raise click.ClickException(
-            f"Could not query CIFS sessions on any cluster: {', '.join(failed_clusters)}"
-        )
+    raise_if_incomplete("CIFS sessions", failed_clusters, total=len(clusters))

@@ -92,6 +92,7 @@ class TestGetClusterLicenses:
         _setup_config_with_packages(mock_config, "cluster1", [pkg])
 
         rows = _get_cluster_licenses("cluster1", mock_config)
+        assert rows is not None
 
         assert len(rows) == 1
         assert rows[0] == (
@@ -109,6 +110,7 @@ class TestGetClusterLicenses:
         _setup_config_with_packages(mock_config, "cluster1", [pkg])
 
         rows = _get_cluster_licenses("cluster1", mock_config)
+        assert rows is not None
 
         assert len(rows) == 1
         assert rows[0] == ("cluster1", "Cloud ONTAP License", "node1", "SN-001", "No expiry")
@@ -120,6 +122,7 @@ class TestGetClusterLicenses:
         _setup_config_with_packages(mock_config, "cluster1", [pkg])
 
         rows = _get_cluster_licenses("cluster1", mock_config)
+        assert rows is not None
 
         assert rows == []
 
@@ -130,39 +133,40 @@ class TestGetClusterLicenses:
         _setup_config_with_packages(mock_config, "cluster1", [pkg])
 
         rows = _get_cluster_licenses("cluster1", mock_config)
+        assert rows is not None
 
         assert rows == []
 
     @patch("pynetappfoundry.cli.commands.licenses.get.print_error")
-    def test_error_handling_returns_empty(
+    def test_error_handling_returns_none(
         self,
         mock_print_error: MagicMock,
         mock_config: MagicMock,
     ) -> None:
-        """Test that exceptions during access are handled gracefully."""
+        """Test that exceptions during access return None (cluster failed, not empty)."""
         entry = MagicMock()
         type(entry).ontap = PropertyMock(side_effect=Exception("boom"))
         mock_config.data = {"clusters": {"cluster1": entry}}
 
         rows = _get_cluster_licenses("cluster1", mock_config)
 
-        assert rows == []
+        assert rows is None
         mock_print_error.assert_called_once()
 
     @patch("pynetappfoundry.cli.commands.licenses.get.print_error")
-    def test_no_metadata_returns_empty(
+    def test_no_metadata_returns_none(
         self,
         mock_print_error: MagicMock,
         mock_config: MagicMock,
     ) -> None:
-        """Test that a None .ontap returns [] and logs an error."""
+        """Test that a None .ontap returns None (cluster failed) and logs an error."""
         entry = MagicMock()
         entry.ontap = None
         mock_config.data = {"clusters": {"cluster1": entry}}
 
         rows = _get_cluster_licenses("cluster1", mock_config)
 
-        assert rows == []
+        assert rows is None
         mock_print_error.assert_called_once()
 
     def test_empty_license_packages(self, mock_config: MagicMock) -> None:
@@ -170,6 +174,7 @@ class TestGetClusterLicenses:
         _setup_config_with_packages(mock_config, "cluster1", [])
 
         rows = _get_cluster_licenses("cluster1", mock_config)
+        assert rows is not None
 
         assert rows == []
 
@@ -185,6 +190,7 @@ class TestGetClusterLicenses:
         _setup_config_with_packages(mock_config, "cluster1", [pkg1, pkg2])
 
         rows = _get_cluster_licenses("cluster1", mock_config)
+        assert rows is not None
 
         assert len(rows) == 3
         assert rows[0][3] == "SN-001"
@@ -346,3 +352,39 @@ class TestFormats:
         names = {o for p in get.params for o in p.opts}
         assert "--csv" not in names
         assert "--json" not in names
+
+
+class TestPartialFailure:
+    """A cluster that cannot be read exits 1 after the others are written (#1320)."""
+
+    @staticmethod
+    def _invoke(args: list[str], by_cluster: dict[str, list[tuple[str, ...]] | None]) -> Any:
+        with (
+            patch("pynetappfoundry.cli.decorators.Config") as mock_config_cls,
+            patch(
+                "pynetappfoundry.cli.commands.licenses.get._get_cluster_licenses",
+                side_effect=lambda name, cfg: by_cluster[name],
+            ),
+        ):
+            mock_config_cls.return_value.get_clusters.return_value = {n: {} for n in by_cluster}
+            return CliRunner().invoke(get, args, obj={})
+
+    def test_partial_failure_exits_one_and_writes_the_rest(self, tmp_path: Path) -> None:
+        target = tmp_path / "lic.csv"
+        result = self._invoke(["--all", "--output", str(target)], {"good": [_ROW], "bad": None})
+        assert result.exit_code == 1, result.output
+        assert "License listing incomplete: could not read 1 cluster(s): bad" in result.output
+        assert "c1" in target.read_text(encoding="utf-8")
+
+    def test_partial_failure_table_exits_one(self) -> None:
+        result = self._invoke(["--all"], {"good": [_ROW], "bad": None})
+        assert result.exit_code == 1, result.output
+        assert "NFS" in result.output
+        assert "could not read 1 cluster(s): bad" in result.output
+
+    def test_all_failed_writes_no_file(self, tmp_path: Path) -> None:
+        target = tmp_path / "lic.json"
+        result = self._invoke(["--all", "--output", str(target)], {"a": None, "b": None})
+        assert result.exit_code == 1, result.output
+        assert "could not read any cluster: a, b" in result.output
+        assert not target.exists()

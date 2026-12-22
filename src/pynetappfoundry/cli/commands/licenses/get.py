@@ -9,6 +9,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from pynetappfoundry.cli.decorators import with_config
+from pynetappfoundry.cli.errors import incomplete_error, raise_if_incomplete
 from pynetappfoundry.cli.options import cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import console, print_error, print_info
@@ -50,11 +51,19 @@ def get(
     scripting, and --output FILE to write a file.
     """
     all_rows: list[LicenseRow] = []
+    failed: list[str] = []
 
     for name in clusters:
         print_info(f"Getting licenses for {name}...")
         rows = _get_cluster_licenses(name, config)
+        if rows is None:
+            failed.append(name)
+            continue
         all_rows.extend(rows)
+
+    if failed and len(failed) == len(clusters):
+        # No cluster worked: write no empty file or table.
+        raise incomplete_error("License listing", failed, total=len(clusters))
 
     if output.format is OutputFormat.CSV:
         write_csv(output, COLUMNS, all_rows)
@@ -63,11 +72,13 @@ def get(
     else:
         _print_table(all_rows)
 
+    raise_if_incomplete("License listing", failed, total=len(clusters))
+
 
 def _get_cluster_licenses(
     name: str,
     config: Config,
-) -> list[LicenseRow]:
+) -> list[LicenseRow] | None:
     """Get licenses from a single cluster via cache + on-demand fetch.
 
     Args:
@@ -75,14 +86,14 @@ def _get_cluster_licenses(
         config: Application configuration.
 
     Returns:
-        List of license row tuples for this cluster.
+        List of license row tuples for this cluster, or None when it could not be read.
     """
     try:
         cluster_entry = cast(ClusterEntry, config.data["clusters"][name])
         metadata = cluster_entry.ontap
         if metadata is None:
             print_error(f"No cached or fetchable data for {name}")
-            return []
+            return None
         packages = metadata.license_packages or []
 
         rows: list[LicenseRow] = []
@@ -102,7 +113,7 @@ def _get_cluster_licenses(
         return rows
     except Exception as e:
         print_error(f"Could not retrieve licenses for {name}: {e}")
-        return []
+        return None
 
 
 def _print_table(rows: list[LicenseRow]) -> None:
