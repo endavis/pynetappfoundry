@@ -179,7 +179,7 @@ def task_spec_convert() -> dict[str, Any]:
 
 # Environment variables that supply the secrets; they are never arguments.
 _PASSWORD_ENV = "NF_SPEC_FETCH_PASSWORD"  # nosec B105  # variable name, not a secret
-_API_KEY_ENV = "NF_SPEC_FETCH_API_KEY"  # nosec B105  # variable name, not a secret
+_API_KEY_ENV = "NF_SPEC_FETCH_API_KEY"
 
 
 def _resolve_secret(api: str, label: str, env_var: str) -> str:
