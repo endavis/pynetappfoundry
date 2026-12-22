@@ -23,9 +23,11 @@ import logging
 import os
 import socket
 import ssl
+import sys
 import tempfile
 import threading
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -35,6 +37,11 @@ import paramiko
 import requests
 from requests.adapters import HTTPAdapter
 
+if sys.platform == "win32":  # pragma: no cover - exercised on Windows only
+    import msvcrt
+else:
+    import fcntl
+
 logger = logging.getLogger(__name__)
 
 TRUST_DIR_NAME = ".trust"
@@ -42,6 +49,11 @@ KNOWN_HOSTS_NAME = "known_hosts"
 TLS_FINGERPRINTS_NAME = "tls_fingerprints.json"
 _FINGERPRINT_MISMATCH_TEXT = "Fingerprints did not match"
 _CAPTURE_TIMEOUT_SECONDS = 10.0
+_LOCK_TIMEOUT_SECONDS = 30.0
+_LOCK_POLL_SECONDS = 0.05
+_REPLACE_ATTEMPTS = 20
+_REPLACE_BACKOFF_SECONDS = 0.01
+_IS_WINDOWS = sys.platform == "win32"
 
 TlsFetcher = Callable[[str, int], bytes]
 
@@ -80,6 +92,35 @@ class HostIdentityChangedError(Exception):
         super().__init__(message)
 
 
+class PinNotAppliedError(HostIdentityChangedError):
+    """The certificate pin was not applied to a connection that needed it.
+
+    Raised after a response arrives over an unverified https connection whose
+    ``assert_fingerprint`` does not equal the recorded one, so the connection cannot be
+    trusted. Fails closed. Deliberately not a ``requests.ConnectionError``.
+    """
+
+    def __init__(self, host: str, record_path: Path, reset_hint: str) -> None:
+        """Initialize the error.
+
+        Args:
+            host: The ``host:port`` whose connection was refused.
+            record_path: The file holding the recorded fingerprint.
+            reset_hint: The step that clears the recorded fingerprint.
+        """
+        self.host = host
+        self.record_path = record_path
+        self.reset_hint = reset_hint
+        self.detail = ""
+        Exception.__init__(
+            self,
+            f"The connection to {host} was refused because the certificate pin recorded in "
+            f"{record_path} was not applied to it. This points at the HTTP stack (for "
+            f"example an unsupported requests version), not at a changed certificate. "
+            f"Reset hint if the record is wrong: {reset_hint}",
+        )
+
+
 _registry_lock = threading.Lock()
 _path_locks: dict[str, threading.Lock] = {}
 
@@ -93,6 +134,87 @@ def _lock_for(path: Path) -> threading.Lock:
             lock = threading.Lock()
             _path_locks[key] = lock
         return lock
+
+
+def _try_lock(fd: int) -> bool:
+    """Try once to take the exclusive byte lock on *fd*; False if another holder has it."""
+    try:
+        if sys.platform == "win32":  # pragma: no cover - Windows only
+            os.lseek(fd, 0, 0)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+def _unlock(fd: int) -> None:
+    """Release the lock taken by :func:`_try_lock`."""
+    if sys.platform == "win32":  # pragma: no cover - Windows only
+        os.lseek(fd, 0, 0)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    else:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def _locked(path: Path) -> Iterator[None]:
+    """Hold the thread lock and an inter-process lock file for writers of *path*.
+
+    The lock file is ``<name>.lock`` beside *path*. Acquisition polls for
+    ``_LOCK_TIMEOUT_SECONDS`` and then raises ``TimeoutError``; it never proceeds
+    unlocked.
+    """
+    lock_path = path.with_name(path.name + ".lock")
+    with _lock_for(path):
+        parent = lock_path.parent
+        parent.mkdir(parents=True, exist_ok=True)
+        with contextlib.suppress(OSError):
+            parent.chmod(0o700)
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            deadline = time.monotonic() + _LOCK_TIMEOUT_SECONDS
+            while not _try_lock(fd):
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(
+                        f"Timed out after {_LOCK_TIMEOUT_SECONDS:g}s waiting for the lock "
+                        f"file {lock_path}; another process holds it"
+                    )
+                time.sleep(_LOCK_POLL_SECONDS)
+            try:
+                yield
+            finally:
+                with contextlib.suppress(OSError):
+                    _unlock(fd)
+        finally:
+            os.close(fd)
+
+
+def _retry_permission_error[T](operation: Callable[[], T]) -> T:
+    """Run *operation*, retrying a ``PermissionError`` on Windows only.
+
+    Windows raises it transiently while another process has the file open. Elsewhere a
+    ``PermissionError`` is real and propagates at once.
+    """
+    if not _IS_WINDOWS:
+        return operation()
+    for attempt in range(1, _REPLACE_ATTEMPTS):
+        try:
+            return operation()
+        except PermissionError:
+            time.sleep(_REPLACE_BACKOFF_SECONDS * attempt)
+    return operation()
+
+
+def _replace_with_retry(src: str | Path, dst: str | Path) -> None:
+    """``os.replace`` with the Windows-only retry of :func:`_retry_permission_error`."""
+    _retry_permission_error(lambda: os.replace(src, dst))
+
+
+def _read_text(path: Path) -> str:
+    """Read *path* as UTF-8 with the Windows-only retry of :func:`_retry_permission_error`."""
+    return _retry_permission_error(lambda: path.read_text(encoding="utf-8"))
 
 
 def _atomic_write(path: Path, data: str) -> None:
@@ -111,7 +233,7 @@ def _atomic_write(path: Path, data: str) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         os.chmod(tmp_name, 0o600)
-        os.replace(tmp_name, path)
+        _replace_with_retry(tmp_name, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_name)
@@ -131,8 +253,9 @@ class KnownHostsStore:
 
     def load_into(self, client: paramiko.SSHClient) -> None:
         """Load the recorded keys into *client*'s host keys, if the file exists."""
-        if self.path.exists():
-            client.load_host_keys(str(self.path))
+        with _lock_for(self.path):
+            if self.path.exists():
+                _retry_permission_error(lambda: client.load_host_keys(str(self.path)))
 
     def record(self, hostname: str, key: paramiko.PKey) -> bool:
         """Record *key* for *hostname*, or confirm it matches the recorded one.
@@ -148,11 +271,11 @@ class KnownHostsStore:
         Raises:
             HostIdentityChangedError: A different key is recorded for the host.
         """
-        with _lock_for(self.path):
-            existing_text = self.path.read_text(encoding="utf-8") if self.path.exists() else ""
+        with _locked(self.path):
+            existing_text = _read_text(self.path) if self.path.exists() else ""
             known = paramiko.HostKeys()
             if self.path.exists():
-                known.load(str(self.path))
+                _retry_permission_error(lambda: known.load(str(self.path)))
             recorded = known.lookup(hostname)
             if recorded is not None:
                 if recorded.get(key.get_name()) == key:
@@ -228,7 +351,7 @@ class TlsFingerprintStore:
         if not self.path.exists():
             return {"version": 1, "hosts": {}}
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
+            data = json.loads(_read_text(self.path))
         except (OSError, json.JSONDecodeError) as exc:
             raise ValueError(f"Cannot read TLS fingerprint records in {self.path}: {exc}") from exc
         if not isinstance(data, dict) or not isinstance(data.get("hosts"), dict):
@@ -249,19 +372,25 @@ class TlsFingerprintStore:
         cached = self._cache.get(key)
         if cached is not None:
             return cached
-        with _lock_for(self.path):
-            data = self._read()
-            entry = data["hosts"].get(key)
-            if entry is None:
-                fingerprint = hashlib.sha256(self._fetcher(host, port)).hexdigest()
-                data["hosts"][key] = {
-                    "sha256": fingerprint,
-                    "first_seen": datetime.now(UTC).isoformat(),
-                }
-                _atomic_write(self.path, json.dumps(data, indent=2, sort_keys=True) + "\n")
-                logger.info("Recorded TLS fingerprint for %s in %s", key, self.path)
-            else:
-                fingerprint = str(entry["sha256"]).lower()
+        # Lock-free read first: writes are atomic replaces, and a known entry must
+        # not create the lock file or directory.
+        entry = self._read()["hosts"].get(key)
+        if entry is not None:
+            fingerprint = str(entry["sha256"]).lower()
+        else:
+            with _locked(self.path):
+                data = self._read()
+                entry = data["hosts"].get(key)
+                if entry is None:
+                    fingerprint = hashlib.sha256(self._fetcher(host, port)).hexdigest()
+                    data["hosts"][key] = {
+                        "sha256": fingerprint,
+                        "first_seen": datetime.now(UTC).isoformat(),
+                    }
+                    _atomic_write(self.path, json.dumps(data, indent=2, sort_keys=True) + "\n")
+                    logger.info("Recorded TLS fingerprint for %s in %s", key, self.path)
+                else:
+                    fingerprint = str(entry["sha256"]).lower()
         self._cache[key] = fingerprint
         return fingerprint
 
@@ -326,9 +455,15 @@ class FingerprintPinningAdapter(HTTPAdapter):
     def send(
         self, request: requests.PreparedRequest, *args: Any, **kwargs: Any
     ) -> requests.Response:
-        """Send *request*, mapping a fingerprint mismatch to ``HostIdentityChangedError``."""
+        """Send *request*, mapping a fingerprint mismatch to ``HostIdentityChangedError``.
+
+        For an unverified https request the response's connection must carry the
+        recorded fingerprint as ``assert_fingerprint``; otherwise the pin was never
+        applied (``build_connection_pool_key_attributes`` is only called by requests
+        2.32 and later) and ``PinNotAppliedError`` is raised, failing closed.
+        """
         try:
-            return super().send(request, *args, **kwargs)
+            response = super().send(request, *args, **kwargs)
         except requests.exceptions.SSLError as exc:
             if _FINGERPRINT_MISMATCH_TEXT not in str(exc):
                 raise
@@ -341,6 +476,31 @@ class FingerprintPinningAdapter(HTTPAdapter):
                 f'remove the "{host}:{port}" entry from {self._store.path}',
                 detail="The presented TLS certificate does not match the recorded fingerprint.",
             ) from exc
+        if "verify" in kwargs:
+            verify = kwargs["verify"]
+        elif len(args) > 2:
+            verify = args[2]
+        else:
+            verify = True
+        parts = urlsplit(request.url or "")
+        if parts.scheme == "https" and verify is False:
+            self._require_pin_applied(response, parts.hostname or "", parts.port or 443)
+        return response
+
+    def _require_pin_applied(self, response: requests.Response, host: str, port: int) -> None:
+        """Raise ``PinNotAppliedError`` unless *response* came over a pinned connection."""
+        expected = self._store.get_fingerprint(host, port).replace(":", "").lower()
+        connection = getattr(response.raw, "connection", None)
+        applied = getattr(connection, "assert_fingerprint", None)
+        if isinstance(applied, str) and applied.replace(":", "").lower() == expected:
+            return
+        with contextlib.suppress(Exception):
+            response.close()
+        raise PinNotAppliedError(
+            f"{host}:{port}",
+            self._store.path,
+            f'remove the "{host}:{port}" entry from {self._store.path}',
+        )
 
 
 class HostTrustStore:
