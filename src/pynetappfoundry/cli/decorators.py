@@ -10,6 +10,7 @@ from typing import Any, TypeVar
 import click
 
 from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
+from pynetappfoundry.cli.errors import nothing_selected_error
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.core.logging import setup_logger
 
@@ -67,6 +68,9 @@ def with_config(action: str) -> Callable[[F], F]:
                 raise
             except Exception as e:
                 raise click.ClickException(f"{action}: {e}") from e
+
+            if not clusters:
+                raise nothing_selected_error(f"{action}: no clusters selected")
 
             # Call the command outside the try so its own errors are not relabelled.
             return func(*args, config=config, clusters=clusters, **kwargs)

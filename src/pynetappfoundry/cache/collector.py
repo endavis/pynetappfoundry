@@ -40,6 +40,7 @@ from pynetappfoundry.cache._collector_runner import (
 )
 from pynetappfoundry.cache._metadata import CachedClusterMetadata
 from pynetappfoundry.cache._registry import model_registry
+from pynetappfoundry.cache.completeness import CollectionStatus
 from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
 
 if TYPE_CHECKING:
@@ -122,6 +123,10 @@ class MetadataCollector(ApiPhasesMixin, CloudPhaseMixin):
         # refused by the role (HTTP 401/403); collected as empty, and the
         # refresher keeps the previous rows for them.
         self.restricted_fields: list[str] = []
+
+        # Completeness per cache path (#1353) and the paths not read at all.
+        self._statuses: dict[str, CollectionStatus] = {}
+        self.unread_paths: list[str] = []
 
         # Phase results memoized by collect_group(), keyed by phase value, so
         # a dependency (e.g. nodes for cluster and cloud) is collected once.
@@ -234,6 +239,8 @@ class MetadataCollector(ApiPhasesMixin, CloudPhaseMixin):
         self._clear_cache()
         self._results_cache = {}
         self.restricted_fields = []
+        self._statuses = {}
+        self.unread_paths = []
 
         if self.parallel:
             results = self._collect_all_parallel(cluster_name)
@@ -261,6 +268,9 @@ class MetadataCollector(ApiPhasesMixin, CloudPhaseMixin):
             cluster_traits.is_ha,
         )
 
+        if "cloud" not in self._statuses:
+            self._record_status("cloud", [], unread=True)
+
         return CachedClusterMetadata(
             cluster_name=cluster_name,
             cached_at=datetime.now(UTC),
@@ -274,7 +284,13 @@ class MetadataCollector(ApiPhasesMixin, CloudPhaseMixin):
             mediator=results["mediator"],
             relationships=results["relationships"],
             protocols=results["protocols"],
+            collection_status=self._collected_statuses(),
         )
+
+    def _collected_statuses(self) -> list[CollectionStatus]:
+        """Return the statuses recorded so far, ordered by path."""
+        with self._cache_lock:
+            return [self._statuses[path] for path in sorted(self._statuses)]
 
     # -------------------------------------------------------------------------
     # Single field-group collection (live ClusterEntry.ontap, #869)
@@ -302,6 +318,8 @@ class MetadataCollector(ApiPhasesMixin, CloudPhaseMixin):
             ValueError: If *group* is not a ``CachedClusterMetadata`` data field.
         """
         self._cluster_name = cluster_name
+        if group == "collection_status":
+            return self._collected_statuses()
         if group == "cluster":
             return self._collect_phase(CollectionPhase.CLUSTER)
         if group == "cluster_traits":

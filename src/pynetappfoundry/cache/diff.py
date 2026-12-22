@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, get_args, get_origin
 from pydantic import BaseModel
 
 from pynetappfoundry.cache._base import CacheModel
+from pynetappfoundry.cache.completeness import Completeness
 from pynetappfoundry.models.ontap.cloud.metadata.model import CloudMetadata
 from pynetappfoundry.models.ontap.cluster.licensing.licenses.model import (
     OntapLicensePackageResponse,
@@ -55,7 +56,9 @@ class ChangeEntry(BaseModel):
 
     Attributes:
         category: The metadata category (e.g., 'nodes', 'storage.aggregates').
-        change_type: Type of change ('added', 'removed', 'modified').
+        change_type: Type of change ('added', 'removed', 'modified', or
+            'unconfirmed': a removal or addition that one side's incomplete
+            collection may explain, with the original type under ``was``).
         entity: The entity identifier (e.g., node name, aggregate name).
         field: For modifications, the field that changed.
         old_value: For modifications, the old value.
@@ -68,6 +71,24 @@ class ChangeEntry(BaseModel):
     field: str | None = None
     old_value: Any = None
     new_value: Any = None
+
+
+def _is_unconfirmed(metadata: CachedClusterMetadata, category: str) -> bool:
+    """True when *metadata* holds *category* incompletely, so a diff against it proves nothing.
+
+    That is an INCOMPLETE status whose rows were not carried over from an
+    earlier refresh. A category with no status (UNKNOWN: a snapshot written
+    before completeness was recorded) keeps the plain change types.
+    """
+    for status in metadata.collection_status:
+        if status.metadata_path == category:
+            return status.completeness is Completeness.INCOMPLETE and not status.rows_kept
+    return False
+
+
+def _unconfirmed(change: dict[str, Any]) -> dict[str, Any]:
+    """Return *change* retyped ``unconfirmed``, remembering its type under ``was``."""
+    return {**change, "type": "unconfirmed", "was": change["type"]}
 
 
 def _is_populated(value: Any) -> bool:
@@ -224,7 +245,7 @@ _DIFF_FALLBACKS: dict[type[CacheModel], tuple[str, ...]] = {
 _SINGLETON_FIELDS = frozenset({"cluster", "cluster_traits", "mediator"})
 
 # Metadata-only fields on CachedClusterMetadata (not diffable entities).
-_METADATA_FIELDS = frozenset({"cluster_name", "cached_at", "cache_version"})
+_METADATA_FIELDS = frozenset({"cluster_name", "cached_at", "cache_version", "collection_status"})
 
 
 def _build_entity_configs() -> dict[str, EntityConfig]:
@@ -332,7 +353,9 @@ def compute_diff(
     Returns:
         List of change dictionaries with keys:
         - category: The category path (e.g., 'nodes', 'storage.aggregates')
-        - type: 'added', 'removed', or 'modified'
+        - type: 'added', 'removed', 'modified', or 'unconfirmed' (a removal,
+          addition or mediator change that an incomplete collection on one
+          side may explain; ``was`` holds the original type)
         - entity: The entity display name
         - field: (for modified) Which field changed
         - old: (for modified) The old value
@@ -369,6 +392,8 @@ def compute_diff(
                 before_list=before_entities,
                 after_list=after_entities,
                 config=config,
+                before_incomplete=_is_unconfirmed(before, category),
+                after_incomplete=_is_unconfirmed(after, category),
             )
         )
 
@@ -491,6 +516,9 @@ def _diff_entity_list(
     before_list: list[Any],
     after_list: list[Any],
     config: EntityConfig,
+    *,
+    before_incomplete: bool = False,
+    after_incomplete: bool = False,
 ) -> list[dict[str, Any]]:
     """Diff two lists of entities.
 
@@ -499,6 +527,10 @@ def _diff_entity_list(
         before_list: Entities from before snapshot.
         after_list: Entities from after snapshot.
         config: EntityConfig with key_field, model_class, and display_field.
+        before_incomplete: The before side was collected incompletely, so an
+            added entity is ``unconfirmed``.
+        after_incomplete: The after side was collected incompletely, so a
+            removed entity is ``unconfirmed``.
 
     Returns:
         List of change dictionaries.
@@ -509,27 +541,25 @@ def _diff_entity_list(
     before_map = _build_key_map(category, before_list, config, "before")
     after_map = _build_key_map(category, after_list, config, "after")
 
-    # Find removed entities
+    # Find removed entities; unconfirmed when the after side may be short.
     for key in before_map:
         if key not in after_map:
-            changes.append(
-                {
-                    "category": category,
-                    "type": "removed",
-                    "entity": _get_display_name(before_map[key], config.display_field),
-                }
-            )
+            change = {
+                "category": category,
+                "type": "removed",
+                "entity": _get_display_name(before_map[key], config.display_field),
+            }
+            changes.append(_unconfirmed(change) if after_incomplete else change)
 
-    # Find added entities
+    # Find added entities; unconfirmed when the before side may have been short.
     for key in after_map:
         if key not in before_map:
-            changes.append(
-                {
-                    "category": category,
-                    "type": "added",
-                    "entity": _get_display_name(after_map[key], config.display_field),
-                }
-            )
+            change = {
+                "category": category,
+                "type": "added",
+                "entity": _get_display_name(after_map[key], config.display_field),
+            }
+            changes.append(_unconfirmed(change) if before_incomplete else change)
 
     # Find modified entities
     for key in before_map:
@@ -646,22 +676,22 @@ def _diff_mediator_info(
 
     before_mediator = before.mediator
     after_mediator = after.mediator
+    unconfirmed = _is_unconfirmed(before, category) or _is_unconfirmed(after, category)
 
     for field in tracked_fields:
         old_val = getattr(before_mediator, field, None)
         new_val = getattr(after_mediator, field, None)
 
         if old_val != new_val:
-            changes.append(
-                {
-                    "category": category,
-                    "type": "modified",
-                    "entity": "mediator_config",
-                    "field": field,
-                    "old": old_val,
-                    "new": new_val,
-                }
-            )
+            change = {
+                "category": category,
+                "type": "modified",
+                "entity": "mediator_config",
+                "field": field,
+                "old": old_val,
+                "new": new_val,
+            }
+            changes.append(_unconfirmed(change) if unconfirmed else change)
 
     return changes
 
@@ -682,6 +712,7 @@ def format_diff_summary(changes: list[dict[str, object]]) -> str:
     added = [c for c in changes if c["type"] == "added"]
     removed = [c for c in changes if c["type"] == "removed"]
     modified = [c for c in changes if c["type"] == "modified"]
+    unconfirmed = [c for c in changes if c["type"] == "unconfirmed"]
 
     if added:
         lines.append(f"Added ({len(added)}):")
@@ -700,5 +731,13 @@ def format_diff_summary(changes: list[dict[str, object]]) -> str:
             old = change.get("old", "")
             new = change.get("new", "")
             lines.append(f"  ~ {change['category']}: {change['entity']}.{field}: {old} -> {new}")
+
+    if unconfirmed:
+        lines.append(f"Unconfirmed ({len(unconfirmed)}):")
+        for change in unconfirmed:
+            lines.append(
+                f"  ? {change['category']}: {change['entity']} "
+                f"(was {change.get('was', 'changed')}; collection incomplete)"
+            )
 
     return "\n".join(lines)

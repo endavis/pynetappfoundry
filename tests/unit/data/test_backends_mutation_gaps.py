@@ -907,7 +907,12 @@ class TestQueryDispatch:
             results = backend.query(FakeVolume, cli_mapping, decision, "c1", {})
         assert results == [one]
         fetch_mock.assert_called_once_with(
-            FakeVolume, cluster="c1", config=mock_config, api_client=api, cli_client=cli
+            FakeVolume,
+            cluster="c1",
+            config=mock_config,
+            api_client=api,
+            cli_client=cli,
+            problems=backend._problems,
         )
         _assert_cluster(api_factory)
         _assert_cluster(cli_factory)
@@ -933,7 +938,7 @@ class TestQueryDispatch:
                 {},
             )
         fetch_mock.assert_called_once_with(
-            FakeVolume, cluster="c1", config=mock_config, api_client=api
+            FakeVolume, cluster="c1", config=mock_config, api_client=api, problems=backend._problems
         )
         _assert_cluster(factory)
 

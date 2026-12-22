@@ -69,6 +69,14 @@ def test_bad_response_raises_collection_error(response: dict[str, Any]) -> None:
         AiqumCollector(client).collect("aiq1")
 
 
+def test_non_object_record_raises_instead_of_being_dropped() -> None:
+    client = MagicMock()
+    client.get_all_records.return_value = {"records": [{"key": "k1"}, "oops", 3]}
+
+    with pytest.raises(CollectionError, match="2 of 3 records are not objects"):
+        AiqumCollector(client).collect("aiq1")
+
+
 def test_http_error_raises_collection_error() -> None:
     client = _client()
     client.get_all_records.side_effect = requests.HTTPError("boom")

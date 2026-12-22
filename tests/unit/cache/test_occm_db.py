@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from pynetappfoundry.cache.completeness import Completeness
 from pynetappfoundry.cache.occm_collector import OccmAgentSnapshot, OccmSnapshot
 from pynetappfoundry.cache.occm_db import OccmCacheDB
 from pynetappfoundry.console.discovery import AccountInventory, ConsoleInventory
@@ -66,7 +67,7 @@ def db(tmp_path: Path) -> Iterator[OccmCacheDB]:
 
 
 def test_schema_version_and_tables(db: OccmCacheDB) -> None:
-    assert OccmCacheDB.SCHEMA_VERSION == 1
+    assert OccmCacheDB.SCHEMA_VERSION == 2
     tables = {
         r["name"] for r in db.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
     }
@@ -425,3 +426,148 @@ def test_failed_organization_keeps_its_previous_inventory(db: OccmCacheDB) -> No
 
     assert sorted(a.agent_id for a in db.agents()) == ["agent-o1", "agent-o2"]
     assert db.is_collected("agent-o2", _MAPPING)
+
+
+# --- Completeness (#1353) ---------------------------------------------------
+
+
+def _state(db: OccmCacheDB, agent_id: str = "a1") -> tuple[Completeness, str | None]:
+    return db.collection_state(agent_id, _MAPPING)
+
+
+def test_collected_mapping_is_complete(db: OccmCacheDB) -> None:
+    db.set(_snapshot([_agent_snapshot("a1", [_we("p1")])]))
+
+    assert _state(db) == (Completeness.COMPLETE, None)
+    assert db.agent_status()[0].completeness is Completeness.COMPLETE
+
+
+def test_never_collected_mapping_is_unknown(db: OccmCacheDB) -> None:
+    assert _state(db) == (Completeness.UNKNOWN, None)
+
+
+def test_failed_mapping_is_marked_incomplete_and_keeps_rows(db: OccmCacheDB) -> None:
+    db.set(_snapshot([_agent_snapshot("a1", [_we("p1")])]))
+    # The failed mapping is absent from the agent's records, so its rows are untouched.
+    only_agent = OccmAgentSnapshot(
+        agent_id="a1", scope=None, organization_id="org-1", cached_at=datetime.now(UTC), records={}
+    )
+    db.set(
+        OccmSnapshot(
+            cached_at=datetime.now(UTC),
+            inventory=ConsoleInventory(),
+            agents=(only_agent,),
+            failed_mappings=(("a1", _MAPPING),),
+            mapping_errors={("a1", _MAPPING): "ValidationError: name"},
+        )
+    )
+
+    assert _state(db) == (Completeness.INCOMPLETE, "ValidationError: name")
+    assert len(db.query_records("a1", _MAPPING, {})) == 1
+    assert db.agent_status()[0].completeness is Completeness.INCOMPLETE
+
+
+def test_later_success_marks_the_mapping_complete_again(db: OccmCacheDB) -> None:
+    db.set(_snapshot([_agent_snapshot("a1", [_we("p1")])]))
+    db.set(_snapshot([], failed=("a1",)))
+    assert _state(db)[0] is Completeness.INCOMPLETE
+    db.set(_snapshot([_agent_snapshot("a1", [_we("p1")])]))
+
+    assert _state(db) == (Completeness.COMPLETE, None)
+
+
+def test_failed_agent_marks_every_mapping_incomplete(db: OccmCacheDB) -> None:
+    db.set(_snapshot([_agent_snapshot("a1", [_we("p1")])]))
+    db.set(_snapshot([], failed=("a1",)))
+
+    state, problem = _state(db)
+    assert state is Completeness.INCOMPLETE
+    assert problem == "agent collection failed"
+    assert db.is_collected("a1", _MAPPING)
+
+
+def test_skipped_agent_is_left_untouched(db: OccmCacheDB) -> None:
+    db.set(_snapshot([_agent_snapshot("a1", [_we("p1")])]))
+    db.set(_snapshot([], skipped=("a1",)))
+
+    assert _state(db) == (Completeness.COMPLETE, None)
+
+
+def test_agent_status_is_unknown_with_a_null_mapping(db: OccmCacheDB) -> None:
+    db.set(_snapshot([_agent_snapshot("a1", [_we("p1")])]))
+    db.conn.execute("UPDATE occm_collections SET complete = NULL")
+
+    assert db.agent_status()[0].completeness is Completeness.UNKNOWN
+
+
+def _v1_database(path: Path) -> None:
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE occm_collections (agent_id TEXT NOT NULL, mapping TEXT NOT NULL, "
+        "scope TEXT, organization_id TEXT, cached_at TEXT NOT NULL, "
+        "PRIMARY KEY (agent_id, mapping))"
+    )
+    conn.execute(
+        "CREATE TABLE occm_records (_row_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "agent_id TEXT NOT NULL, mapping TEXT NOT NULL, record_key TEXT, record TEXT NOT NULL)"
+    )
+    conn.execute(
+        "CREATE TABLE occm_inventory (_row_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "kind TEXT NOT NULL, scope TEXT, organization_id TEXT, object_id TEXT NOT NULL, "
+        "record TEXT NOT NULL, cached_at TEXT NOT NULL)"
+    )
+    conn.execute("CREATE TABLE _schema_version (version INTEGER NOT NULL)")
+    conn.execute("INSERT INTO _schema_version VALUES (1)")
+    conn.execute(
+        "INSERT INTO occm_collections VALUES ('a1', ?, NULL, 'org-1', ?)",
+        (_MAPPING, datetime.now(UTC).isoformat()),
+    )
+    conn.execute(
+        "INSERT INTO occm_records (agent_id, mapping, record_key, record) "
+        "VALUES ('a1', ?, 'p1', '{\"publicId\": \"p1\"}')",
+        (_MAPPING,),
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_v1_database_upgrades_keeping_rows_and_reading_unknown(tmp_path: Path) -> None:
+    path = tmp_path / "occm_cache.db"
+    _v1_database(path)
+
+    with OccmCacheDB(db_path=path) as upgraded:
+        assert upgraded.conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 2
+        assert upgraded.is_collected("a1", _MAPPING)
+        assert len(upgraded.query_records("a1", _MAPPING, {})) == 1
+        assert _state(upgraded) == (Completeness.UNKNOWN, None)
+        assert upgraded.agent_status()[0].completeness is Completeness.UNKNOWN
+
+
+def test_upgrade_to_v2_is_idempotent(tmp_path: Path) -> None:
+    path = tmp_path / "occm_cache.db"
+    _v1_database(path)
+    with OccmCacheDB(db_path=path) as upgraded:
+        upgraded._upgrade_to_v2()  # columns already present: must not raise
+        columns = [r["name"] for r in upgraded.conn.execute("PRAGMA table_info(occm_collections)")]
+
+    assert columns.count("complete") == 1
+    assert columns.count("problem") == 1
+
+
+def test_skipped_malformed_item_does_not_prune_the_organizations_agents(db: OccmCacheDB) -> None:
+    db.set(_snapshot([_agent_snapshot("a1", [_we("p1")])]))
+    inventory = ConsoleInventory(
+        accounts=[
+            AccountInventory(scope=None, skipped_items={"org-1": ["agent item 0: ValidationError"]})
+        ]
+    )
+    db.set(_snapshot([], inventory=inventory))
+
+    assert db.is_collected("a1", _MAPPING)
+
+
+def test_agent_of_an_organization_listed_in_full_is_pruned(db: OccmCacheDB) -> None:
+    db.set(_snapshot([_agent_snapshot("a1", [_we("p1")])]))
+    db.set(_snapshot([], inventory=ConsoleInventory(accounts=[AccountInventory(scope=None)])))
+
+    assert not db.is_collected("a1", _MAPPING)

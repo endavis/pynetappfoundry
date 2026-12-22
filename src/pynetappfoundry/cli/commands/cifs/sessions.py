@@ -16,7 +16,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import raise_if_incomplete
+from pynetappfoundry.cli.errors import finish_run
 from pynetappfoundry.cli.options import cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import (
@@ -197,6 +197,7 @@ def _scan_cluster(
     user: str | None,
     case_sensitive: bool,
     ip: str | None,
+    ds: DataSource | None = None,
 ) -> tuple[list[SessionRow], int]:
     """Scan a single cluster's CIFS sessions via :class:`DataSource`.
 
@@ -218,7 +219,7 @@ def _scan_cluster(
     """
     from pynetappfoundry.models.ontap.protocols.cifs.sessions.model import OntapCifsSession
 
-    ds = DataSource(config)
+    ds = ds if ds is not None else DataSource(config)
     qb = ds.query(OntapCifsSession, cluster=cluster, source="live")
 
     # NOTE: ``user`` is not pushed server-side. ``_matches_user`` matches
@@ -330,10 +331,6 @@ def sessions(
     if ip is not None:
         _validate_ip_pattern(ip)
 
-    if not clusters:
-        print_warning("No clusters matched the filter; nothing to scan.")
-        return
-
     filter_desc: list[str] = []
     if user:
         mode = "case-sensitive" if case_sensitive else "case-insensitive"
@@ -345,17 +342,20 @@ def sessions(
 
     all_rows: list[SessionRow] = []
     failed_clusters: list[str] = []
+    ds = DataSource(config)
+    incomplete: list[Any] = []
     for idx, (name, details) in enumerate(clusters.items(), start=1):
         print_info(
             f"[{idx}/{len(clusters)}] {name} ({details.get('ip', '?')}): querying CIFS sessions..."
         )
         try:
-            rows, scanned = _scan_cluster(config, name, user, case_sensitive, ip)
+            rows, scanned = _scan_cluster(config, name, user, case_sensitive, ip, ds)
         except Exception as e:
             print_exception(f"Could not query CIFS sessions on {name}: {e}", e)
             failed_clusters.append(name)
             continue
         all_rows.extend(rows)
+        incomplete.extend(ds.problems_for(name))
         print_info(
             f"[{idx}/{len(clusters)}] {name}: scanned {scanned} session(s), matched {len(rows)}."
         )
@@ -370,4 +370,4 @@ def sessions(
         _render_table(all_rows, f"CIFS Sessions ({desc})")
         print_info(f"Total matching sessions: {len(all_rows)}")
 
-    raise_if_incomplete("CIFS sessions", failed_clusters, total=len(clusters))
+    finish_run("CIFS sessions", failed=failed_clusters, incomplete=incomplete, total=len(clusters))

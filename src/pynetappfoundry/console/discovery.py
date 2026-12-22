@@ -60,6 +60,11 @@ class AccountInventory(BaseModel):
 
     An organization listed here contributed no working environments or agents.
     """
+    skipped_items: dict[str, list[str]] = Field(default_factory=dict)
+    """Organization id -> the malformed items skipped while listing it (#1353).
+
+    The organization's other agents were kept, but its list is not complete.
+    """
 
 
 class ConsoleInventory(BaseModel):
@@ -74,6 +79,14 @@ class ConsoleInventory(BaseModel):
     def working_environments(self) -> list[ConsoleWorkingEnvironment]:
         """Return the working environments of every account, in account order."""
         return [env for account in self.accounts for env in account.working_environments]
+
+    def skipped_organizations(self) -> list[tuple[str | None, str, str]]:
+        """Return ``(scope, organization_id, reason)`` for each organization with a skipped item."""
+        return [
+            (account.scope, org_id, "; ".join(items))
+            for account in self.accounts
+            for org_id, items in account.skipped_items.items()
+        ]
 
     def failed_organizations(self) -> list[tuple[str | None, str, str]]:
         """Return ``(scope, organization_id, reason)`` for every organization that failed."""
@@ -142,7 +155,8 @@ class ConsoleDiscovery:
                     for resource in client.list_organization_resources(organization.id)
                     if resource.resourceType == ON_PREM_RESOURCE_TYPE
                 ]
-                agents = client.list_agents(organization.id)
+                skipped: list[str] = []
+                agents = client.list_agents(organization.id, skipped=skipped)
             except _ORGANIZATION_ERRORS as exc:
                 reason = summarize_error(exc)
                 logger.warning(
@@ -155,6 +169,8 @@ class ConsoleDiscovery:
                 continue
             inventory.working_environments.extend(environments)
             inventory.agents.extend(agents)
+            if skipped:
+                inventory.skipped_items[organization.id] = skipped
         return inventory
 
     def discover(self) -> ConsoleInventory:

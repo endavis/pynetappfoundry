@@ -27,6 +27,7 @@ from pynetappfoundry.data.occm_backend import OccmBackend
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from pynetappfoundry.cache.completeness import CollectionGap, FetchProblem
     from pynetappfoundry.cache.field_mapping import TypeMapping
     from pynetappfoundry.core.config import Config
 
@@ -57,6 +58,12 @@ def _field_strategy(mapping: TypeMapping, cache_attr: str) -> str | None:
     return None
 
 
+def _take_problems(backend: Backend) -> list[FetchProblem]:
+    """Return and clear *backend*'s live problems; a stand-in without the hook has none."""
+    taken = backend.take_problems()
+    return taken if isinstance(taken, list) else []
+
+
 class DataSource:
     """Unified accessor for model instances across cache and live API.
 
@@ -77,6 +84,24 @@ class DataSource:
     def __init__(self, config: Config) -> None:
         self._config = config
         self._backends: dict[str, Backend] = {}
+        self._problems: dict[str, list[FetchProblem | CollectionGap]] = {}
+
+    def _record_problems(self, cluster: str, found: list[FetchProblem | CollectionGap]) -> None:
+        """Remember *found* for *cluster*, skipping what is already recorded."""
+        known = self._problems.setdefault(cluster, [])
+        known.extend(p for p in found if p not in known)
+
+    def problems_for(self, cluster: str) -> list[FetchProblem | CollectionGap]:
+        """Return what queries on *cluster* so far could not read or know to be complete.
+
+        Live fetches report each :class:`FetchProblem` (a skipped parent, an unexpected
+        response); a query the cache answered reports each :class:`CollectionGap` of the
+        cache it read, and an entry with no recorded completeness is such a gap (#1353).
+        The list accumulates over the life of the ``DataSource``, without duplicates,
+        and is empty when everything read was complete.  A caller's own ``max_records``
+        is not a problem.
+        """
+        return list(self._problems.get(cluster, []))
 
     def _get_backend(self, api_type: str) -> Backend:
         """Lazily instantiate the backend for *api_type*."""
@@ -264,6 +289,17 @@ class QueryBuilder[T: BaseModel]:
         if self._parent_filters:
             self._validate_parent_filters()
         self._validate_live_only()
+        self._problems: list[FetchProblem | CollectionGap] = []
+
+    @property
+    def problems(self) -> list[FetchProblem | CollectionGap]:
+        """What the last execution could not read or know to be complete (#1353).
+
+        The live fetches' :class:`FetchProblem` entries, plus the cache's
+        :class:`CollectionGap` entries when the cache answered.  Empty before iteration
+        and when everything was complete.
+        """
+        return list(self._problems)
 
     def _validate_parent_filters(self) -> None:
         """Raise :class:`ValueError` if ``parent_filters`` cannot apply (#1061).
@@ -500,6 +536,8 @@ class QueryBuilder[T: BaseModel]:
         decision = decide_path(self._mapping, self._fields, mode)
         if mode == "cache" and decision.cache_fields:
             backend.require_collected(self._mapping, self._cluster)
+        self._problems = []
+        _take_problems(backend)  # drop what an earlier use of the backend left behind
         # Only pass path_params when used, so backends and mocks that predate it still work.
         extra: dict[str, Any] = {"path_params": self._path_params} if self._path_params else {}
         if self._parent_filters:
@@ -513,6 +551,7 @@ class QueryBuilder[T: BaseModel]:
             where_expressions=tuple(self._where_expressions),
             **extra,
         )
+        cache_answered = bool(decision.cache_fields)
         # Cache-miss fallback: if auto routed to cache and got nothing, try live, but only
         # when the cache holds no entry for this cluster and mapping (#1323). An empty
         # result from a cached cluster is the answer.
@@ -530,6 +569,7 @@ class QueryBuilder[T: BaseModel]:
                 f for f in decision.cache_fields if _field_strategy(self._mapping, f) != "derived"
             ]
             if live_fields:
+                cache_answered = False
                 live_decision = decide_path(self._mapping, live_fields, "live")
                 results = backend.query(
                     self._model_class,
@@ -540,4 +580,9 @@ class QueryBuilder[T: BaseModel]:
                     where_expressions=(),
                     **extra,
                 )
+        found: list[FetchProblem | CollectionGap] = list(_take_problems(backend))
+        if cache_answered:
+            found.extend(backend.cache_gaps(self._mapping, self._cluster))
+        self._problems = found
+        self._source._record_problems(self._cluster, found)
         return iter(results)

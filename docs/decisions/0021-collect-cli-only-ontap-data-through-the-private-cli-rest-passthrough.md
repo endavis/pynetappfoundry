@@ -27,8 +27,8 @@ ONTAP also exposes CLI commands through its private CLI REST passthrough: `GET /
 1. **Collect CLI-only ONTAP data through the private CLI REST passthrough**, not SSH, when the command is available there. The `TypeMapping.api_endpoint` is the passthrough path (for example `/private/cli/vserver/services/web?fields=vserver,name,enabled`), so the generic `fetch()` → `get_all_records()` → `parse_api_response()` path collects it.
 2. **Hand-write the model and mapping at the URL-tree path** ([ADR-0007](0007-url-tree-model-registry.md)): `models/ontap/private/cli/<command path>/model.py` and `cache/ontap/private/cli/<command path>/mapping.py`.
 3. **Treat only "endpoint not available" as optional.** The two optional fetches are `cloud_targets` and `svm_web_services`. They are classified by the HTTP status of the failure:
-    - **HTTP 404** (the endpoint or private CLI command does not exist on this cluster): the collector logs at debug level and stores an empty list. This is the only case where "none exist" is true.
-    - **HTTP 401 or 403, or ONTAP error code 6691623** "User is not authorized for this operation", which the committed REST spec documents with HTTP 400 (a restricted role): the role cannot see the data, so an empty list would be false. The collector returns an empty list but flags the field in `MetadataCollector.restricted_fields`; the refresher copies that field's rows from the cluster's previous snapshot into the new one and warns on the console and in the log. Without a previous snapshot there is nothing to keep, and the warning says so. The refresh still succeeds, because a documented setup (a role without private CLI access) would otherwise never refresh.
+    - **HTTP 404** (the endpoint or private CLI command does not exist on this cluster): the collector logs at debug level and stores an empty list, and the path is recorded `complete`. This is the only case where "none exist" is true.
+    - **HTTP 401 or 403, or ONTAP error code 6691623** "User is not authorized for this operation", which the committed REST spec documents with HTTP 400 (a restricted role): the role cannot see the data, so an empty list would be false. The collector returns an empty list but flags the field in `MetadataCollector.restricted_fields`; the refresher copies that field's rows from the cluster's previous snapshot into the new one and warns on the console and in the log. Without a previous snapshot there is nothing to keep, and the warning says so. The refresh still writes the cache, because a documented setup (a role without private CLI access) would otherwise never refresh. Since #1353 the path is stored `incomplete` (`rows_kept` when the previous rows were copied in), `nf cache cluster refresh` lists it and exits 1, and a command that reads it reports the gap: the refusal is no longer silent.
     - **Any other error** (timeout, 5xx, validation error, connection error): the phase fails like every other model, so the previous rows stay and the history records no removals.
 4. **Give records without a unique field a derived key field** for `nf cache cluster history diff`, filled by a model validator. `OntapSvmWebService.service_key` is `vserver/name`.
 
@@ -50,6 +50,7 @@ ONTAP also exposes CLI commands through its private CLI REST passthrough: `GET /
 
 - Issue #866: collect SVM web services (vserver services web) into the cache
 - Issue #1322: only an unavailable endpoint is an optional empty fetch; a refused role keeps the previous rows
+- Issue #1353: completeness carried with fetched data and one exit policy (a refused role marks the path incomplete and the refresh exits 1)
 
 ## Related Documentation
 

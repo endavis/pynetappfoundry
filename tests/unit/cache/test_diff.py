@@ -837,3 +837,97 @@ class TestBlankAndDuplicateKeys:
         after = _make_metadata(nodes=[_node(UUID1, "a")])
         changes = compute_diff(before, after)
         assert [c["type"] for c in changes if c["category"] == "nodes"] == ["removed"]
+
+
+# ---------------------------------------------------------------------------
+# Unconfirmed changes (#1353)
+# ---------------------------------------------------------------------------
+
+
+def _status(path: str, state: str, *, rows_kept: bool = False) -> Any:
+    from pynetappfoundry.cache.completeness import CollectionStatus
+
+    return CollectionStatus(metadata_path=path, state=state, rows_kept=rows_kept)
+
+
+class TestUnconfirmed:
+    """A removal or addition one side's incomplete collection may explain is not a change."""
+
+    def _pair(
+        self,
+        *,
+        before_status: list[Any] | None = None,
+        after_status: list[Any] | None = None,
+    ) -> tuple[CachedClusterMetadata, CachedClusterMetadata]:
+        before = _make_metadata(
+            nodes=[_node(UUID1, "n1"), _node(UUID2, "n2")],
+            collection_status=before_status or [],
+        )
+        after = _make_metadata(nodes=[_node(UUID1, "n1")], collection_status=after_status or [])
+        return before, after
+
+    def test_removed_on_an_incomplete_after_side_is_unconfirmed(self) -> None:
+        before, after = self._pair(after_status=[_status("nodes", "incomplete")])
+        [change] = compute_diff(before, after)
+        assert change["type"] == "unconfirmed"
+        assert change["was"] == "removed"
+        assert change["entity"] == "n2"
+        assert change["category"] == "nodes"
+
+    def test_added_on_an_incomplete_before_side_is_unconfirmed(self) -> None:
+        before = _make_metadata(
+            nodes=[_node(UUID1, "n1")], collection_status=[_status("nodes", "incomplete")]
+        )
+        after = _make_metadata(nodes=[_node(UUID1, "n1"), _node(UUID2, "n2")])
+        [change] = compute_diff(before, after)
+        assert change["type"] == "unconfirmed"
+        assert change["was"] == "added"
+        assert change["entity"] == "n2"
+
+    def test_removed_stays_removed_when_the_after_side_is_complete(self) -> None:
+        before, after = self._pair(after_status=[_status("nodes", "complete")])
+        [change] = compute_diff(before, after)
+        assert change["type"] == "removed"
+
+    def test_unknown_keeps_todays_types(self) -> None:
+        before, after = self._pair()
+        [change] = compute_diff(before, after)
+        assert change["type"] == "removed"
+
+    def test_rows_kept_are_trusted(self) -> None:
+        before, after = self._pair(after_status=[_status("nodes", "incomplete", rows_kept=True)])
+        [change] = compute_diff(before, after)
+        assert change["type"] == "removed"
+
+    def test_other_categories_are_unaffected(self) -> None:
+        before, after = self._pair(after_status=[_status("storage.volumes", "incomplete")])
+        [change] = compute_diff(before, after)
+        assert change["type"] == "removed"
+
+    def test_modified_entities_are_still_reported(self) -> None:
+        before = _make_metadata(nodes=[_node(UUID1, "n1", model="a")])
+        after = _make_metadata(
+            nodes=[_node(UUID1, "n1", model="b")],
+            collection_status=[_status("nodes", "incomplete")],
+        )
+        [change] = compute_diff(before, after)
+        assert change["type"] == "modified"
+
+    def test_mediator_change_on_an_incomplete_side_is_unconfirmed(self) -> None:
+        before = _make_metadata(mediator=OntapMediatorResponse(ip_address="10.0.0.1"))
+        after = _make_metadata(collection_status=[_status("mediator", "incomplete")])
+        changes = compute_diff(before, after)
+        assert changes
+        assert {c["type"] for c in changes} == {"unconfirmed"}
+        assert {c["was"] for c in changes} == {"modified"}
+
+    def test_summary_lists_unconfirmed_separately(self) -> None:
+        before, after = self._pair(after_status=[_status("nodes", "incomplete")])
+        text = format_diff_summary(compute_diff(before, after))
+        assert "Unconfirmed (1):" in text
+        assert "? nodes: n2 (was removed; collection incomplete)" in text
+        assert "Removed" not in text
+
+    def test_old_snapshot_without_statuses_still_loads(self) -> None:
+        data = {"cluster_name": "c1", "cache_version": "3.0"}
+        assert CachedClusterMetadata.model_validate(data).collection_status == []

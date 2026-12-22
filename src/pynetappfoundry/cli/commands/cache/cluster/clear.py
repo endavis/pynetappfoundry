@@ -10,7 +10,7 @@ from rich.markup import escape
 
 from pynetappfoundry.cache import ClusterMetadataDB
 from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
-from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_success, print_warning
 from pynetappfoundry.core.config import Config
@@ -64,7 +64,7 @@ def clear(
     if not selection.select_all:
         # A -C name must be cached or configured, so a cluster removed from the
         # config can still be cleared. A configured cluster with no cached data
-        # is warned about and makes the command exit 1 after the rest is cleared.
+        # is reported and makes the command exit 1 after the rest is cleared.
         cached_names = [str(c["cluster_name"]) for c in db.list_clusters()]
         try:
             picked = resolve_cached_clusters(config, selection, cached_names)
@@ -72,10 +72,11 @@ def clear(
             db.close()
             raise
         targets_cached = list(picked.names)
-        exit_code = 1 if picked.uncached else 0
+        not_cached = [f"{n}: no cached data to clear" for n in picked.uncached]
         if not targets_cached:
             db.close()
-            ctx.exit(exit_code)
+            finish_run("Cache clear", incomplete=not_cached)
+            return
 
         if not force:
             if len(targets_cached) == 1:
@@ -88,7 +89,8 @@ def clear(
             if not click.confirm(prompt):
                 console.print("Cancelled.")
                 db.close()
-                ctx.exit(exit_code)
+                finish_run("Cache clear", incomplete=not_cached)
+                return
 
         for name in targets_cached:
             deleted = db.clear(name)
@@ -97,16 +99,14 @@ def clear(
             else:
                 print_warning(f"No cache entry found for '{escape(name)}'.")
         db.close()
-        if exit_code:
-            ctx.exit(exit_code)
+        finish_run("Cache clear", incomplete=not_cached)
 
     else:
         # Clear all
         clusters = db.list_clusters()
         if not clusters:
-            print_warning("No cached data found.")
             db.close()
-            ctx.exit(0)
+            raise nothing_selected_error("No cached data found.")
 
         if not force:
             console.print(f"This will clear cache for {len(clusters)} cluster(s):")

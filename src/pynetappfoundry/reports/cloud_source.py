@@ -13,12 +13,13 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, Self
 
 from pydantic import ValidationError
 
 from pynetappfoundry.cache.cluster_resolver import ClusterResolver
+from pynetappfoundry.cache.completeness import Completeness, paths_for_field
 from pynetappfoundry.cache.db import ClusterMetadataDB
 from pynetappfoundry.cache.occm_cloud_metadata import (
     CLOUD_MAPPING_PROVIDER,
@@ -54,11 +55,22 @@ class CloudDetails:
         metadata: One entry per node; empty when no source has any.
         console: The Console links, with the System Manager link from the OCCM record, or
             ``None`` when no single working environment was found.
+        problems: What is not known to be complete in the cloud details (#1353); empty when
+            the source that answered is complete.
     """
 
     source: Literal["occm", "cli", "none"]
     metadata: list[CloudMetadata]
     console: ConsoleWorkingEnvironmentLinks | None
+    problems: tuple[str, ...] = field(default=())
+
+
+def cli_cloud_gaps(entry: Any) -> tuple[str, ...]:
+    """Return what the cache does not know to be complete about *entry*'s ``cloud`` data."""
+    ontap = entry.ontap
+    if ontap is None:
+        return ()
+    return tuple(g.describe() for g in ontap.collection_gaps(paths_for_field("cloud")))
 
 
 class ReportCloudSource:
@@ -148,12 +160,18 @@ class ReportCloudSource:
             console = None
             occm = None
         if occm is not None:
-            return CloudDetails("occm", occm, console)
+            assert picked is not None  # an OCCM answer needs a picked record
+            problems: tuple[str, ...] = ()
+            if picked.completeness is not Completeness.COMPLETE:
+                problems = (
+                    f"{picked.location.mapping}: Console record is {picked.completeness.value}",
+                )
+            return CloudDetails("occm", occm, console, problems)
         if not is_cloud:
             return CloudDetails("none", [], console)
         ontap = entry.ontap
         cli = list(ontap.cloud) if ontap and ontap.cloud else []
-        return CloudDetails("cli", cli, console)
+        return CloudDetails("cli", cli, console, cli_cloud_gaps(entry))
 
     def _occm_metadata(
         self,

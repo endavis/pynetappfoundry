@@ -5,11 +5,15 @@ cached model data with expressive ``--where`` expressions and project
 specific fields.
 
 Exit codes follow grep conventions:
-- 0: no matches found
+- 0: no matches found, and everything that was read is complete
 - 1: matches found
 - 2: error, including a selected cluster that is configured but not cached
   (the cached clusters are still queried and printed), a cluster that is
-  neither cached nor configured, and an unknown ``--fields`` name
+  neither cached nor configured, an unknown ``--fields`` name, nothing
+  selected (``--all`` on an empty cache), and a result that is not known to be
+  complete (a cluster that could not be read, a skipped parent, a cache path
+  that is incomplete or was never checked). 2 wins over 1.
+Failures and gaps are named on stderr, so JSON and CSV on stdout still parse.
 
 JSON (``{}``) and CSV (header only) output is written even when nothing
 matches, so ``--output`` is rewritten each run.
@@ -23,7 +27,7 @@ import json
 import re
 import types
 from pathlib import Path
-from typing import Any, Union, get_args, get_origin
+from typing import TYPE_CHECKING, Any, Union, get_args, get_origin
 
 import click
 from pydantic import BaseModel
@@ -35,14 +39,18 @@ from pynetappfoundry.cache import ClusterMetadataDB
 from pynetappfoundry.cache.db_schema import _unwrap_annotation
 from pynetappfoundry.cache.query_engine import parse_filter
 from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
-from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
 from pynetappfoundry.cli.options import ALL_HELP, cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_text
 from pynetappfoundry.cli.utils import print_warning
 from pynetappfoundry.core.config import Config
+from pynetappfoundry.core.error_summary import summarize_error
 from pynetappfoundry.data._routing import SourceMode
 from pynetappfoundry.data.source import DataSource
 from pynetappfoundry.utils.dict_path import _split_path, get_nested_value
+
+if TYPE_CHECKING:
+    from pynetappfoundry.cache.completeness import CollectionGap, FetchProblem
 
 console = Console()
 
@@ -368,7 +376,7 @@ def find(
     and project specific fields. Useful for ad-hoc checks and CI scripts.
 
     Exit codes follow grep conventions: 0 = no matches, 1 = matches found,
-    2 = error.
+    2 = error, nothing selected, or a result that is not known to be complete.
 
     \b
     Examples:
@@ -453,10 +461,11 @@ def find(
         raise
     target_names = list(picked.names)
     if not target_names and not picked.uncached:
-        print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
         db.close()
         _write_empty(output, model_class, where_exprs, fields)
-        ctx.exit(0)
+        raise nothing_selected_error(
+            "No cached clusters found. Use 'nf cache cluster refresh' to populate."
+        )
 
     # Build DataSource for query routing
     source: SourceMode = "live" if live else "cache"
@@ -465,6 +474,8 @@ def find(
     # Query each cluster
     all_rows: dict[str, list[dict[str, Any]]] = {}
     total_matches = 0
+    failed: list[str] = list(picked.uncached)
+    incomplete: list[FetchProblem | CollectionGap] = []
 
     for name in target_names:
         try:
@@ -476,6 +487,11 @@ def find(
             error_msg = str(e)
             db.close()
             raise CliError(error_msg, exit_code=2) from e
+        except Exception as e:  # one cluster must not stop the rest
+            print_warning(f"Cannot read '{name}': {summarize_error(e)}")
+            failed.append(name)
+            continue
+        incomplete.extend(builder.problems)
 
         if not results:
             continue
@@ -513,16 +529,26 @@ def find(
         effective_fields_for_output = list(first_rows[0].keys()) if first_rows else []
 
     # Output
-    exit_code = 2 if picked.uncached else (1 if total_matches > 0 else 0)
+    def _finish() -> None:
+        finish_run(
+            "Data find",
+            failed=failed,
+            incomplete=incomplete,
+            total=len(target_names) + len(picked.uncached),
+            matched=total_matches,
+        )
+
     if output_count:
         for name in target_names:
             count = len(all_rows.get(name, []))
             console.print(f"{escape(name)}: {count}")
-        ctx.exit(exit_code)
+        _finish()
+        return
 
     if not all_rows:
         _write_empty(output, model_class, where_exprs, fields)
-        ctx.exit(exit_code)
+        _finish()
+        return
 
     if output.format is OutputFormat.JSON:
         write_text(output, _output_json(all_rows))
@@ -532,4 +558,4 @@ def find(
         table = _output_table(all_rows, effective_fields_for_output)
         console.print(table)
 
-    ctx.exit(exit_code)
+    _finish()

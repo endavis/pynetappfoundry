@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict
 
 Severity = Literal["info", "warning", "error"]
 
-RuleErrorStage = Literal["load", "override", "merge", "query"]
+RuleErrorStage = Literal["load", "override", "merge", "query", "completeness"]
 
 
 class ComplianceRule(BaseModel):
@@ -91,7 +91,8 @@ class ComplianceRuleError(BaseModel):
         cluster_name: Cluster the failure applies to, or None for global rules.
         stage: Where the failure happened: ``"load"`` (global rule),
             ``"override"`` (cluster override), ``"merge"`` (override applied
-            to a rule) or ``"query"`` (rule execution).
+            to a rule), ``"query"`` (rule execution) or ``"completeness"`` (the
+            rule ran, but the data of its model is not known to be complete).
         message: Human-readable reason.
     """
 

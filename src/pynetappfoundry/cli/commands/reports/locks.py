@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import CliError, incomplete_error
+from pynetappfoundry.cli.errors import EXIT_FAILED, CliError, incomplete_error
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_debug, print_error, print_info, print_success
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
@@ -94,7 +94,7 @@ def locks(
         )
     if problems:
         # One exit-1 error; the workbook (with an Error sheet per failed cluster) is written.
-        raise CliError("; ".join(problems))
+        raise CliError("; ".join(problems), exit_code=EXIT_FAILED, stderr=True)
 
 
 def _gather_lock_data(

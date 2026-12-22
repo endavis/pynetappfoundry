@@ -19,6 +19,7 @@ from pynetappfoundry.cache._base import (
     HasUUID,
     _utcnow,
 )
+from pynetappfoundry.cache.completeness import CollectionStatus
 from pynetappfoundry.models.ontap.cloud.metadata.model import CloudMetadata
 from pynetappfoundry.models.ontap.cluster.licensing.licenses.model import (
     OntapLicensePackageResponse,
@@ -60,6 +61,9 @@ class CachedClusterMetadata(CacheModel):
     This is the top-level model containing all cached data categories.
 
     Schema Version History:
+        3.1 - Added ``collection_status`` (per-path completeness of the last
+              refresh, #1353). Backward compatible: 3.0 snapshots load with an
+              empty list, which reads as UNKNOWN for every path
         3.0 - ``cluster`` is the generated ``OntapCluster`` (nested API shape)
               instead of the flat ``ClusterInfo``; ``is_ha`` / ``is_cloud``
               live only on ``cluster_traits`` (#967, ADR-0024). Breaking:
@@ -99,6 +103,7 @@ class CachedClusterMetadata(CacheModel):
     mediator: OntapMediatorResponse = Field(default_factory=OntapMediatorResponse)
     relationships: RelationshipsInfo = Field(default_factory=RelationshipsInfo)
     protocols: ProtocolsInfo = Field(default_factory=ProtocolsInfo)
+    collection_status: list[CollectionStatus] = Field(default_factory=list)
 
     def is_stale(self, ttl_days: int = 30) -> bool:
         """Check if the cache is stale based on TTL.

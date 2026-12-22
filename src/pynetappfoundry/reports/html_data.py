@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from pynetappfoundry.core.cluster_platform import cluster_platform
 from pynetappfoundry.data.source import DataSource
 from pynetappfoundry.reports._hierarchy import location, nest
+from pynetappfoundry.reports.cloud_source import cli_cloud_gaps
 
 if TYPE_CHECKING:
     from pynetappfoundry.cache.occm_cloud_metadata import ConsoleWorkingEnvironmentLinks
@@ -46,6 +47,8 @@ class HtmlClusterRecord:
     svms: list[OntapSvm] = field(default_factory=list)
     cifs_services: list[OntapCifsService] = field(default_factory=list)
     lif_home_node_by_uuid: dict[str, str] = field(default_factory=dict)
+    #: What the cache or a live fetch could not read or know to be complete (#1353).
+    problems: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -61,6 +64,7 @@ class HtmlCloudInfo:
     resource_group_link: str = ""
     source_label: str = ""
     console: ConsoleWorkingEnvironmentLinks | None = None
+    problems: list[str] = field(default_factory=list)
 
 
 def read_html_cluster(
@@ -102,6 +106,7 @@ def read_html_cluster(
         if not home_node_name:
             continue
         record.lif_home_node_by_uuid[iface.uuid] = home_node_name
+    record.problems = list(dict.fromkeys(p.describe() for p in ds.problems_for(name)))
     return record
 
 
@@ -141,6 +146,7 @@ def html_cloud_info(
             entry=entry,
         )
         info.console = details.console
+        info.problems = list(details.problems)
         cloud_metadata = details.metadata
         info.source_label = SOURCE_LABELS[details.source]
     else:
@@ -149,6 +155,7 @@ def html_cloud_info(
                 debug(f"Skipping cloud metadata for non-cloud cluster {name}")
             return info
         ontap = entry.ontap
+        info.problems = list(cli_cloud_gaps(entry))
         if not ontap or not ontap.cloud:
             return info
         cloud_metadata = list(ontap.cloud)

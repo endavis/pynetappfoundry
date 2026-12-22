@@ -123,7 +123,12 @@ class AiqumCollector:
             for f in mapping.fields
             if f.cache_strategy == "realtime" and f.api_path is not None
         ]
-        records = [dict(rec) for rec in value if isinstance(rec, dict)]
+        if not all(isinstance(rec, dict) for rec in value):
+            bad = sum(1 for rec in value if not isinstance(rec, dict))
+            raise CollectionError(
+                f"{mapping.name}: {bad} of {len(value)} records are not objects; nothing cached"
+            )
+        records = [dict(rec) for rec in value]
         for rec in records:
             for path in realtime_paths:
                 _strip_path(rec, path)

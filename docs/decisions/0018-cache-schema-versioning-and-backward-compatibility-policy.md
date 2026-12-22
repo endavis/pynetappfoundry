@@ -24,7 +24,7 @@ This ADR records the contract behind the mechanism so future cache-schema change
 
 Scope: this ADR covers the on-disk SQLite schema version (`SCHEMA_VERSION` in `src/pynetappfoundry/cache/db.py`). The snapshot-level `METADATA_SCHEMA_VERSION` (`src/pynetappfoundry/cache/_base.py`) is a separate mechanism with its own contract documented in [Cache System Reference](../reference/cache.md); it is out of scope here.
 
-The AIQUM cache ([ADR-0026](0026-aiqum-backend-is-live-only-and-reads-the-hal-records-envelope.md), [#1055](https://github.com/endavis/pynetappfoundry/issues/1055)) is a separate database file, `{config_dir}/.cache/aiqum_cache.db` (`AiqumCacheDB` in `src/pynetappfoundry/cache/aiqum_db.py`, `SCHEMA_VERSION = 1`). The OCCM cache ([ADR-0030](0030-occm-cache-is-discovery-driven-and-maps-working-environments-to-agents.md), [#1076](https://github.com/endavis/pynetappfoundry/issues/1076)) is likewise a separate file, `{config_dir}/.cache/occm_cache.db` (`OccmCacheDB` in `src/pynetappfoundry/cache/occm_db.py`, `SCHEMA_VERSION = 1`). Both are covered by the same contract: rebuild-tolerant, downgrade unsupported, `SCHEMA_VERSION` internal. Its version is independent of the one above, and the "Cache Schema Pitfalls" checklist for cached ONTAP models does not apply to it, because it stores raw JSON records rather than model columns.
+The AIQUM cache ([ADR-0026](0026-aiqum-backend-is-live-only-and-reads-the-hal-records-envelope.md), [#1055](https://github.com/endavis/pynetappfoundry/issues/1055)) is a separate database file, `{config_dir}/.cache/aiqum_cache.db` (`AiqumCacheDB` in `src/pynetappfoundry/cache/aiqum_db.py`, `SCHEMA_VERSION = 1`). The OCCM cache ([ADR-0030](0030-occm-cache-is-discovery-driven-and-maps-working-environments-to-agents.md), [#1076](https://github.com/endavis/pynetappfoundry/issues/1076)) is likewise a separate file, `{config_dir}/.cache/occm_cache.db` (`OccmCacheDB` in `src/pynetappfoundry/cache/occm_db.py`, `SCHEMA_VERSION = 2`, whose `_upgrade_to_v2` adds nullable `complete` and `problem` columns and keeps the rows, #1353). Both are covered by the same contract: rebuild-tolerant, downgrade unsupported, `SCHEMA_VERSION` internal. Its version is independent of the one above, and the "Cache Schema Pitfalls" checklist for cached ONTAP models does not apply to it, because it stores raw JSON records rather than model columns.
 
 ## Decision
 
@@ -81,6 +81,7 @@ The AIQUM cache ([ADR-0026](0026-aiqum-backend-is-live-only-and-reads-the-hal-re
 - Issue #1301: fix: make SQLiteDB schema creation and upgrades atomic (explicit transactions, damaged-file error)
 - Issue #1330: chore: fail a test when the cache schema changes without a version bump (snapshot guard)
 - Issue #1355: refactor: derive cache migrations for generated tables from the schema
+- Issue #1353: feat: completeness carried with fetched data (the generated `collectionstatus` table needs no version bump; OCCM schema 2 is a hand-written additive step)
 - Issue #956: bug: OntapExportPolicy reshaped to a policy record (v8 → v9 drop-and-recreate precedent)
 
 ## Related Documentation

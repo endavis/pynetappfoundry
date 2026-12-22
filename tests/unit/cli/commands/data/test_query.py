@@ -498,7 +498,7 @@ base_api_path = "/api"
         runner: CliRunner,
         mock_config_dir: Path,
     ) -> None:
-        """Test --all with empty cache."""
+        """Test --all with empty cache selects nothing: exit 2."""
         mock_db = MagicMock()
         mock_db.list_clusters.return_value = []
         mock_db_class.return_value = mock_db
@@ -508,7 +508,7 @@ base_api_path = "/api"
             ["-c", str(mock_config_dir), "data", "query", "--all", "cloud[0].provider"],
         )
 
-        assert result.exit_code == 0
+        assert result.exit_code == 2
         assert "No cached clusters" in result.output
 
     @patch("pynetappfoundry.cli.commands.data.query.Config")

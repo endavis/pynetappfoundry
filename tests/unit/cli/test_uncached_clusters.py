@@ -14,6 +14,7 @@ import pytest
 from click.testing import CliRunner
 
 from pynetappfoundry.cache import CachedClusterMetadata, ClusterMetadataDB
+from pynetappfoundry.cache.completeness import complete_statuses
 from pynetappfoundry.cli.main import nf
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.models.ontap.cluster.nodes.model import OntapNodeResponse
@@ -31,6 +32,7 @@ def _cache(config: Config, name: str, state: str) -> None:
             cluster_name=name,
             cached_at=datetime(2024, 1, 15, tzinfo=UTC),
             nodes=[OntapNodeResponse(name="node-01", state=state)],
+            collection_status=complete_statuses(),
         ),
     )
     db.close()
@@ -183,7 +185,10 @@ class TestLive:
         monkeypatch.setattr(
             sys.modules["pynetappfoundry.cli.commands.data.query"],
             "_fetch_live_groups",
-            lambda config, name, groups: {"cluster_name": name, "nodes": [{"name": "n1"}]},
+            lambda config, name, groups, problems=None: {
+                "cluster_name": name,
+                "nodes": [{"name": "n1"}],
+            },
         )
         result = CliRunner().invoke(
             nf, ["-c", "cfg", "data", "query", "-C", "beta", "--live", "nodes[0].name"]

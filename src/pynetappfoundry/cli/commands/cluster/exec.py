@@ -8,6 +8,7 @@ import click
 from rich.markup import escape
 
 from pynetappfoundry.cli.decorators import with_config
+from pynetappfoundry.cli.errors import EXIT_FAILED, CliError
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import console, print_exception, print_info
 from pynetappfoundry.clients.ontap.cli import ONTAPCLI
@@ -40,9 +41,11 @@ def exec_command(
             failed.append(name)
 
     if failed:
-        raise click.ClickException(
+        raise CliError(
             f"Command failed on {len(failed)} cluster(s): {', '.join(failed)}. "
-            f"Succeeded on {len(succeeded)} cluster(s): {', '.join(succeeded) or 'none'}"
+            f"Succeeded on {len(succeeded)} cluster(s): {', '.join(succeeded) or 'none'}",
+            exit_code=EXIT_FAILED,
+            stderr=True,
         )
 
 

@@ -242,7 +242,7 @@ class TestLiveFlag:
         runner = CliRunner()
         result = runner.invoke(get, ["--all", "--live"], obj={})
 
-        assert result.exit_code == 0, result.output
+        assert result.exit_code == 2  # no cluster resolves: nothing selected
         assert captured.get("no_cache") is True
 
     @patch("pynetappfoundry.cli.decorators.Config")
@@ -265,7 +265,7 @@ class TestLiveFlag:
         runner = CliRunner()
         result = runner.invoke(get, ["--all"], obj={})
 
-        assert result.exit_code == 0, result.output
+        assert result.exit_code == 2  # no cluster resolves: nothing selected
         assert captured.get("no_cache") is False
 
 

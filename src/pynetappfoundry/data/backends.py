@@ -24,7 +24,9 @@ import requests
 from pydantic import BaseModel
 
 from pynetappfoundry.cache import fetch
+from pynetappfoundry.cache.completeness import FetchProblem, request_path
 from pynetappfoundry.cache.fetchers import (
+    _check_records,
     _path_placeholders,
     call_singleton_endpoint,
     fetch_parents,
@@ -43,6 +45,7 @@ from pynetappfoundry.utils.dict_path import (
 )
 
 if TYPE_CHECKING:
+    from pynetappfoundry.cache.completeness import CollectionGap
     from pynetappfoundry.cache.db import ClusterMetadataDB
     from pynetappfoundry.cache.field_mapping import TypeMapping
     from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
@@ -136,6 +139,26 @@ class Backend(ABC):
 
     def __init__(self, config: Config) -> None:
         self._config = config
+        self._problems: list[FetchProblem] = []
+
+    def take_problems(self) -> list[FetchProblem]:
+        """Return what live fetches since the last call could not read, and clear it.
+
+        A live fetch that skipped a parent, lost a response or got an unexpected shape
+        logs it and returns less; the same fact is recorded here so the caller can tell
+        the result is short (#1353).  A caller's own ``max_records`` is not a problem.
+        """
+        taken = self._problems
+        self._problems = []
+        return taken
+
+    def cache_gaps(self, mapping: TypeMapping, cluster: str) -> list[CollectionGap]:
+        """Return the parts of *mapping* the cache for *cluster* is not known to hold completely.
+
+        The default is empty (no cache, or nothing recorded); a backend with a cache
+        overrides it.  It must not create or write the cache.
+        """
+        return []
 
     @classmethod
     def is_live_only(cls, mapping: TypeMapping) -> bool:
@@ -384,7 +407,9 @@ class OntapBackend(Backend):
         """
         client = self._get_api_client(cluster)
         prefix = f"OntapBackend<{mapping.name}>"
-        targets, narrowed = self._child_targets(mapping, client, filters, prefix)
+        targets, narrowed = self._child_targets(
+            mapping, client, filters, prefix, problems=self._problems
+        )
         query_filters = self._child_query_filters(mapping, filters, narrowed)
         total = 0
         for label, base_url in targets:
@@ -413,6 +438,7 @@ class OntapBackend(Backend):
         client: Any,
         filters: dict[str, Any],
         prefix: str,
+        problems: list[FetchProblem] | None = None,
     ) -> tuple[list[tuple[str, str]], bool]:
         """Resolve the ``(label, base_url)`` pairs a live child query must request.
 
@@ -434,10 +460,10 @@ class OntapBackend(Backend):
                 )
                 for values in pinned
             ], True
-        parents = fetch_parents(mapping, client, {}, prefix)
+        parents = fetch_parents(mapping, client, {}, prefix, problems=problems)
         return [
             (str(getattr(parent, "name", repr(parent))), url)
-            for parent, url in iter_parent_urls(mapping, parents, prefix)
+            for parent, url in iter_parent_urls(mapping, parents, prefix, problems=problems)
         ], False
 
     @staticmethod
@@ -463,6 +489,18 @@ class OntapBackend(Backend):
         entry after the upgrade and ``source="auto"`` goes live until it is refreshed.
         """
         return bool(self._cache_db.has_entry(cluster))
+
+    def cache_gaps(self, mapping: TypeMapping, cluster: str) -> list[CollectionGap]:
+        """Return the cache path of *mapping* when it is not known to be complete (#1353).
+
+        Reads the stored collection status of the path that holds *mapping*'s model;
+        an entry without a status reads UNKNOWN.  A mapping with no cache path has none.
+        """
+        try:
+            path = self._resolve_metadata_path(mapping.model_class)
+        except ValueError:
+            return []
+        return list(self._cache_db.collection_gaps(cluster, [path]))
 
     def _fetch_cache(
         self,
@@ -575,6 +613,15 @@ class OntapBackend(Backend):
         client = self._get_api_client(cluster)
         url = self._build_live_url(mapping, {}, live_fields, base_url=base_url)
         response = call_singleton_endpoint(client, url)
+        if response and not isinstance(response, dict):
+            self._problems.append(
+                FetchProblem(
+                    mapping=mapping.name,
+                    reason="bad_response",
+                    request=request_path(url),
+                    detail=f"singleton response is {type(response).__name__}, expected object",
+                )
+            )
         if not response or not isinstance(response, dict):
             return None
         for key, expected in filters.items():
@@ -628,6 +675,7 @@ class OntapBackend(Backend):
             )
         else:
             response = client.get_all_records(url)
+        _check_records(mapping, response, url, self._problems)
         parsed = parse_api_response(
             mapping,
             response,
@@ -661,7 +709,9 @@ class OntapBackend(Backend):
         if limit is not None and limit <= 0:
             return []
         client = self._get_api_client(cluster)
-        targets, narrowed = self._child_targets(mapping, client, filters, prefix)
+        targets, narrowed = self._child_targets(
+            mapping, client, filters, prefix, problems=self._problems
+        )
         query_filters = self._child_query_filters(mapping, filters, narrowed)
         results: list[T] = []
         for label, base_url in targets:
@@ -689,6 +739,7 @@ class OntapBackend(Backend):
                         )
                     else:
                         response = client.get_all_records(url)
+                    _check_records(mapping, response, url, self._problems)
                     parsed = parse_api_response(mapping, response, prefix, _log_missing_fields)
             except requests.HTTPError as e:
                 if not is_vanished_parent(e):
@@ -787,6 +838,7 @@ class OntapBackend(Backend):
                     config=self._config,
                     api_client=self._get_api_client(cluster),
                     cli_client=self._get_cli_client(cluster),
+                    problems=self._problems,
                 )
                 results = list(fetched) if isinstance(fetched, list) else [fetched]
             elif self._is_full_live_scan(mapping, decision, filters):
@@ -797,6 +849,7 @@ class OntapBackend(Backend):
                     cluster=cluster,
                     config=self._config,
                     api_client=self._get_api_client(cluster),
+                    problems=self._problems,
                 )
                 results = list(fetched) if isinstance(fetched, list) else [fetched]
             else:
@@ -978,6 +1031,13 @@ class OntapBackend(Backend):
                     len(orphans),
                     ", ".join(parent_ref_fields),
                 )
+                self._problems.append(
+                    FetchProblem(
+                        mapping=mapping.name,
+                        reason="skipped_parent",
+                        detail=f"{len(orphans)} cached children have no parent reference",
+                    )
+                )
             return dict(groups)
 
         # ALL children yielded None — fall back to parent model cache query.
@@ -990,6 +1050,13 @@ class OntapBackend(Backend):
                 "cannot resolve parent UUIDs for cache-fallback path",
                 mapping.name,
                 mapping.parent_mapping,
+            )
+            self._problems.append(
+                FetchProblem(
+                    mapping=mapping.name,
+                    reason="failed",
+                    detail="parent mapping is not registered",
+                )
             )
             return {}
 
@@ -1078,6 +1145,7 @@ class OntapBackend(Backend):
                 query[identifier_field] = ["|".join(chunk)]
                 url = urlunparse(parsed._replace(query=urlencode(query, doseq=True)))
                 response = client.get_all_records(url)
+                _check_records(mapping, response, url, self._problems)
                 parsed_records = parse_api_response(
                     mapping,
                     response,
@@ -1175,6 +1243,7 @@ class OntapBackend(Backend):
             query[identifier_field] = ["|".join(chunk)]
             url = urlunparse(parsed._replace(query=urlencode(query, doseq=True)))
             response = client.get_all_records(url)
+            _check_records(mapping, response, url, self._problems)
             parsed_records = parse_api_response(
                 mapping,
                 response,

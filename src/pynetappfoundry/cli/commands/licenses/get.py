@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import click
 from rich.markup import escape
 from rich.table import Table
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import incomplete_error, raise_if_incomplete
+from pynetappfoundry.cli.errors import finish_run, incomplete_error
 from pynetappfoundry.cli.options import cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import console, print_error, print_info
 from pynetappfoundry.core.cluster_entry import ClusterEntry
 from pynetappfoundry.core.config import Config
+
+if TYPE_CHECKING:
+    from pynetappfoundry.cache.completeness import CollectionGap
 
 # Column headers used for both table and CSV output
 COLUMNS = ("Cluster", "License Description", "Node", "Serial #", "Expiration")
@@ -52,6 +55,7 @@ def get(
     """
     all_rows: list[LicenseRow] = []
     failed: list[str] = []
+    gaps: list[CollectionGap] = []
 
     for name in clusters:
         print_info(f"Getting licenses for {name}...")
@@ -60,6 +64,7 @@ def get(
             failed.append(name)
             continue
         all_rows.extend(rows)
+        gaps.extend(_license_gaps(name, config))
 
     if failed and len(failed) == len(clusters):
         # No cluster worked: write no empty file or table.
@@ -72,7 +77,13 @@ def get(
     else:
         _print_table(all_rows)
 
-    raise_if_incomplete("License listing", failed, total=len(clusters))
+    finish_run("License listing", failed=failed, incomplete=gaps, total=len(clusters))
+
+
+def _license_gaps(name: str, config: Config) -> list[CollectionGap]:
+    """Return what is not known to be complete in *name*'s license data (#1353)."""
+    metadata = getattr(config.data["clusters"][name], "ontap", None)
+    return [] if metadata is None else list(metadata.collection_gaps(("license_packages",)))
 
 
 def _get_cluster_licenses(

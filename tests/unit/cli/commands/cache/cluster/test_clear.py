@@ -258,7 +258,7 @@ base_api_path = "/api"
         runner: CliRunner,
         mock_config_dir: Path,
     ) -> None:
-        """Test clearing when cache is empty."""
+        """Clearing with --all on an empty cache selects nothing: exit 2."""
         mock_db = MagicMock()
         mock_db.list_clusters.return_value = []
         mock_db_class.return_value = mock_db
@@ -268,7 +268,7 @@ base_api_path = "/api"
             ["-c", str(mock_config_dir), "cache", "cluster", "clear", "--all", "-y"],
         )
 
-        assert result.exit_code == 0
+        assert result.exit_code == 2
         assert "No cached data found" in result.output
 
     def test_clear_config_not_found(self, runner: CliRunner, tmp_path: Path) -> None:

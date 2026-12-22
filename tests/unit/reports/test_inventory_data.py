@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import MagicMock
 
+import pytest
+
 from pynetappfoundry.models.ontap.cluster.model import OntapCluster
 from pynetappfoundry.models.ontap.cluster.nodes.model import OntapNodeResponse
 from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
@@ -82,3 +84,39 @@ class TestCollectCloud:
     def test_non_cloud_without_source(self) -> None:
         result = collect_cloud("cl1", MagicMock(), ClusterTraits(is_cloud=False), [], None)
         assert result == CloudDetails("none", [], None)
+
+
+class TestBuildInventoryRowsCompleteness:
+    """One unreadable cluster no longer stops the report (#1353)."""
+
+    def test_failed_cluster_is_listed_and_the_rest_kept(self) -> None:
+        good = _fake_source(None, [OntapNodeResponse(name="n1")], None)(None)
+        real_query = good.query.side_effect
+
+        def query(model: type, *, cluster: str, **kwargs: Any) -> Any:
+            if cluster == "bad":
+                raise RuntimeError("secret detail")
+            return real_query(model, **kwargs)
+
+        good.query.side_effect = query
+        good.problems_for.side_effect = lambda c: (
+            [MagicMock(describe=lambda: "svms: skipped_parent")] if c == "good" else []
+        )
+        problems: dict[str, list[str]] = {}
+        failed: list[str] = []
+        rows = build_inventory_rows(
+            _config(),
+            {"good": {}, "bad": {}},
+            data_source_factory=lambda _c: good,
+            problems=problems,
+            failed=failed,
+        )
+        assert [r[0] for r in rows] == ["good"]
+        assert failed == ["bad"]
+        assert problems == {"bad": ["RuntimeError"], "good": ["svms: skipped_parent"]}
+
+    def test_without_failed_the_error_propagates(self) -> None:
+        ds = MagicMock()
+        ds.query.side_effect = RuntimeError("down")
+        with pytest.raises(RuntimeError):
+            build_inventory_rows(_config(), {"bad": {}}, data_source_factory=lambda _c: ds)

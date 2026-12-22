@@ -685,3 +685,50 @@ class TestLazyClusterTraits:
         got = lazy.cluster_traits
         assert isinstance(got, ClusterTraits)
         assert got.model_dump() == {"is_ha": True, "is_cloud": True}
+
+
+class TestCollectionGaps:
+    """LazyClusterMetadata reads completeness like the database does (#1353)."""
+
+    def test_entry_without_statuses_reports_unknown_gaps(self, db: ClusterMetadataDB) -> None:
+        db.set("c1", CachedClusterMetadata(cluster_name="c1"))
+        lazy = db.get_lazy("c1")
+        assert lazy is not None
+        assert [g.path for g in lazy.collection_gaps(["nodes", "cloud"])] == ["nodes", "cloud"]
+
+    def test_complete_entry_has_no_gaps(self, db: ClusterMetadataDB) -> None:
+        from pynetappfoundry.cache.completeness import complete_statuses
+
+        db.set(
+            "c1", CachedClusterMetadata(cluster_name="c1", collection_status=complete_statuses())
+        )
+        lazy = db.get_lazy("c1")
+        assert lazy is not None
+        assert lazy.collection_gaps(["nodes", "cloud"]) == []
+
+    def test_live_loader_status_is_never_memoized(self) -> None:
+        calls: list[str] = []
+        statuses: list[Any] = []
+
+        def loader(name: str) -> Any:
+            calls.append(name)
+            return list(statuses) if name == "collection_status" else None
+
+        lazy = LazyClusterMetadata("c1", "2024-01-01T00:00:00+00:00", "3.1", live_loader=loader)
+        assert lazy.collection_status == []
+        from pynetappfoundry.cache.completeness import CollectionStatus
+
+        statuses.append(CollectionStatus(metadata_path="nodes", state="complete"))
+        assert len(lazy.collection_status) == 1
+        assert calls.count("collection_status") == 2
+
+    def test_materialize_loads_status_last(self) -> None:
+        order: list[str] = []
+
+        def loader(name: str) -> Any:
+            order.append(name)
+            return None
+
+        lazy = LazyClusterMetadata("c1", "2024-01-01T00:00:00+00:00", "3.1", live_loader=loader)
+        lazy._materialize()
+        assert order[-1] == "collection_status"

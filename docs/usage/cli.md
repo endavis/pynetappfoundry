@@ -124,7 +124,10 @@ in [ADR-9014: Use click for application CLI](../decisions/9014-use-click-for-app
   value or matches no configured cluster also exits 2. Commands that read the
   cache call `resolve_cached_clusters()`, which also exits 2 for a name that is
   neither cached nor configured and returns the configured clusters with no
-  cached data, for the command to warn about and exit non-zero
+  cached data, for the command to warn about and exit non-zero. A selection
+  that resolves to no cluster (`--all` on an empty cache or an empty
+  configuration) is "nothing selected": raise `nothing_selected_error()`, which
+  exits 2 on stderr; `@with_config` does this for you
   ([ADR-0042](../decisions/0042-one-cluster-selector-for-every-multi-cluster-command.md)).
 - **`@output_options(*formats, default="table")`** declares `--format` and
   `--output FILE` and passes the command an `output: OutputSpec`. Write data
@@ -180,6 +183,16 @@ To add a command to an existing group:
    `src/pynetappfoundry/cli/utils.py`. Report an error by raising
    `CliError(msg, exit_code=...)` from `pynetappfoundry.cli.errors` rather than
    printing and calling `ctx.exit(1)` ([ADR-0022](../decisions/0022-one-cli-error-exit-convention-raise-clierror.md)).
+   Use `EXIT_OK`, `EXIT_FAILED` and `EXIT_USAGE` for the codes. A command that
+   reads or collects data writes what it could read, then ends with
+   `finish_run(what, failed=..., incomplete=..., total=..., matched=...)`: it
+   returns for a complete run and otherwise raises so the exit code says what
+   happened (1 for anything failed or not known to be complete; with `matched`,
+   as in `data find` and `data compliance`, 1 means matches and failed or
+   incomplete is 2). Failures and gaps always go to stderr, so JSON and CSV on
+   stdout still parse. Collect the gaps with `QueryBuilder.problems` or
+   `DataSource.problems_for(cluster)`, or `db.collection_gaps(cluster, paths)`;
+   do not log a skipped item and return less without reporting it.
    The `print_*` helpers escape Rich markup in the message. When you call
    `console.print` or `Table.add_row` directly with remote data or exception
    text, wrap it in `rich.markup.escape` or pass `markup=False`; otherwise text

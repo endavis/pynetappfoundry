@@ -304,3 +304,134 @@ class TestRunParallel:
                 ["c1", "c2"], workers=2, observer=_Observer()
             )
         assert {r.status for r in summary.results} == {RefreshStatus.COLLECT_FAILED}
+
+
+def _with_status(md: CachedClusterMetadata, *statuses: Any) -> CachedClusterMetadata:
+    from pynetappfoundry.cache.completeness import complete_statuses
+
+    named = {s.metadata_path for s in statuses}
+    md.collection_status = [
+        *(s for s in complete_statuses() if s.metadata_path not in named),
+        *statuses,
+    ]
+    return md
+
+
+class TestUnreadPathsKeepPreviousRows:
+    """A cloud or mediator read that failed keeps the previous rows (#1353)."""
+
+    @staticmethod
+    def _unread(path: str) -> Any:
+        from pynetappfoundry.cache.completeness import CollectionStatus
+
+        return CollectionStatus.from_problems(path, [], unread=True)
+
+    def test_failed_cloud_and_mediator_keep_previous_rows_and_record_no_removal(
+        self,
+        config: MagicMock,
+        dbs: tuple[ClusterMetadataDB, CacheHistoryDB],
+        patched_clients: dict[str, MagicMock],
+    ) -> None:
+        from pynetappfoundry.models.ontap.cloud.metadata.model import CloudMetadata
+        from pynetappfoundry.models.ontap.cluster.mediators.model import OntapMediatorResponse
+
+        db, history = dbs
+        refresher = CacheRefresher(config, db, history)
+        cloud = CloudMetadata(node="n1", provider="AWS")
+        mediator = OntapMediatorResponse(ip_address="10.0.0.1")
+        collect = patched_clients["collector"].return_value
+
+        def good(name: str) -> CachedClusterMetadata:
+            md = _metadata(name)
+            md.cloud = [cloud]
+            md.mediator = mediator
+            return _with_status(md)
+
+        collect.collect_all.side_effect = good
+        collect.restricted_fields = []
+        collect.unread_paths = []
+        refresher.run(["c1"], workers=1, observer=_Observer())
+        assert _history_count(history) == 1
+
+        # Cloud CLI and mediator both failed: empty results, flagged unread.
+        collect.collect_all.side_effect = lambda n: _with_status(
+            _metadata(n), self._unread("cloud"), self._unread("mediator")
+        )
+        collect.unread_paths = ["cloud", "mediator"]
+        obs = _Observer()
+        summary = refresher.run(["c1"], workers=1, observer=obs)
+
+        cached = db.get("c1")
+        assert cached is not None
+        assert cached.cloud == [cloud]
+        assert cached.mediator.ip_address == "10.0.0.1"
+        assert _history_count(history) == 1  # no removal recorded
+        statuses = {s.metadata_path: s for s in cached.collection_status}
+        assert statuses["cloud"].state == "incomplete"
+        assert statuses["cloud"].rows_kept is True
+        assert statuses["mediator"].rows_kept is True
+        result = obs.finished[0][0]
+        assert result.incomplete == ("cloud", "mediator")
+        assert summary.incomplete == {"c1": ("cloud", "mediator")}
+        assert result.warnings == (
+            "c1: cloud could not be read; kept the previous rows",
+            "c1: mediator could not be read; kept the previous rows",
+        )
+
+        # The next good refresh reports a real removal.
+        collect.collect_all.side_effect = lambda n: _with_status(_metadata(n))
+        collect.unread_paths = []
+        obs = _Observer()
+        summary = refresher.run(["c1"], workers=1, observer=obs)
+        assert _history_count(history) == 2
+        assert obs.finished[0][0].incomplete == ()
+        assert summary.incomplete == {}
+        cached = db.get("c1")
+        assert cached is not None
+        assert cached.cloud == []
+
+    def test_rows_kept_is_false_when_the_previous_rows_were_incomplete(
+        self,
+        config: MagicMock,
+        dbs: tuple[ClusterMetadataDB, CacheHistoryDB],
+        patched_clients: dict[str, MagicMock],
+    ) -> None:
+        db, history = dbs
+        refresher = CacheRefresher(config, db, history)
+        collect = patched_clients["collector"].return_value
+        collect.restricted_fields = []
+
+        # First ever refresh: cloud unread and nothing to keep.
+        collect.collect_all.side_effect = lambda n: _with_status(
+            _metadata(n), self._unread("cloud")
+        )
+        collect.unread_paths = ["cloud"]
+        obs = _Observer()
+        refresher.run(["c1"], workers=1, observer=obs)
+        assert obs.finished[0][0].warnings == (
+            "c1: cloud could not be read; no previous rows to keep",
+        )
+        first = db.get("c1")
+        assert first is not None
+        assert {s.metadata_path: s.rows_kept for s in first.collection_status}["cloud"] is False
+
+        # Second refresh: the previous rows were themselves not trusted.
+        refresher.run(["c1"], workers=1, observer=_Observer())
+        second = db.get("c1")
+        assert second is not None
+        assert {s.metadata_path: s.rows_kept for s in second.collection_status}["cloud"] is False
+
+    def test_refused_path_keeps_the_permission_wording(
+        self,
+        config: MagicMock,
+        dbs: tuple[ClusterMetadataDB, CacheHistoryDB],
+        patched_clients: dict[str, MagicMock],
+    ) -> None:
+        collect = patched_clients["collector"].return_value
+        collect.restricted_fields = ["storage.svm_web_services"]
+        collect.unread_paths = ["storage.svm_web_services"]
+        obs = _Observer()
+        CacheRefresher(config, *dbs).run(["c1"], workers=1, observer=obs)
+        assert obs.finished[0][0].warnings == (
+            "c1: storage.svm_web_services not permitted for this role; no previous rows to keep",
+        )

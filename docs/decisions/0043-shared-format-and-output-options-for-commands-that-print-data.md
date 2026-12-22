@@ -45,7 +45,7 @@ Nineteen commands take the same pair of options, declared by `output_options()` 
 
 A JSON or CSV run always writes valid output, even with nothing to report (issue #1313): `data find` writes `{}` or a CSV header, `data compliance` writes `[]` or a CSV header, and `data query` writes `{}` or a CSV header before it exits 1 with "No results found.". `--output FILE` is rewritten on every such run, so a stale file never survives a run that found nothing. A usage error (an unknown cluster, rule or field, or a bad selector) writes nothing and leaves the file untouched. The table prints only when there are results.
 
-In a machine-mode run, meaning `--format json|csv` or any `--output`, warnings, errors and progress lines go to stderr, so stdout holds only the data. In table mode they stay on stdout, as ADR-0022 sets for `CliError`.
+In a machine-mode run, meaning `--format json|csv` or any `--output`, warnings, errors and progress lines go to stderr, so stdout holds only the data. In table mode they stay on stdout, as ADR-0022 sets for `CliError`. The exception (#1353) is a failure or an incomplete result, and nothing selected: those are reported on stderr in every format, so JSON or CSV on stdout still parses at exit 1 or 2 ([ADR-0022](0022-one-cli-error-exit-convention-raise-clierror.md) item 8).
 
 The old flags are removed with no deprecation period. The change is breaking and carries a `BREAKING CHANGE:` footer.
 
@@ -85,6 +85,7 @@ The old flags are removed with no deprecation period. The change is breaking and
 - Issue #1243: shared `--format` and `--output` options for commands that list data
 - Issue #1249: extended the options to the status, agents, license check and savings, and history diff commands
 - Issue #1313: an empty result writes valid JSON or CSV and rewrites `--output`
+- Issue #1353: failures and gaps go to stderr in every format; `data query` and `data find` with nothing selected still write the empty result, then exit 2
 
 ## Related Documentation
 

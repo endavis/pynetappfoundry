@@ -333,7 +333,8 @@ class TestMachineOutput:
         _populate(tmp_path, [_agent("a1", [{"publicId": "p1"}])])
         result = _run_split(tmp_path, "status", "--format", "csv")
         assert result.stdout.splitlines()[0] == (
-            "Agent,Name,Scope,Discovery status,Mappings,Records,Cached at (oldest),Age (days),State"
+            "Agent,Name,Scope,Discovery status,Mappings,Records,Cached at (oldest),"
+            "Age (days),State,Completeness"
         )
 
     def test_status_empty_json(self, tmp_path: Path) -> None:

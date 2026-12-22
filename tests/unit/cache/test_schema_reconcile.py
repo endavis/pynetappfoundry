@@ -105,9 +105,16 @@ class TestUpgradeFromHistory:
         _db_from_fixture(old, version)
         db = ClusterMetadataDB(db_path=old)
 
-        # v13 already has today's schema, so nothing changes and its entry stays valid.
-        assert db.has_entry("old") is (version == 13)
+        # Every historical schema, v13 included, lacks the collectionstatus table
+        # (#1353), so the first open reconciles it and the entry must be refetched.
+        assert db.has_entry("old") is False
+        db.set("old", CachedClusterMetadata(cluster_name="old"))
         db.close()
+
+        # Nothing changes on a reopen, so the entry stays valid.
+        reopened = ClusterMetadataDB(db_path=old)
+        assert reopened.has_entry("old") is True
+        reopened.close()
 
     def test_set_get_round_trip_after_upgrade(self, tmp_path: Path, version: int) -> None:
         old = tmp_path / "old.db"

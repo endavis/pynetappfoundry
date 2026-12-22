@@ -9,7 +9,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import incomplete_error, raise_if_incomplete
+from pynetappfoundry.cli.errors import finish_run, incomplete_error
 from pynetappfoundry.cli.options import cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import console, print_error, print_info
@@ -62,7 +62,7 @@ def savings(
     elif output.format is OutputFormat.JSON:
         write_json(output, [dict(zip(SAVINGS_COLUMNS, r, strict=True)) for r in merged], indent=2)
 
-    raise_if_incomplete("License savings", failed, total=len(clusters))
+    finish_run("License savings", failed=failed, total=len(clusters))
 
 
 def _collect_cluster_savings(

@@ -340,7 +340,9 @@ class ConsoleAPIClient:
                 )
             seen.add(cursor)
 
-    def list_agents(self, organization_id: str) -> list[ConsoleAgentInfo]:
+    def list_agents(
+        self, organization_id: str, *, skipped: list[str] | None = None
+    ) -> list[ConsoleAgentInfo]:
         """GET /agents-mgmt/list-connectors/{organization_id} (user or service token).
 
         An item that does not validate (for example one with no ``agentId``) is skipped
@@ -354,6 +356,9 @@ class ConsoleAPIClient:
 
         Args:
             organization_id: The organization UUID.
+            skipped: Optional sink; each skipped item is appended as a short
+                description (position and failing field names, never values), so the
+                caller can tell the list is not complete (#1353).
 
         Returns:
             The organization's agents, tagged with this client's scope.
@@ -368,12 +373,15 @@ class ConsoleAPIClient:
                     )
                 )
             except ValidationError as exc:
+                reason = summarize_error(exc)
                 logger.warning(
                     "Console organization %s: skipped agent item %d: %s",
                     organization_id,
                     index,
-                    summarize_error(exc),
+                    reason,
                 )
+                if skipped is not None:
+                    skipped.append(f"agent item {index}: {reason}")
         return agents
 
     def get_agent(self, agent_id: str) -> ConsoleAgentInfo:

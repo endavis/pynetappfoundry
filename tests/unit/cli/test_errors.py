@@ -11,11 +11,20 @@ import click
 import pytest
 from click.testing import CliRunner
 
+from pynetappfoundry.cache.completeness import CollectionGap, Completeness, FetchProblem
 from pynetappfoundry.cli.commands.cache.cluster.refresh import (
     _failure_summary_lines,
     _report_summary,
 )
-from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.errors import (
+    EXIT_FAILED,
+    EXIT_OK,
+    EXIT_USAGE,
+    CliError,
+    finish_run,
+    incomplete_error,
+    nothing_selected_error,
+)
 from pynetappfoundry.cli.main import nf
 
 
@@ -227,3 +236,75 @@ class TestIncompleteError:
         raise_if_incomplete("Report", [])
         with pytest.raises(CliError, match="could not read 1 cluster"):
             raise_if_incomplete("Report", ["a"])
+
+
+class TestFinishRun:
+    """The one exit rule (#1353): both table columns, 2 wins over 1."""
+
+    @staticmethod
+    def _exit_code(**kwargs: object) -> int:
+        try:
+            finish_run("Thing", **kwargs)  # type: ignore[arg-type]
+        except click.exceptions.Exit as e:
+            return e.exit_code
+        except CliError as e:
+            return e.exit_code
+        return EXIT_OK
+
+    @pytest.mark.parametrize(
+        ("kwargs", "expected"),
+        [
+            ({}, EXIT_OK),
+            ({"failed": ["a"]}, EXIT_FAILED),
+            ({"incomplete": ["gap"]}, EXIT_FAILED),
+            ({"failed": ["a"], "incomplete": ["gap"]}, EXIT_FAILED),
+            ({"matched": 0}, EXIT_OK),
+            ({"matched": 3}, EXIT_FAILED),
+            ({"matched": 0, "failed": ["a"]}, EXIT_USAGE),
+            ({"matched": 0, "incomplete": ["gap"]}, EXIT_USAGE),
+            ({"matched": 3, "incomplete": ["gap"]}, EXIT_USAGE),
+            ({"matched": 3, "failed": ["a"], "incomplete": ["gap"]}, EXIT_USAGE),
+        ],
+    )
+    def test_exit_code(self, kwargs: dict[str, object], expected: int) -> None:
+        assert self._exit_code(**kwargs) == expected
+
+    def test_names_failures_and_gaps_on_stderr(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        gap = CollectionGap("c1", "nodes", Completeness.UNKNOWN)
+        problem = FetchProblem("storage.volumes", "skipped_parent", parent="svm1")
+
+        def run() -> None:
+            finish_run("Thing", failed=["bad"], incomplete=[gap, problem, "plain text"], total=3)
+
+        _register(monkeypatch, "fr", run)
+        result = CliRunner().invoke(nf, ["fr"])
+        assert result.exit_code == 1
+        assert "Thing incomplete: could not read 1 cluster(s): bad" in result.stderr
+        assert "c1: nodes is unknown" in result.stderr
+        assert "storage.volumes: skipped_parent" in result.stderr
+        assert "plain text" in result.stderr
+        assert result.stdout == ""
+
+    def test_every_cluster_failed_says_failed(self) -> None:
+        with pytest.raises(CliError, match="Thing failed: could not read any cluster: a, b"):
+            finish_run("Thing", failed=["a", "b"], total=2)
+
+    def test_gap_text_is_not_parsed_as_markup(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        def run() -> None:
+            finish_run("Thing", incomplete=["x: [/oops] gap"])
+
+        _register(monkeypatch, "fr2", run)
+        result = CliRunner().invoke(nf, ["fr2"])
+        assert result.exit_code == 1
+        assert "[/oops]" in result.stderr
+
+    def test_nothing_selected_is_usage_on_stderr(self) -> None:
+        err = nothing_selected_error("Nothing here")
+        assert err.exit_code == EXIT_USAGE
+        assert err.stderr is True
+
+    def test_incomplete_error_wrapper_text_and_stream(self) -> None:
+        err = incomplete_error("Report", ["a"], total=2)
+        assert err.message == "Report incomplete: could not read 1 cluster(s): a"
+        assert err.exit_code == EXIT_FAILED
+        assert err.stderr is True

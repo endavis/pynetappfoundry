@@ -300,6 +300,6 @@ class TestCommandStreams:
                 nf,
                 ["-c", str(config_dir), "data", "query", "--all", "--format", "json", "a.b"],
             )
-        assert result.exit_code == 0, result.output
+        assert result.exit_code == 2, result.output
         assert "No cached clusters found" in result.stderr
         assert result.stdout == "{}\n"

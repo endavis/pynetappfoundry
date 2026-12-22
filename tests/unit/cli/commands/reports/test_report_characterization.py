@@ -248,6 +248,8 @@ def test_space_usage_workbook(tmp_path: Path) -> None:
 class _Result(list[Any]):
     """The part of a ``DataSource`` query result the reports use: iteration and ``first``."""
 
+    problems: list[Any] = []  # noqa: RUF012  # read-only, always empty
+
     def first(self) -> Any:
         return self[0] if self else None
 
@@ -263,6 +265,9 @@ class _FakeDataSource:
 
     def query(self, model: type, *, cluster: str, source: str = "auto") -> _Result:
         return _Result(self._data.get(cluster, {}).get(model, []))
+
+    def problems_for(self, cluster: str) -> list[Any]:
+        return []
 
 
 class _FakeCloudSource:

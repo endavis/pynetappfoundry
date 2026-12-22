@@ -48,6 +48,8 @@ Every problem shape that `OntapBackend` has been growing flags for — singleton
 
 The cache for a given cluster reflects one refresh event. `CachedClusterMetadata.cached_at` is the authoritative "as of" timestamp; there is no per-model or per-field staleness tracking and none will be added. Consumers that care about freshness introspect `cached_at`. `DataSource` exposes a helper (`DataSource(config).snapshot_time(cluster) → datetime | None`) so consumers do not have to reach into internals.
 
+**Amendment (#1353): completeness is tracked per path, staleness is not.** The snapshot still has one timestamp, but a refresh can leave a path short (a skipped parent, a refused role, an optional fetch that failed). The collector therefore records, per cache path, whether it read everything (`CachedClusterMetadata.collection_status`, the `collectionstatus` table), and a path with no recorded status is `unknown`, never complete. This is not freshness: every path still shares `cached_at`. `DataSource` reports what a query could not read or know to be complete through `QueryBuilder.problems` and `DataSource.problems_for(cluster)`, for both live fetches and the cache that answered. See [Cache System: Completeness](../reference/cache.md#completeness).
+
 ### 4. Live fetches never persist
 
 `source="live"` invokes the collector's pure fetch function and returns the result directly to the caller. It does **not** write to the cache substrate. Cache-miss fallback under `source="auto"` also does not persist. Snapshot consistency is preserved: the only thing that updates the cache is an explicit `nf cache refresh`. Users who want fresh data in the cache run the refresh; users who want fresh data in their current call use `source="live"`.
@@ -153,6 +155,7 @@ This ADR is **Phase 1** of a three-phase plan. A new parent issue supersedes #49
 
 ## Related Issues
 
+- Issue #1353: feat: carry completeness with fetched data and use one CLI exit policy (amends §3)
 - Issue #1050: feat: add a Console agent (OCCM) DataSource backend (amends §9)
 - Issue #1055: feat: AIQUM collector and cache-backed DataSource queries (amends §9)
 - Issue #1076: feat: cache Console agent cloud infrastructure data (amends §9)

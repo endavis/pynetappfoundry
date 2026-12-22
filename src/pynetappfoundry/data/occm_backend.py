@@ -25,6 +25,11 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 from pydantic import BaseModel
 
+from pynetappfoundry.cache.completeness import (
+    CollectionGap,
+    CollectionProblem,
+    Completeness,
+)
 from pynetappfoundry.cache.occm_collector import OCCM_CACHED_MAPPINGS
 from pynetappfoundry.cache.occm_collector import OCCM_LIST_OPS as _OPS
 from pynetappfoundry.data.backends import Backend
@@ -221,6 +226,27 @@ class OccmBackend(Backend):
         if mapping.name not in OCCM_CACHED_MAPPINGS or not self._cache_exists():
             return False
         return self._cache_db.is_collected(self._resolve_agent_id(cluster), mapping.name)
+
+    def cache_gaps(self, mapping: TypeMapping, cluster: str) -> list[CollectionGap]:
+        """Return a gap when *mapping* was not completely collected for the agent (#1353).
+
+        A mapping the cache does not hold has none.  One never collected, or collected
+        before completeness was recorded, is UNKNOWN; a failed mapping is INCOMPLETE and
+        carries its stored reason (the exception type and field names, never values).
+        """
+        if mapping.name not in OCCM_CACHED_MAPPINGS or not self._cache_exists():
+            return []
+        state, problem = self._cache_db.collection_state(
+            self._resolve_agent_id(cluster), mapping.name
+        )
+        if state is Completeness.COMPLETE:
+            return []
+        problems = (
+            (CollectionProblem(mapping=mapping.name, reason="failed", detail=problem),)
+            if problem
+            else ()
+        )
+        return [CollectionGap(cluster, mapping.name, state, problems=problems)]
 
     def require_collected(self, mapping: TypeMapping, cluster: str) -> None:
         """Raise :class:`ValueError` naming the refresh when *cluster* has no entry (#1331).

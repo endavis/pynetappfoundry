@@ -35,7 +35,7 @@ def _fake_client(
     client = MagicMock(name=f"client-{scope}")
     client.list_organizations.return_value = [_org(o) for o in orgs]
     client.list_organization_resources.side_effect = lambda org: resources.get(org, [])
-    client.list_agents.side_effect = lambda org: [
+    client.list_agents.side_effect = lambda org, skipped=None: [
         ConsoleAgentInfo(agentId=a, scope=scope, organization_id=org) for a in agents.get(org, [])
     ]
     return client
@@ -65,8 +65,8 @@ def test_two_accounts_two_organizations_each_use_their_own_account() -> None:
 
     assert [call.kwargs for call in factory.call_args_list] == [{"scope": "A"}, {"scope": "B"}]
     assert all(call.args == (config,) for call in factory.call_args_list)
-    clients["A"].list_agents.assert_called_once_with("org-a")
-    clients["B"].list_agents.assert_called_once_with("org-b")
+    clients["A"].list_agents.assert_called_once_with("org-a", skipped=[])
+    clients["B"].list_agents.assert_called_once_with("org-b", skipped=[])
     clients["A"].list_organization_resources.assert_called_once_with("org-a")
     clients["B"].list_organization_resources.assert_called_once_with("org-b")
     assert [(a.scope, a.agent_id, a.organization_id) for a in inventory.agents()] == [
@@ -177,10 +177,10 @@ def test_failing_organization_is_recorded_and_the_others_are_walked() -> None:
     )
     original = client.list_agents.side_effect
 
-    def agents(org: str) -> list[ConsoleAgentInfo]:
+    def agents(org: str, skipped: list[str] | None = None) -> list[ConsoleAgentInfo]:
         if org == "org-2":
             raise ValueError("secret-value should not be reported")
-        return original(org)  # type: ignore[no-any-return]
+        return original(org, skipped)  # type: ignore[no-any-return]
 
     client.list_agents.side_effect = agents
     discovery, _, _ = _discovery(["A"], {"A": client})
@@ -204,3 +204,23 @@ def test_organization_failure_leaves_no_partial_inventory_for_it() -> None:
 
     assert inventory.working_environments == []
     assert inventory.failed_organizations == {"org-1": "TypeError"}
+
+
+def test_skipped_items_are_recorded_per_organization() -> None:
+    client = _fake_client("A", ["org-1", "org-2"], {}, {"org-1": ["agent-1"], "org-2": []})
+
+    def agents(org: str, skipped: list[str] | None = None) -> list[ConsoleAgentInfo]:
+        if org == "org-1" and skipped is not None:
+            skipped.append("agent item 0: ValidationError")
+        return [ConsoleAgentInfo(agentId="agent-1", scope="A", organization_id=org)]
+
+    client.list_agents.side_effect = agents
+    discovery, _, _ = _discovery(["A"], {"A": client})
+
+    inventory = discovery.discover_account("A")
+
+    assert inventory.skipped_items == {"org-1": ["agent item 0: ValidationError"]}
+    assert inventory.failed_organizations == {}
+    assert ConsoleInventory(accounts=[inventory]).skipped_organizations() == [
+        ("A", "org-1", "agent item 0: ValidationError")
+    ]

@@ -33,7 +33,7 @@ they are fast, deterministic, and safe to run from CI.
 | Source | TOML config (`compliance.toml`) | Ad-hoc CLI flags |
 | Scope | Many rules, many clusters | One filter, one model |
 | Output | Table / JSON / CSV with severity | Raw matches |
-| Exit code | 0 / 1 / 2 (CI-friendly) | 0 on success |
+| Exit code | 0 / 1 / 2 (CI-friendly) | 0 no matches, 1 matches, 2 error or incomplete data |
 | Use case | Scheduled audits, CI gates | Interactive investigation |
 
 Use `nf data find` when you are exploring; promote a stable expression into
@@ -236,7 +236,7 @@ warning,prod-cluster2,node_down,1,All nodes must be up
 |------|---------|
 | `0`  | No violations matched (after severity filtering). |
 | `1`  | One or more violations found. |
-| `2`  | Error: bad config, query engine failure, any invalid or failing rule (reported on stderr), an unknown `-k` rule, a `-C` name that is neither cached nor configured, or a selected cluster that is configured but not cached. Violations from the other clusters are still printed. |
+| `2`  | Error: bad config, query engine failure, any invalid or failing rule (reported on stderr), a rule that ran on data not known to be complete (see below), an unknown `-k` rule, a `-C` name that is neither cached nor configured, a selected cluster that is configured but not cached, or nothing to check (`--all` on an empty cache). Violations from the other clusters are still printed. 2 wins over 1: violations found on incomplete data exit `2`. |
 
 A `-C` name that is neither cached nor configured exits `2` before any
 output. A cluster that is configured but has no cached data is named in a
@@ -244,6 +244,15 @@ warning and makes the run exit `2`, after the other clusters are checked; run
 `nf cache cluster refresh -C NAME` first. `-k RULE` is checked against the
 rules in effect for the selected clusters (global rules and per-cluster
 overrides), and an unknown name exits `2` and lists the available rules.
+
+**Incomplete data.** A missing record is a missed violation, so a clean run on partial data would
+be a false pass. After each rule runs, the command checks whether the cache path of the rule's `model`
+is known to be complete. A path the last `nf cache cluster refresh` could not read completely
+(`incomplete`), or one with no recorded completeness (`unknown`: a cache written before
+completeness was recorded), is reported on stderr as a rule error at stage `completeness`, and the
+run exits `2`. The violations the rule found are still printed. A gap in a model that no rule reads
+does not change the exit code. Run `nf cache cluster refresh -C NAME`, then check again; see
+[Cache System: Completeness](../reference/cache.md#completeness).
 
 With `--format json` or `--format csv` the output is written even when there
 are no violations (`[]`, or the CSV header), and `--output FILE` is rewritten.
@@ -392,8 +401,8 @@ jobs:
         run: uv run nf data compliance --all
 ```
 
-If `nf data compliance --all` exits `1` (violations) or `2` (error), the
-job fails and the workflow turns red. Pipe `--format json` or `--format csv` into an
+If `nf data compliance --all` exits `1` (violations) or `2` (error or data not known to be
+complete), the job fails and the workflow turns red. Pipe `--format json` or `--format csv` into an
 artifact upload step if you want to publish the report.
 
 ## Related

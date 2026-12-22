@@ -11,7 +11,7 @@ from rich.table import Table
 
 from pynetappfoundry.cache import AiqumCacheDB, refresh_aiqum_cache
 from pynetappfoundry.cli.cluster_selection import USAGE_EXIT_CODE
-from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.errors import CliError, nothing_selected_error
 from pynetappfoundry.cli.options import all_option, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import print_error, print_success, print_warning
@@ -79,8 +79,7 @@ def refresh(ctx: click.Context, instance: str | None, refresh_all: bool) -> None
 
     targets = [instance] if instance else sorted(_configured(config))
     if not targets:
-        print_warning("No AIQUM instances are configured.")
-        ctx.exit(0)
+        raise nothing_selected_error("No AIQUM instances are configured.")
 
     failed: list[str] = []
     with AiqumCacheDB(config=config) as db:
@@ -95,7 +94,7 @@ def refresh(ctx: click.Context, instance: str | None, refresh_all: bool) -> None
             print_success(f"Refreshed AIQUM '{escape(name)}' ({escape(counts)}).")
 
     if failed:
-        raise CliError(f"Refresh failed for: {', '.join(failed)}")
+        raise CliError(f"Refresh failed for: {', '.join(failed)}", stderr=True)
 
 
 @aiqum.command()

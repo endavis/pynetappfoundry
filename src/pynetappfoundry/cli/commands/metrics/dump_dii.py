@@ -33,7 +33,7 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.errors import EXIT_FAILED, CliError
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import (
     print_debug,
@@ -123,12 +123,14 @@ def dump(
     try:
         dii_client = DIIAPIClient(config)
     except Exception as e:
-        raise CliError(f"Could not initialise DII client: {e}", exc=e) from e
+        raise CliError(
+            f"Could not initialise DII client: {e}", exit_code=EXIT_FAILED, exc=e, stderr=True
+        ) from e
 
     try:
         from_ms, to_ms = _compute_window(date, window_days)
     except ValueError as e:
-        raise CliError(f"Invalid window: {e}") from e
+        raise CliError(f"Invalid window: {e}", exit_code=EXIT_FAILED, stderr=True) from e
 
     failures: list[str] = []
     ok_clusters = 0
@@ -149,7 +151,9 @@ def dump(
     raise CliError(
         f"Metrics dump had {len(failures)} failure(s); "
         f"{ok_clusters} of {len(clusters)} cluster(s) fully succeeded. Failed: "
-        + ", ".join(failures)
+        + ", ".join(failures),
+        exit_code=EXIT_FAILED,
+        stderr=True,
     )
 
 
