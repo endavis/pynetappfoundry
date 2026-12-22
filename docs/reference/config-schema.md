@@ -797,6 +797,8 @@ Cluster names are converted to environment variable format by:
 | `my-cluster` | `NF_MY_CLUSTER_USER` | `NF_MY_CLUSTER_PASSWORD` |
 | `simple` | `NF_SIMPLE_USER` | `NF_SIMPLE_PASSWORD` |
 
+A variable must stand for one object. If it is set and its name fits more than one, `nf` stops with a configuration error that lists them. This happens when names differ only in case or in `-` and `_` (`prod-a` and `prod_a`), or when two inventory types use the same name (a cluster and a Cloud Insights tenant both called `prod`). `NF_CONSOLE_USER` and `NF_CONSOLE_PASSWORD` always belong to the Console account. Unset the variable and store the credentials in the configuration files, or rename one of the objects.
+
 ### Credential Resolution Order
 
 Credentials are resolved in the following order (first found wins):
