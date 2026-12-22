@@ -19,6 +19,21 @@ documentation into an OpenAPI 3.0.3 specification.
 > and is provided on a best-effort basis. Validate against the live API before
 > production use.
 
+> [!IMPORTANT]
+> **The committed spec is frozen and is the source of truth (#1366).** The
+> `NetAppDocs/console-automation` repository is no longer public: `gh api
+> repos/NetAppDocs/console-automation` returns 404, and no fork, mirror or
+> renamed repository holds it. The AsciiDoc sources are not published anywhere
+> else; the rendered pages at
+> <https://docs.netapp.com/us-en/console-automation/> are HTML, which this
+> parser does not read. The spec, the lock file (provenance: the last commit it
+> was built from) and the builder stay as they are. Change the spec only by
+> editing `fragments/*.yaml` and `overrides.yaml` and running
+> `doit console_openapi_fragments`. `doit console_openapi_refresh` fetches the
+> removed repository and fails until a new source exists. A source that
+> publishes the AsciiDoc again needs `DEFAULT_REPO`, the lock file and a rebuild
+> from a pinned commit.
+
 ## What is generated
 
 `generated/console_openapi.yaml` -- a combined OpenAPI 3.0.3 spec covering the
@@ -28,10 +43,13 @@ files are prose tutorials with `curl` examples and need a different parser.
 
 `generated/console_openapi.lock.json` -- reproducibility metadata: source repo
 URL, requested git ref, resolved commit SHA, tool version, and the expected
-endpoint count. CI verifies that regenerating from this lockfile produces the
-same spec.
+endpoint count. The upstream repository is gone
+(#1366), so nothing rebuilds from it; it records provenance only.
 
 ## Regenerating
+
+> The commands below need the upstream repository, which is gone (#1366). They
+> are kept for a future source; see the notice at the top.
 
 ```bash
 # via doit (preferred)

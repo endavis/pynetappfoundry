@@ -688,6 +688,7 @@ Issue: #1311
 - Issue #1033: chore: confirm the swagger-sourced cvo array responses against a live agent
 - Issue #1032: feat: generated list models for cvo array responses (see "List models for array responses (Issue #1032)")
 - Issue #1102: fix: generated AiqumCluster model rejects null contact and location (see "AIQUM null fields (Issue #1102)")
+- Issue #1366: chore: the upstream `NetAppDocs/console-automation` repository is no longer public, so the committed Console spec is frozen and is the source of truth; the scheduled `console-spec-check` workflow and its pinned-commit rebuild check are removed (see `tools/console_openapi/README.md`)
 - Issue #1316: fix: fill renamed fields inside list items of generated models (see "Renamed fields keep their API key as a validation alias (Issue #1316)")
 - Issue #1311: fix: accept null values in generated ONTAP and DII models (see "Null tolerance on every generated model (Issue #1311)")
 

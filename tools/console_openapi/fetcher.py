@@ -1,5 +1,8 @@
 """Shallow-clone the upstream NetAppDocs/console-automation repository.
 
+That repository is no longer public (#1366), so a fetch fails; the committed
+specification is the source of truth. The code stays for a future source.
+
 The fetcher uses the system ``git`` binary so the tool has no Python git
 dependency. The default cache lives under ``$XDG_CACHE_HOME/console-openapi``
 (falling back to ``~/.cache/console-openapi``).
