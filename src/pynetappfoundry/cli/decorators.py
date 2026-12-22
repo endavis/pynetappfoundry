@@ -12,7 +12,7 @@ import click
 from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
 from pynetappfoundry.cli.errors import nothing_selected_error
 from pynetappfoundry.core.config import Config
-from pynetappfoundry.core.logging import setup_logger
+from pynetappfoundry.core.logging import set_verbose_logging, setup_logger
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -51,6 +51,7 @@ def with_config(action: str) -> Callable[[F], F]:
             # Setup logging
             setup_logger(script_name)
 
+            set_verbose_logging(bool(debug))
             if debug:
                 for handler in logging.getLogger().handlers:
                     handler.setLevel(logging.DEBUG)

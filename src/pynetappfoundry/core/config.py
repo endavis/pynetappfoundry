@@ -429,10 +429,11 @@ class Config(ConfigLoaderMixin, ConfigResolveMixin):
                     continue
                 if tree:
                     results = self.search(data_type, tree)
-                    logging.debug(f"{_file_name} :  search_returned {results}")
+                    logging.debug(f"{_file_name} :  search_returned {list(results)}")
                     if len(results) == 1:
                         found = results.popitem()[1]
                         break
 
-        logging.debug(f"{_file_name} : find_closest - {found = }")
+        found_name = next((n for n, v in self.data[data_type].items() if v is found), None)
+        logging.debug(f"{_file_name} : find_closest - found = {found_name}")
         return found
