@@ -30,7 +30,11 @@ from netapp_ontap import HostConnection
 from urllib3.exceptions import InsecureRequestWarning
 
 from pynetappfoundry.clients.ontap.cli import ONTAPCLI, _open_host_connection
-from pynetappfoundry.clients.trust import FingerprintPinningAdapter, TlsFingerprintStore
+from pynetappfoundry.clients.trust import (
+    FingerprintPinningAdapter,
+    HostTrustStore,
+    TlsFingerprintStore,
+)
 
 CLIENT_TIMEOUT = 10.0
 RESPONSE = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
@@ -182,12 +186,16 @@ def test_direct_host_connection_does_add_the_filter() -> None:
         assert any(f[2] is InsecureRequestWarning for f in warnings.filters)
 
 
-def test_unverified_request_still_warns_after_python_api_call(tls_server: TlsServer) -> None:
+def test_unverified_request_still_warns_after_python_api_call(
+    tls_server: TlsServer, tmp_path: Path
+) -> None:
     """A CLI python-API command leaves later unverified requests able to warn."""
     with (
         patch("paramiko.SSHClient"),
         patch("pynetappfoundry.clients.ontap.cli.CLI") as cli_cls,
     ):
         cli_cls.return_value.execute.return_value.http_response.json.return_value = {}
-        ONTAPCLI("c", "127.0.0.1", "u", "p").run_command_python_api("volume show")
+        ONTAPCLI(
+            "c", "127.0.0.1", "u", "p", trust_store=HostTrustStore(tmp_path / ".trust")
+        ).run_command_python_api("volume show")
     assert _unverified_get_warns(tls_server.url)

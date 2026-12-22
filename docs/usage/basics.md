@@ -201,6 +201,10 @@ cli = ONTAPCLI(
     trust_store=config.get_trust_store(),  # pin the SSH host key on first use
 )
 
+# Without a trust store only hosts already in known_hosts are accepted over SSH, and
+# run_command_python_api refuses to run unless tls_verify=True (or a CA bundle path) is
+# given. SSH agent and ~/.ssh keys are not offered unless allow_agent / look_for_keys is set.
+
 # Run CLI commands
 output = cli.run_command("volume show")
 ```

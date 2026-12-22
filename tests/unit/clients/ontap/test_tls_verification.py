@@ -358,7 +358,7 @@ class TestOntapCli:
             ONTAPCLI("c", "h", "u", "p", tls_verify="/etc/ca.pem").run_command_python_api("x")
         assert host_connection.call_args.kwargs["verify"] == "/etc/ca.pem"
 
-    def test_default_tls_verify_is_false(self) -> None:
+    def test_default_tls_verify_is_false(self, tmp_path: Path) -> None:
         host_connection = MagicMock()
         with (
             patch("paramiko.SSHClient"),
@@ -366,7 +366,9 @@ class TestOntapCli:
             patch("pynetappfoundry.clients.ontap.cli.CLI") as cli_cls,
         ):
             cli_cls.return_value.execute.return_value.http_response.json.return_value = {}
-            ONTAPCLI("c", "h", "u", "p").run_command_python_api("x")
+            ONTAPCLI(
+                "c", "h", "u", "p", trust_store=HostTrustStore(tmp_path / ".trust")
+            ).run_command_python_api("x")
         assert host_connection.call_args.kwargs["verify"] is False
 
     def test_bundle_accepts_ca_signed_server(self, pki: Pki, tmp_path: Path) -> None:
