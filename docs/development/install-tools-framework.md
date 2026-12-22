@@ -214,6 +214,19 @@ or when no brew formula exists. Setting `url_template` also implicitly
 bypasses brew, since the template only makes sense when the caller wants
 the download path on every OS.
 
+## Bumping the pinned versions
+
+`doit install_age` and `doit install_sops` (`tools/doit/install_sops.py`) install a pinned release,
+not the latest one, and check a SHA-256 per platform and architecture before extracting anything.
+To bump a tool:
+
+1. Set `AGE_VERSION` or `SOPS_VERSION` in `tools/doit/install_sops.py`.
+2. sops publishes a checksum file: `gh release download v<ver> -R getsops/sops -p 'sops-v<ver>.checksums.txt'`,
+   then copy the digest of each asset listed in `SOPS_ASSETS`.
+3. age publishes none: `gh release download v<ver> -R FiloSottile/age -p 'age-v<ver>-*'`, run
+   `sha256sum` on each asset listed in `AGE_ASSETS`, and copy the digests.
+4. Run `uv run pytest tests/test_doit_install_sops.py`.
+
 ## Security notes
 
 - **Tar archives** use `tarfile.data_filter` (Python 3.12+) when
