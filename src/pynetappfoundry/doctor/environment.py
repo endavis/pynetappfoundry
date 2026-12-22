@@ -639,4 +639,21 @@ def run_environment_checks(
                 ),
             )
         )
+    from pynetappfoundry import _perf_patches
+
+    if _perf_patches.inactive_reason is not None:
+        sections.append(
+            CheckSection(
+                "Performance",
+                (
+                    CheckResult(
+                        subject="pydantic.perf_patch",
+                        status=CheckStatus.WARNING,
+                        label=f"Pydantic speed-up patch inactive: {_perf_patches.inactive_reason}",
+                        hint="Commands still work but load cached models far slower; "
+                        "install a pydantic version in the supported range.",
+                    ),
+                ),
+            )
+        )
     return [section for section in sections if section.results]
