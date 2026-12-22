@@ -216,6 +216,145 @@ class TestDecryptValue:
         assert env["SOPS_AGE_KEY_FILE"] == str(custom)
 
 
+def _sops_blob(payload: bytes = b"{}") -> str:
+    import base64
+
+    return "SOPS[" + base64.b64encode(payload).decode() + "]"
+
+
+class TestDecryptValueChecks:
+    """decrypt_value validates the decrypted document and hides sops output."""
+
+    @staticmethod
+    def _decrypt(stdout: str) -> str:
+        from pynetappfoundry.utils.sops import decrypt_value
+
+        completed = subprocess.CompletedProcess(args=[], returncode=0, stdout=stdout, stderr="")
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            patch("pynetappfoundry.utils.sops.subprocess.run", return_value=completed),
+        ):
+            return decrypt_value(_sops_blob())
+
+    @pytest.mark.parametrize(
+        "stdout",
+        [
+            "{}",
+            '{"value": null}',
+            '{"value": 123}',
+            '{"value": ""}',
+            '{"value": ["a"]}',
+            '{"password": "hunter2"}',
+            "[]",
+            '["value"]',
+            '"value"',
+            "null",
+        ],
+    )
+    def test_rejects_document_without_nonempty_string_value(self, stdout: str) -> None:
+        with pytest.raises(SOPSError) as exc:
+            self._decrypt(stdout)
+        assert "hunter2" not in str(exc.value)
+
+    def test_accepts_nonempty_string_value(self) -> None:
+        assert self._decrypt('{"value": "s3cret"}') == "s3cret"
+
+    def test_invalid_json_output_raises_sops_error(self) -> None:
+        with pytest.raises(SOPSError):
+            self._decrypt("not json")
+
+    def test_invalid_base64_raises_sops_error(self) -> None:
+        from pynetappfoundry.utils.sops import decrypt_value
+
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            pytest.raises(SOPSError),
+        ):
+            decrypt_value("SOPS[!!!not-base64!!!]")
+
+    def test_unknown_format_raises_sops_error(self) -> None:
+        from pynetappfoundry.utils.sops import decrypt_value
+
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            pytest.raises(SOPSError),
+        ):
+            decrypt_value("plain")
+
+    def test_command_line_and_cleanup(self) -> None:
+        from pynetappfoundry.utils.sops import decrypt_value
+
+        seen: dict[str, object] = {}
+
+        def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            seen["cmd"] = cmd
+            seen["kwargs"] = kwargs
+            seen["exists"] = Path(cmd[-1]).exists()
+            return subprocess.CompletedProcess(cmd, 0, stdout='{"value": "x"}', stderr="")
+
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            patch("pynetappfoundry.utils.sops.subprocess.run", side_effect=fake_run),
+        ):
+            assert decrypt_value(_sops_blob()) == "x"
+        cmd = seen["cmd"]
+        assert isinstance(cmd, list)
+        assert cmd[:6] == ["sops", "--decrypt", "--input-type", "json", "--output-type", "json"]
+        assert "shell" not in seen["kwargs"]  # type: ignore[operator]
+        assert seen["kwargs"]["check"] is True  # type: ignore[index]
+        assert seen["exists"] is True
+        assert not Path(cmd[-1]).exists()
+
+    def test_failure_hides_sops_output_and_cleans_up(self) -> None:
+        from pynetappfoundry.utils.sops import decrypt_value
+
+        paths: list[str] = []
+
+        def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            paths.append(cmd[-1])
+            raise subprocess.CalledProcessError(
+                7, cmd, output="PLAINTEXT-LEAK", stderr="AGE-SECRET-KEY-LEAK"
+            )
+
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            patch("pynetappfoundry.utils.sops.subprocess.run", side_effect=fake_run),
+            pytest.raises(SOPSError) as exc,
+        ):
+            decrypt_value(_sops_blob())
+        assert "LEAK" not in str(exc.value)
+        assert "7" in str(exc.value)
+        assert not Path(paths[0]).exists()
+
+    def test_encrypt_failure_hides_sops_output(self) -> None:
+        from pynetappfoundry.utils.sops import encrypt_value
+
+        def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            raise subprocess.CalledProcessError(3, cmd, output="LEAK", stderr="LEAK-KEY")
+
+        with (
+            patch("pynetappfoundry.utils.sops.is_sops_installed", return_value=True),
+            patch("pynetappfoundry.utils.sops.subprocess.run", side_effect=fake_run),
+            pytest.raises(SOPSError) as exc,
+        ):
+            encrypt_value("secret", "age1abc")
+        assert "LEAK" not in str(exc.value)
+        assert "3" in str(exc.value)
+
+    def test_keygen_failure_hides_output(self, tmp_path: Path) -> None:
+        def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+            raise subprocess.CalledProcessError(2, cmd, output="LEAK", stderr="LEAK-KEY")
+
+        with (
+            patch("pynetappfoundry.utils.sops.is_age_installed", return_value=True),
+            patch("pynetappfoundry.utils.sops.subprocess.run", side_effect=fake_run),
+            pytest.raises(SOPSError) as exc,
+        ):
+            generate_age_keypair(tmp_path / "k.txt")
+        assert "LEAK" not in str(exc.value)
+        assert "2" in str(exc.value)
+
+
 class TestGenerateAgeKeypair:
     """Tests for generate_age_keypair with subprocess and shutil mocked.
 
@@ -346,16 +485,15 @@ class TestGenerateAgeKeypair:
             generate_age_keypair(key_path)
 
     def test_wraps_called_process_error(self, tmp_path: Path) -> None:
-        """A failing age-keygen becomes SOPSError carrying its stderr."""
+        """A failing age-keygen becomes SOPSError with the exit code, not its stderr."""
         err = subprocess.CalledProcessError(1, ["age-keygen"], stderr="boom: no such dir")
         with (
             patch("pynetappfoundry.utils.sops.shutil.which", return_value="/usr/bin/x"),
             patch("pynetappfoundry.utils.sops.subprocess.run", side_effect=err),
-            pytest.raises(
-                SOPSError, match="Failed to generate age keypair: boom: no such dir"
-            ) as exc,
+            pytest.raises(SOPSError, match=r"age-keygen failed \(exit code 1\)") as exc,
         ):
             generate_age_keypair(tmp_path / "key.txt")
+        assert "boom" not in str(exc.value)
         assert exc.value.__cause__ is err
 
     def test_creates_missing_parent_directories(self, tmp_path: Path) -> None:
