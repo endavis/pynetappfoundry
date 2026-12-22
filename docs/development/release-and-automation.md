@@ -287,6 +287,14 @@ that gets uploaded — installing it into a throwaway venv, importing it, and ru
 point, missing `py.typed`) fails the build step rather than reaching PyPI. See
 [`package_wheel_check`](doit-tasks-reference.md#package_wheel_check).
 
+The source distribution lists its contents in `[tool.hatch.build.targets.sdist]` in `pyproject.toml`
+(hatchling packs every file `.gitignore` does not hide, so an untracked `data/` directory would
+otherwise ship). It carries `src`, `tests`, `tools`, `docs`, the top-level project files and the
+examples; local state (`data/`, `tmp/`, `worktrees/`, `endavis-config*`, `.envrc*`, `*.db`, `*.log`)
+and the agent config directories are left out. The agent-config and workflow tests read files outside
+the sdist, so run the full suite from a checkout, not from an unpacked sdist.
+`tests/test_sdist_contents.py` builds an sdist of a scratch project and fails when either side drifts.
+
 ## GitHub Environments & Trusted Publishing
 
 The release and TestPyPI publish workflows (`.github/workflows/release.yml`
