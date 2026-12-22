@@ -224,6 +224,8 @@ port = 25                        # Optional: SMTP port (default: 25)
 user = "smtp_user"               # Optional: SMTP username
 password = "smtp_password"       # Optional: SMTP password
 auth = "False"                   # Optional: Enable authentication (default: "False")
+tls = "starttls"                 # Optional: "starttls" (default), "ssl" or "none"
+timeout = 30.0                   # Optional: Connection timeout in seconds (default: 30)
 
 # Licensing notification settings
 [licensing]
@@ -239,7 +241,11 @@ mailto = "netapp-team@example.com"          # Required: Recipient email address
 | `port` | integer | No | `25` | SMTP server port |
 | `user` | string | No | `""` | SMTP username for authentication |
 | `password` | SecretStr | No | `""` | SMTP password for authentication. SOPS value accepted |
-| `auth` | string | No | `"False"` | Enable SMTP authentication (`"True"` or `"False"`) |
+| `auth` | string | No | `"False"` | Enable SMTP authentication (`"True"` or `"False"`, case-insensitive) |
+| `tls` | string | No | `"starttls"` | Transport security. `"starttls"` upgrades the connection with STARTTLS; `"ssl"` uses implicit TLS (set `port = 465`); `"none"` sends in plain text. Certificates are verified with the default SSL context |
+| `timeout` | float | No | `30.0` | Connection timeout in seconds |
+
+The password is only sent over an encrypted connection. With `tls = "none"`, a configured `password` or `auth = "True"` makes the send fail with an error instead of connecting. `tls = "none"` is meant only for an unauthenticated internal relay. A server that does not offer STARTTLS needs `tls = "none"` and no credentials, or a TLS-capable server.
 
 #### Licensing Settings Fields
 

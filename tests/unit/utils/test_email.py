@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import email
 import logging
+import smtplib
+import ssl
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -53,13 +55,13 @@ class TestSendEmailConnection:
         """SMTP is opened with the configured server and port."""
         smtp_cls, _ = smtp
         send_email(_config(port=2525), mailto="to@x.com", mailfrom="from@x.com")
-        smtp_cls.assert_called_once_with("smtp.example.com", 2525)
+        smtp_cls.assert_called_once_with("smtp.example.com", 2525, timeout=30.0)
 
     def test_default_port(self, smtp: Any) -> None:
         """Port defaults to 25."""
         smtp_cls, _ = smtp
         send_email(_config(), mailto="to@x.com", mailfrom="from@x.com")
-        smtp_cls.assert_called_once_with("smtp.example.com", 25)
+        smtp_cls.assert_called_once_with("smtp.example.com", 25, timeout=30.0)
 
     def test_no_login_when_auth_false(self, smtp: Any) -> None:
         """login is not called when auth is not 'True'."""
@@ -80,7 +82,7 @@ class TestSendEmailConnection:
         cfg = _config(auth="True", user="bob", password=SecretStr("pw"))
         send_email(cfg, mailto="to@x.com", mailfrom="from@x.com")
         names = [c[0] for c in server.method_calls]
-        assert names == ["login", "sendmail", "quit"]
+        assert names == ["starttls", "login", "sendmail", "quit"]
 
     def test_sendmail_envelope(self, smtp: Any) -> None:
         """sendmail gets the sender and recipient as the envelope."""
@@ -247,6 +249,84 @@ class TestSendEmailWireFormat:
         _, server = smtp
         send_email(_config(), body="x", mailto="to@x.com", mailfrom="from@x.com")
         assert 'Content-Type: text/plain; charset="us-ascii"' in server.sendmail.call_args.args[2]
+
+
+class TestSendEmailTls:
+    """TLS is required before credentials are sent."""
+
+    def test_starttls_before_login_with_default_context(self, smtp: Any) -> None:
+        """STARTTLS runs first, with a certificate-verifying context."""
+        _, server = smtp
+        cfg = _config(auth="True", user="bob", password=SecretStr("pw"))
+        send_email(cfg, mailto="to@x.com", mailfrom="from@x.com")
+        assert [c[0] for c in server.method_calls][:2] == ["starttls", "login"]
+        context = server.starttls.call_args.kwargs["context"]
+        assert context.verify_mode == ssl.CERT_REQUIRED
+        assert context.check_hostname is True
+
+    def test_implicit_tls_uses_smtp_ssl_with_verifying_context(self) -> None:
+        """tls='ssl' opens SMTP_SSL with a verifying context and a timeout."""
+        with (
+            patch("pynetappfoundry.utils.email.smtplib.SMTP_SSL") as ssl_cls,
+            patch("pynetappfoundry.utils.email.smtplib.SMTP") as plain_cls,
+        ):
+            cfg = _config(tls="ssl", port=465, auth="True", user="bob", password=SecretStr("pw"))
+            send_email(cfg, mailto="to@x.com", mailfrom="from@x.com")
+        plain_cls.assert_not_called()
+        kwargs = ssl_cls.call_args.kwargs
+        assert ssl_cls.call_args.args == ("smtp.example.com", 465)
+        assert kwargs["timeout"] == 30.0
+        assert kwargs["context"].verify_mode == ssl.CERT_REQUIRED
+        assert kwargs["context"].check_hostname is True
+        ssl_cls.return_value.login.assert_called_once_with("bob", "pw")
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            {"auth": "True", "user": "bob", "password": SecretStr("pw")},
+            {"auth": "False", "password": SecretStr("pw")},
+            {"auth": "true", "user": "bob"},
+        ],
+    )
+    def test_refuses_credentials_without_tls(
+        self, smtp: Any, caplog: pytest.LogCaptureFixture, overrides: dict[str, Any]
+    ) -> None:
+        """tls='none' with a password or auth never connects."""
+        smtp_cls, server = smtp
+        with caplog.at_level(logging.ERROR):
+            send_email(_config(tls="none", **overrides), mailto="to@x.com", mailfrom="f@x.com")
+        smtp_cls.assert_not_called()
+        server.login.assert_not_called()
+        assert "Refusing to send SMTP credentials without TLS" in caplog.text
+
+    def test_refusal_is_raised_when_requested(self, smtp: Any) -> None:
+        """raise_on_error surfaces the refusal."""
+        cfg = _config(tls="none", auth="True", user="bob", password=SecretStr("pw"))
+        with pytest.raises(ValueError, match="without TLS"):
+            send_email(cfg, mailto="to@x.com", mailfrom="f@x.com", raise_on_error=True)
+
+    def test_plain_relay_allowed_without_credentials(self, smtp: Any) -> None:
+        """tls='none' sends on an unauthenticated relay, with no STARTTLS or login."""
+        _, server = smtp
+        send_email(_config(tls="none"), mailto="to@x.com", mailfrom="f@x.com")
+        assert [c[0] for c in server.method_calls] == ["sendmail", "quit"]
+
+    @pytest.mark.parametrize("auth", ["true", "TRUE", "True"])
+    def test_auth_parsed_case_insensitively(self, smtp: Any, auth: str) -> None:
+        """Any casing of true enables login."""
+        _, server = smtp
+        cfg = _config(auth=auth, user="bob", password=SecretStr("pw"))
+        send_email(cfg, mailto="to@x.com", mailfrom="f@x.com")
+        server.login.assert_called_once_with("bob", "pw")
+
+    def test_starttls_failure_stops_before_login(self, smtp: Any) -> None:
+        """A server without STARTTLS fails closed: no login, no send."""
+        _, server = smtp
+        server.starttls.side_effect = smtplib.SMTPNotSupportedError("no starttls")
+        cfg = _config(auth="True", user="bob", password=SecretStr("pw"))
+        send_email(cfg, mailto="to@x.com", mailfrom="f@x.com")
+        server.login.assert_not_called()
+        server.sendmail.assert_not_called()
 
 
 def test_raise_on_error_reraises_after_logging(caplog: pytest.LogCaptureFixture) -> None:

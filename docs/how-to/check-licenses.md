@@ -103,7 +103,7 @@ For scripts, `--format json` (or `csv`, or `--output FILE`) prints the issues as
 Where the settings come from:
 
 - **Recipients:** the `[licensing]` table in `<config>/settings.toml`, with `mailfrom` and `mailto`.
-- **Mail server:** the `[SMTP]` table in the same file: `server`, and optionally `port` (default 25), `user`, `password` and `auth`. See [Config schema](../reference/config-schema.md#settingstoml).
+- **Mail server:** the `[SMTP]` table in the same file: `server`, and optionally `port` (default 25), `user`, `password`, `auth` and `tls` (default `starttls`; credentials are never sent without TLS). See [Config schema](../reference/config-schema.md#settingstoml).
 
 ```toml
 [licensing]

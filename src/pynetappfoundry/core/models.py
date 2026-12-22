@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 from pynetappfoundry.utils.console_links import CONSOLE_UI_BASE_URL
@@ -87,6 +89,10 @@ class SMTPSettings(BaseModel):
     password: SecretStr = SecretStr("")
     auth: str = "False"
     port: int = 25
+    # "starttls" (default), "ssl" (implicit TLS, usually port 465) or "none"
+    # (plain relay, never with credentials).
+    tls: Literal["starttls", "ssl", "none"] = "starttls"
+    timeout: float = 30.0
 
 
 class LicensingSettings(BaseModel):
