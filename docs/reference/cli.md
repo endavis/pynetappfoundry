@@ -198,6 +198,8 @@ nf licenses [OPTIONS] COMMAND [ARGS]...
 | `--format [table\|json\|csv]` | Output format (default: table) |
 | `--output FILE` | Write the data to a file; the format comes from the extension or `--format` |
 
+The `License Type` column uses the same labels as `licenses check`: `ONTAP BYOL`, `ONTAP Cloud Capacity`, `Data Tiering` and `ONTAP Select`.
+
 ### reports
 
 Report generation commands.

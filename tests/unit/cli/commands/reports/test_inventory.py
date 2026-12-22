@@ -11,12 +11,7 @@ import pytest
 
 from pynetappfoundry.cli.commands.reports.inventory import (
     _COL_WIDTHS,
-    _HEADERS,
     InventoryReport,
-    _cloud_type,
-    _license_expiration,
-    _node_mgmt_ip,
-    _short_version,
 )
 from pynetappfoundry.models.ontap.cluster.licensing.licenses.model import (
     OntapLicensePackageResponse,
@@ -31,25 +26,32 @@ from pynetappfoundry.models.ontap.cluster.nodes.model import (
     OntapNodeResponseManagementInterfaceIp,
 )
 from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
+from pynetappfoundry.reports.inventory_data import (
+    HEADERS,
+    cloud_type,
+    license_expiration,
+    node_mgmt_ip,
+    short_version,
+)
 
 
 class TestShortVersion:
     """Tests for _short_version helper."""
 
     def test_extracts_version_from_full_string(self) -> None:
-        result = _short_version("NetApp Release 9.16.1P3: Mon Jan 01 00:00:00 UTC 2026")
+        result = short_version("NetApp Release 9.16.1P3: Mon Jan 01 00:00:00 UTC 2026")
         assert result == "9.16.1P3"
 
     def test_simple_version(self) -> None:
-        result = _short_version("9.14.1")
+        result = short_version("9.14.1")
         assert result == "9.14.1"
 
     def test_returns_original_on_no_match(self) -> None:
-        result = _short_version("unknown")
+        result = short_version("unknown")
         assert result == "unknown"
 
     def test_empty_string(self) -> None:
-        result = _short_version("")
+        result = short_version("")
         assert result == ""
 
 
@@ -58,15 +60,15 @@ class TestCloudType:
 
     def test_cloud_ha(self) -> None:
         info = ClusterTraits(is_cloud=True, is_ha=True)
-        assert _cloud_type(info) == "CVO HA"
+        assert cloud_type(info) == "CVO HA"
 
     def test_cloud_single(self) -> None:
         info = ClusterTraits(is_cloud=True, is_ha=False)
-        assert _cloud_type(info) == "CVO"
+        assert cloud_type(info) == "CVO"
 
     def test_unknown_without_node_data(self) -> None:
         info = ClusterTraits(is_cloud=False)
-        assert _cloud_type(info) == "Unknown"
+        assert cloud_type(info) == "Unknown"
 
     @pytest.mark.parametrize(
         ("model", "expected"),
@@ -81,7 +83,7 @@ class TestCloudType:
     )
     def test_on_prem_type_from_node_model(self, model: str, expected: str) -> None:
         node = OntapNodeResponse(model_=model)
-        assert _cloud_type(ClusterTraits(), [node]) == expected
+        assert cloud_type(ClusterTraits(), [node]) == expected
 
 
 class TestNodeMgmtIp:
@@ -93,7 +95,7 @@ class TestNodeMgmtIp:
                 ip=OntapNodeResponseManagementInterfaceIp(address="10.0.0.1"),
             ),
         )
-        assert _node_mgmt_ip(node) == "10.0.0.1"
+        assert node_mgmt_ip(node) == "10.0.0.1"
 
     def test_falls_back_to_management_interfaces_list(self) -> None:
         node = OntapNodeResponse(
@@ -106,7 +108,7 @@ class TestNodeMgmtIp:
                 ),
             ],
         )
-        assert _node_mgmt_ip(node) == "10.0.0.2"
+        assert node_mgmt_ip(node) == "10.0.0.2"
 
     def test_returns_empty_when_no_ip(self) -> None:
         node = OntapNodeResponse(
@@ -114,7 +116,7 @@ class TestNodeMgmtIp:
                 ip=OntapNodeResponseManagementInterfaceIp(address=""),
             ),
         )
-        assert _node_mgmt_ip(node) == ""
+        assert node_mgmt_ip(node) == ""
 
 
 class TestLicenseExpiration:
@@ -134,7 +136,7 @@ class TestLicenseExpiration:
                 ],
             ),
         ]
-        assert _license_expiration(packages) == "2026-03-01T00:00:00Z"
+        assert license_expiration(packages) == "2026-03-01T00:00:00Z"
 
     def test_skips_empty_expiry(self) -> None:
         packages = [
@@ -148,10 +150,10 @@ class TestLicenseExpiration:
                 ],
             ),
         ]
-        assert _license_expiration(packages) == "2027-01-01T00:00:00Z"
+        assert license_expiration(packages) == "2027-01-01T00:00:00Z"
 
     def test_returns_empty_when_no_licenses(self) -> None:
-        assert _license_expiration([]) == ""
+        assert license_expiration([]) == ""
 
     def test_returns_empty_when_all_expiry_empty(self) -> None:
         packages = [
@@ -160,7 +162,7 @@ class TestLicenseExpiration:
                 licenses=[OntapLicensePackageResponseLicense(expiry_time="")],
             ),
         ]
-        assert _license_expiration(packages) == ""
+        assert license_expiration(packages) == ""
 
 
 class TestInventoryWorkbook:
@@ -186,7 +188,7 @@ class TestInventoryWorkbook:
         wb = self._build(tmp_path)
         assert wb.sheetnames == ["NetApps"]
         ws = wb["NetApps"]
-        assert [c.value for c in ws[1]] == _HEADERS
+        assert [c.value for c in ws[1]] == HEADERS
         assert ws.cell(row=2, column=1).value == "cl1"
         assert ws.cell(row=2, column=2).value == "D"
         assert ws.cell(row=3, column=1).value == "cl2"
@@ -279,7 +281,7 @@ class TestInventoryClusterType:
 class TestInventoryConsoleAgent:
     """#1077: the NetApp Console Agent column, found by header name since #1086 appended columns."""
 
-    _AGENT = _HEADERS.index("NetApp Console Agent")
+    _AGENT = HEADERS.index("NetApp Console Agent")
 
     @staticmethod
     def _row(
@@ -296,14 +298,14 @@ class TestInventoryConsoleAgent:
         return report.rows[0]
 
     def test_header_follows_remark_and_lengths_match(self) -> None:
-        assert _HEADERS[self._AGENT - 1] == "Remark"
+        assert HEADERS[self._AGENT - 1] == "Remark"
         row = self._row(None)
-        assert len(row) == len(_HEADERS) == len(_COL_WIDTHS)
+        assert len(row) == len(HEADERS) == len(_COL_WIDTHS)
 
     def test_existing_columns_unchanged(self) -> None:
-        assert _HEADERS[16] == "BlueXP (NetApp Console) Connector IP"
-        assert _HEADERS[17] == "BlueXP (NetApp Console) Name"
-        assert _HEADERS[self._AGENT - 1] == "Remark"
+        assert HEADERS[16] == "BlueXP (NetApp Console) Connector IP"
+        assert HEADERS[17] == "BlueXP (NetApp Console) Name"
+        assert HEADERS[self._AGENT - 1] == "Remark"
 
     def test_link_tuple_when_agent_id(self) -> None:
         row = self._row({"ip": "10.9.9.9", "agent_id": "agentXXXX"})
@@ -328,8 +330,8 @@ class TestInventoryConsoleAgent:
 
 def _occm_details(*, aggregates: bool = True, system_manager: str = "") -> Any:
     from pynetappfoundry.cache.occm_cloud_metadata import ConsoleWorkingEnvironmentLinks
-    from pynetappfoundry.cli.commands.reports._cloud_source import CloudDetails
     from pynetappfoundry.models.ontap.cloud.metadata.model import CloudMetadata
+    from pynetappfoundry.reports.cloud_source import CloudDetails
 
     meta = [
         CloudMetadata(
@@ -392,11 +394,11 @@ class TestInventoryOccmCloud:
         source = MagicMock()
         source.details.return_value = _occm_details()
         _, row = self._report(source)
-        assert row[_HEADERS.index("Site")] == "East 1"
-        assert row[_HEADERS.index("Subscription ID")] == "111122223333"
-        assert row[_HEADERS.index("VM SKU Type")] == "m5.xlarge"
-        assert row[_HEADERS.index("VM Names")] == "i-1, i-2"
-        assert row[_HEADERS.index("Cloud Location")] == "AWS"
+        assert row[HEADERS.index("Site")] == "East 1"
+        assert row[HEADERS.index("Subscription ID")] == "111122223333"
+        assert row[HEADERS.index("VM SKU Type")] == "m5.xlarge"
+        assert row[HEADERS.index("VM Names")] == "i-1, i-2"
+        assert row[HEADERS.index("Cloud Location")] == "AWS"
         kwargs = source.details.call_args.kwargs
         assert kwargs["is_cloud"] is True
         assert kwargs["node_names"] == ["n1", "n2"]
@@ -405,41 +407,41 @@ class TestInventoryOccmCloud:
         source = MagicMock()
         source.details.return_value = _occm_details()
         _, row = self._report(source)
-        we = row[_HEADERS.index("Console Working Environment")]
+        we = row[HEADERS.index("Console Working Environment")]
         assert we[0] == "Working environment"
         assert we[1].endswith("VsaWorkingEnvironment-AAAA")
-        assert row[_HEADERS.index("Console Volumes")][0] == "Volumes"
-        assert row[_HEADERS.index("Console Aggregates")][1].endswith("/aggregates")
+        assert row[HEADERS.index("Console Volumes")][0] == "Volumes"
+        assert row[HEADERS.index("Console Aggregates")][1].endswith("/aggregates")
         assert "VsaWorkingEnvironment-AAAA" not in str(
-            [row[_HEADERS.index(h)][0] for h in _HEADERS[-4:-1]]
+            [row[HEADERS.index(h)][0] for h in HEADERS[-4:-1]]
         )
 
     def test_on_prem_has_no_aggregates_cell(self) -> None:
         source = MagicMock()
         source.details.return_value = _occm_details(aggregates=False)
         _, row = self._report(source)
-        assert row[_HEADERS.index("Console Aggregates")] == ""
+        assert row[HEADERS.index("Console Aggregates")] == ""
 
     def test_system_manager_cell_is_a_link_tuple(self) -> None:
         url = "https://198.51.100.10/sysmgr/"
         source = MagicMock()
         source.details.return_value = _occm_details(system_manager=url)
         _, row = self._report(source)
-        assert row[_HEADERS.index("Console System Manager")] == ("System Manager", url)
+        assert row[HEADERS.index("Console System Manager")] == ("System Manager", url)
         assert row[-1] == ("System Manager", url)
 
     def test_empty_system_manager_gives_empty_cell(self) -> None:
         source = MagicMock()
         source.details.return_value = _occm_details()
         _, row = self._report(source)
-        assert row[_HEADERS.index("Console System Manager")] == ""
+        assert row[HEADERS.index("Console System Manager")] == ""
 
     def test_system_manager_header_is_distinct_from_the_config_column(self) -> None:
-        assert _HEADERS[15] == "System Manager"
-        assert _HEADERS.count("System Manager") == 1
+        assert HEADERS[15] == "System Manager"
+        assert HEADERS.count("System Manager") == 1
 
     def test_no_console_links_gives_empty_cells(self) -> None:
-        from pynetappfoundry.cli.commands.reports._cloud_source import CloudDetails
+        from pynetappfoundry.reports.cloud_source import CloudDetails
 
         source = MagicMock()
         source.details.return_value = CloudDetails("none", [], None)
@@ -449,16 +451,16 @@ class TestInventoryOccmCloud:
     def test_without_a_source_the_cli_path_is_unchanged(self) -> None:
         _, row = self._report(None)
         assert row[-4:] == ["", "", "", ""]
-        assert len(row) == len(_HEADERS) == len(_COL_WIDTHS)
+        assert len(row) == len(HEADERS) == len(_COL_WIDTHS)
 
     def test_headers_widths_and_filter(self) -> None:
-        assert _HEADERS[-4:] == [
+        assert HEADERS[-4:] == [
             "Console Working Environment",
             "Console Volumes",
             "Console Aggregates",
             "Console System Manager",
         ]
-        assert len(_HEADERS) == len(_COL_WIDTHS)
+        assert len(HEADERS) == len(_COL_WIDTHS)
 
 
 class TestInventoryConsoleLinks:
@@ -472,7 +474,7 @@ class TestInventoryConsoleLinks:
         path = tmp_path / "inv.xlsx"
         report.save(str(path))
         ws = openpyxl.load_workbook(path)["NetApps"]
-        cell = ws.cell(row=2, column=len(_HEADERS))
+        cell = ws.cell(row=2, column=len(HEADERS))
         assert cell.value == "System Manager"
         assert cell.hyperlink is not None
         assert cell.hyperlink.target == url
@@ -486,7 +488,7 @@ class TestInventoryConsoleLinks:
         ws = openpyxl.load_workbook(path)["NetApps"]
         assert ws.auto_filter.ref == "A1:AL1"
         for idx, label in enumerate(("Working environment", "Volumes", "Aggregates")):
-            cell = ws.cell(row=2, column=len(_HEADERS) - 3 + idx)
+            cell = ws.cell(row=2, column=len(HEADERS) - 3 + idx)
             assert cell.value == label
             assert cell.hyperlink is not None
             assert cell.hyperlink.target.startswith("https://ui.example.test/storage/")

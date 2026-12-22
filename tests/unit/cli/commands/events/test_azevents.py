@@ -343,6 +343,26 @@ class TestClusterDataGatherData:
 
         assert cluster.cluster_type == "CVO HA"
 
+    def test_two_nodes_are_ha_even_when_ha_is_not_enabled(
+        self,
+        mock_config: MagicMock,
+        mock_db: MagicMock,
+        sample_cluster_details: dict[str, Any],
+    ) -> None:
+        """The node count decides HA, not ha.enabled on the first node."""
+        cluster = ClusterData(
+            "test-cluster",
+            sample_cluster_details,
+            mock_config,
+            mock_db,
+            datetime.now(),
+        )
+
+        with ontap_reads([make_node(ha_enabled=False), make_node(ha_enabled=False)], [[]]):
+            cluster.gather_data()
+
+        assert cluster.cluster_type == "CVO HA"
+
     def test_parses_scheduled_event(
         self,
         mock_config: MagicMock,

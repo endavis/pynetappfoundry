@@ -14,6 +14,7 @@ from pynetappfoundry.cli.options import cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import console, print_error, print_info
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
+from pynetappfoundry.core.cluster_platform import license_type as _license_type
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.core.models import ClusterConfig
 from pynetappfoundry.query import QuerySet
@@ -90,14 +91,7 @@ def _collect_cluster_savings(
         for pkg in packages:
             for lic in pkg.licenses:
                 serial = lic.serial_number
-                license_type = "Standard"
-
-                if serial.startswith("9092"):
-                    license_type = "Cloud Capacity"
-                elif serial.startswith("2265"):
-                    license_type = "Data Tiering"
-                elif serial.startswith("3200"):
-                    license_type = "ONTAP Select"
+                license_type = _license_type(serial)
 
                 rows.append(
                     (

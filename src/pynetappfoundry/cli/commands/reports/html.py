@@ -17,13 +17,20 @@ from typing import TYPE_CHECKING, Any
 import click
 from yattag import Doc, indent
 
-from pynetappfoundry.cli.commands.reports._cloud_source import ReportCloudSource
 from pynetappfoundry.cli.decorators import with_config
 from pynetappfoundry.cli.errors import incomplete_error, raise_if_incomplete
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_debug, print_error, print_info, print_success
+from pynetappfoundry.core.cluster_platform import ClusterPlatform, cluster_platform
 from pynetappfoundry.core.fs import ensure_parent
 from pynetappfoundry.data.source import DataSource
+from pynetappfoundry.reports.cloud_source import ReportCloudSource
+from pynetappfoundry.reports.html_data import (
+    active_element_class,
+    build_html_tree,
+    html_cloud_info,
+    read_html_cluster,
+)
 from pynetappfoundry.utils.cloud import (
     build_azure_id,
     build_azure_portal_link,
@@ -318,50 +325,16 @@ class HTMLReportBuilder:
             self.clusterdata[item] = cluster
 
             # Count HA vs single-node clusters
-            if len(cluster.nodes) > 1:
+            if cluster_platform(cluster.nodes).is_ha:
                 self.counts["ha"] += 1
             else:
                 self.counts["sn"] += 1
 
-            # Build hierarchy: div -> bu -> app -> env -> subapp -> cloud -> region
-            div_name = getattr(cluster, "div", "")
-            if div_name not in self.divisions:
-                self.divisions[div_name] = {}
-            div = self.divisions[div_name]
-
-            bu_name = getattr(cluster, "bu", "")
-            if bu_name not in div:
-                div[bu_name] = {}
-            bu = div[bu_name]
-
-            app_name = getattr(cluster, "app", "")
-            if app_name not in bu:
-                bu[app_name] = {}
-            app = bu[app_name]
-
-            env_name = getattr(cluster, "env", "")
-            if env_name not in app:
-                app[env_name] = {}
-            env = app[env_name]
-
-            subapp_name = getattr(cluster, "subapp", "")
-            if subapp_name not in env:
-                env[subapp_name] = {}
-            subapp_dict = env[subapp_name]
-
-            cloud_name = getattr(cluster, "cloud", "")
-            if cloud_name not in subapp_dict:
-                subapp_dict[cloud_name] = {}
-            cloud = subapp_dict[cloud_name]
-
-            region_name = getattr(cluster, "region", "")
-            if region_name not in cloud:
-                cloud[region_name] = {}
-            region = cloud[region_name]
-
-            region[cluster.name] = cluster
             if cluster.ele_class:
                 self.button_ids.append(cluster.ele_class)
+
+        # Hierarchy: div -> bu -> app -> env -> subapp -> cloud -> region
+        self.divisions = build_html_tree(self.clusterdata.items())
 
     def format_azure_info(self, azure_info: dict[str, Any]) -> None:
         """Format Azure cloud information into table rows.
@@ -780,7 +753,6 @@ class ClusterData:
             **kwargs: Cluster configuration from TOML.
         """
         self.name = clustername
-        self.cluster_type = ""
         self._cluster_entry = cluster_entry
         self._cloud_source = cloud_source
         for name, value in kwargs.items():
@@ -803,20 +775,17 @@ class ClusterData:
         self.console_links: ConsoleWorkingEnvironmentLinks | None = None
         self.app_instance = app_instance
 
-        # Build element class for active cluster navigation
-        self.ele_class = ""
-        if hasattr(self, "tags") and "active" in getattr(self, "tags", []):
-            div = getattr(self, "div", "")
-            bu = getattr(self, "bu", "")
-            app = getattr(self, "app", "")
-            env = getattr(self, "env", "")
-            subapp = getattr(self, "subapp", "")
-            ele_class = f"{div}-{bu}-{app}-{env}{f'-{subapp}' if subapp else ''}"
-            self.ele_class = ele_class.replace("&", "").replace("/", "")
+        # Element class for active cluster navigation
+        self.ele_class = active_element_class(self)
 
         # Set by _gather_data when the cluster could not be read.
         self.failed: bool = False
         self._gather_data()
+
+    @property
+    def platform(self) -> ClusterPlatform:
+        """The cluster's cloud/HA/provider answer from the shared platform helper."""
+        return cluster_platform(self.nodes, self.cluster_traits, self.cloud_metadata)
 
     def _build_cloud_info(self) -> None:
         """Build cloud-specific information from cached metadata.
@@ -832,53 +801,30 @@ class ClusterData:
         10s connect timeout against on-prem clusters without an SSH
         management service. See #547.
         """
-        if not self._cluster_entry:
+        info = html_cloud_info(
+            self.name,
+            self._cluster_entry,
+            nodes=self.nodes,
+            traits=self.cluster_traits,
+            cloud_source=self._cloud_source,
+            debug=print_debug,
+        )
+        if info is None:
             return
-        is_cloud = bool(self.cluster_traits and self.cluster_traits.is_cloud)
-        if self._cloud_source is not None:
-            details = self._cloud_source.details(
-                self.name,
-                is_cloud=is_cloud,
-                node_names=[n.name for n in self.nodes],
-                entry=self._cluster_entry,
-            )
-            self.console_links = details.console
-            cloud_metadata = details.metadata
-            self.cloud_source_label = {
-                "occm": "Console (OCCM cache)",
-                "cli": "ONTAP CLI",
-                "none": "",
-            }[details.source]
-        else:
-            if not is_cloud:
-                print_debug(f"Skipping cloud metadata for non-cloud cluster {self.name}")
-                return
-            ontap = self._cluster_entry.ontap
-            if not ontap or not ontap.cloud:
-                return
-            cloud_metadata = list(ontap.cloud)
-        if not cloud_metadata:
+        self.console_links = info.console
+        self.cloud_source_label = info.source_label
+        if not info.metadata:
             return
-
-        self.cloud_metadata = cloud_metadata
-        self.cloud_metadata_by_node = {cm.node: cm for cm in cloud_metadata}
-
-        first_cloud = cloud_metadata[0]
-        self.cloud_provider = first_cloud.provider
-        self.cloud_account_id = first_cloud.account_id
-        self.cloud_resource_group_name = first_cloud.resource_group_name
-        self.cloud_region = first_cloud.region
-        self.cloud_resource_group_link = first_cloud.resource_group_link
+        self.cloud_metadata = info.metadata
+        self.cloud_metadata_by_node = info.by_node
+        self.cloud_provider = info.provider
+        self.cloud_account_id = info.account_id
+        self.cloud_resource_group_name = info.resource_group_name
+        self.cloud_region = info.region
+        self.cloud_resource_group_link = info.resource_group_link
 
     def _gather_data(self) -> None:
         """Gather data from the cluster via ONTAP REST API."""
-        from pynetappfoundry.models.ontap.cluster.model import OntapCluster
-        from pynetappfoundry.models.ontap.cluster.nodes.model import OntapNodeResponse
-        from pynetappfoundry.models.ontap.cluster.traits.model import ClusterTraits
-        from pynetappfoundry.models.ontap.network.ip.interfaces.model import OntapIpInterface
-        from pynetappfoundry.models.ontap.protocols.cifs.services.model import OntapCifsService
-        from pynetappfoundry.models.ontap.svm.svms.model import OntapSvm
-
         print_debug(f"Gathering data for {self.name}")
 
         ip = getattr(self, "ip", None)
@@ -888,25 +834,20 @@ class ClusterData:
             return
 
         try:
-            ds = DataSource(self.app_instance.config)
-            self.management_ip = ip
-            self.cluster_info = ds.query(OntapCluster, cluster=self.name, source="auto").first()
-            self.cluster_traits = ds.query(ClusterTraits, cluster=self.name, source="auto").first()
-            self.nodes = list(ds.query(OntapNodeResponse, cluster=self.name, source="auto"))
+            record = read_html_cluster(
+                self.app_instance.config, self.name, ip, data_source_factory=DataSource
+            )
+            self.management_ip = record.management_ip
+            self.cluster_info = record.cluster_info
+            self.cluster_traits = record.cluster_traits
+            self.nodes = record.nodes
+            self.svms = record.svms
+            self.cifs_services = record.cifs_services
+            self.lif_home_node_by_uuid = record.lif_home_node_by_uuid
             # Build cloud info AFTER cluster_traits and the nodes are populated so the
             # gate on ``is_cloud`` can skip the SSH-backed lazy fetch for
             # on-prem clusters (issue #547) and the OCCM join sees the node names.
             self._build_cloud_info()
-            self.svms = list(ds.query(OntapSvm, cluster=self.name, source="auto"))
-            self.cifs_services = list(ds.query(OntapCifsService, cluster=self.name, source="auto"))
-            ip_interfaces = list(ds.query(OntapIpInterface, cluster=self.name, source="auto"))
-            for iface in ip_interfaces:
-                if not iface.uuid:
-                    continue
-                home_node_name = iface.location.home_node.name
-                if not home_node_name:
-                    continue
-                self.lif_home_node_by_uuid[iface.uuid] = home_node_name
         except Exception as e:
             self.failed = True
             print_error(f"Could not gather data from {self.name}: {e}")
@@ -991,7 +932,7 @@ class ClusterData:
                                 self.name,
                                 node.name,
                                 cloud_meta.instance_id,
-                                is_ha=len(self.nodes) > 1,
+                                is_ha=self.platform.is_ha,
                             )
                             vm_link = cloud_meta.instance_link
                         else:

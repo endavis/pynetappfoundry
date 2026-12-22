@@ -129,6 +129,7 @@ nav:
       - Console Agent: usage/console-agent.md
       - Cluster Resolver: usage/cluster-resolver.md
       - Report Cloud Details: usage/report-cloud-details.md
+      - Report Data Layer: usage/report-data.md
       - AIQUM API: usage/aiqum-api.md
       - Digital Advisor API: usage/digital-advisor-api.md
       - DataSource: usage/data-source.md
@@ -218,6 +219,7 @@ nav:
       - ADR-0042 One cluster selector for every multi-cluster command: decisions/0042-one-cluster-selector-for-every-multi-cluster-command.md
       - ADR-0043 Shared --format and --output options for commands that print data: decisions/0043-shared-format-and-output-options-for-commands-that-print-data.md
       - ADR-0044 CLI commands are noun groups with verb subcommands named for what they do: decisions/0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md
+      - ADR-0045 Report data-building lives in a library reports package with one cache-backed cluster platform answer: decisions/0045-report-data-building-lives-in-a-library-reports-package-with-one-cache-backed-cluster-platform-answer.md
       - Template Decisions:
           - ADR-9001 uv Package Management: decisions/9001-use-uv-for-package-management.md
           - ADR-9002 doit Task Automation: decisions/9002-use-doit-for-task-automation.md

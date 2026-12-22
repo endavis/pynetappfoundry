@@ -16,10 +16,10 @@ from pynetappfoundry.cache.cluster_resolver import ClusterResolver
 from pynetappfoundry.cache.db import ClusterMetadataDB
 from pynetappfoundry.cache.occm_collector import OccmAgentSnapshot, OccmSnapshot
 from pynetappfoundry.cache.occm_db import OccmCacheDB
-from pynetappfoundry.cli.commands.reports._cloud_source import ReportCloudSource
 from pynetappfoundry.console.discovery import ConsoleInventory
 from pynetappfoundry.models.ontap.cloud.metadata.model import CloudMetadata
 from pynetappfoundry.models.ontap.cluster.model import OntapCluster
+from pynetappfoundry.reports.cloud_source import ReportCloudSource
 
 UUID = "11111111-1111-1111-1111-111111111111"
 AWS_HA = "OccmAwsHaWorkingEnvironment"

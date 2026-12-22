@@ -16,7 +16,6 @@ import pytest
 from yattag import indent
 
 from pynetappfoundry.cache.occm_cloud_metadata import ConsoleWorkingEnvironmentLinks
-from pynetappfoundry.cli.commands.reports._cloud_source import CloudDetails
 from pynetappfoundry.cli.commands.reports.html import ClusterData, HTMLReportBuilder
 from pynetappfoundry.models.ontap.cloud.metadata.model import CloudMetadata
 from pynetappfoundry.models.ontap.cluster.model import OntapCluster, OntapClusterVersion
@@ -45,6 +44,7 @@ from pynetappfoundry.models.ontap.svm.svms.model import (
     OntapSvmIpInterfaceLocation,
     OntapSvmIpInterfaceLocationHomeNode,
 )
+from pynetappfoundry.reports.cloud_source import CloudDetails
 from tests.unit.cli.commands.reports.conftest import assert_matches_golden
 
 

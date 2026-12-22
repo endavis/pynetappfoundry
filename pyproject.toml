@@ -464,6 +464,7 @@ pytest_add_cli_args_test_selection = [
     "tests/unit/doctor",
     "tests/unit/models",
     "tests/unit/query",
+    "tests/unit/reports",
     "tests/unit/units",
     "tests/unit/utils",
     "tests/unit/test_config.py",

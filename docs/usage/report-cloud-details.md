@@ -16,7 +16,7 @@ tags:
 ## What the reports do
 
 - The OCCM path reads the caches only: `ClusterResolver` finds the working environment and the adapter in `src/pynetappfoundry/cache/occm_cloud_metadata.py` turns its record into one `CloudMetadata` per ONTAP node. It makes no live call.
-- `src/pynetappfoundry/cli/commands/reports/_cloud_source.py` picks OCCM or CLI per cluster and opens the cache files once per report run. It opens only files that exist and never creates one. AIQUM is not read.
+- `src/pynetappfoundry/reports/cloud_source.py` picks OCCM or CLI per cluster and opens the cache files once per report run. It opens only files that exist and never creates one. AIQUM is not read.
 - Age never filters: a stale OCCM record is still used.
 - On-prem clusters never read `entry.ontap.cloud` (an SSH call that times out on on-prem clusters, #547).
 

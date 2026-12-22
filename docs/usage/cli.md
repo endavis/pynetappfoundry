@@ -138,7 +138,7 @@ in [ADR-9014: Use click for application CLI](../decisions/9014-use-click-for-app
   `click.ClickException` prefixed with `action`.
 - **Commands are thin.** They parse options, read data through the data layer,
   and print with the helpers in `src/pynetappfoundry/cli/utils.py`. The logic lives in the runtime
-  package.
+  package; the report data lives in `src/pynetappfoundry/reports/` ([Report Data Layer](report-data.md)).
 
 A group, from `src/pynetappfoundry/cli/commands/licenses/__init__.py`:
 

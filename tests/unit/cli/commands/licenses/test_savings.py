@@ -101,7 +101,7 @@ class TestAnalyzeClusterSavings:
         mock_config: MagicMock,
         sample_details: dict[str, Any],
     ) -> None:
-        """Test 9092 prefix detected as Cloud Capacity."""
+        """Test 9092 prefix detected as ONTAP Cloud Capacity."""
         lic = _make_license(serial_number="9092-ABC")
         pkg = _make_package(licenses=[lic])
         mock_qs_cls.return_value.all.return_value = [pkg]
@@ -167,7 +167,7 @@ class TestCollectClusterSavings:
         rows = _collect_cluster_savings("cluster1", sample_details, mock_config)
 
         assert rows == [
-            ("nfs", "Cloud Capacity", 500, 1000),
+            ("nfs", "ONTAP Cloud Capacity", 500, 1000),
             ("nfs", "Data Tiering", 500, 1000),
         ]
 
@@ -188,7 +188,7 @@ class TestCollectClusterSavings:
 
         rows = _collect_cluster_savings("cluster1", sample_details, mock_config)
 
-        assert rows == [("nfs", "Standard", 0, 0)]
+        assert rows == [("nfs", "ONTAP BYOL", 0, 0)]
 
     @patch("pynetappfoundry.cli.commands.licenses.savings.print_error")
     @patch("pynetappfoundry.cli.commands.licenses.savings.QuerySet")
@@ -214,7 +214,7 @@ class TestCollectClusterSavings:
         config = MagicMock()
         config.get_clusters.return_value = {"c1": {"ip": "1"}, "c2": {"ip": "2"}}
         by_cluster: dict[str, list[Any] | None] = {
-            "c1": [("nfs", "Standard", 1, 2)],
+            "c1": [("nfs", "ONTAP BYOL", 1, 2)],
             "c2": [(None, "Data Tiering", None, None)],
         }
         with (
@@ -234,7 +234,7 @@ class TestCollectClusterSavings:
             {
                 "Cluster": "c1",
                 "Package": "nfs",
-                "License Type": "Standard",
+                "License Type": "ONTAP BYOL",
                 "Used Capacity": 1,
                 "Entitled Capacity": 2,
             },
@@ -280,7 +280,9 @@ class TestZeroUsedDisplay:
 
         _analyze_cluster_savings("cluster1", sample_details, mock_config)
 
-        mock_table_cls.return_value.add_row.assert_called_once_with("nfs", "Standard", "0", "1000")
+        mock_table_cls.return_value.add_row.assert_called_once_with(
+            "nfs", "ONTAP BYOL", "0", "1000"
+        )
 
 
 class TestPartialFailure:
@@ -306,14 +308,14 @@ class TestPartialFailure:
 
     def test_machine_partial_failure_exits_one_and_writes_the_rest(self, tmp_path: Path) -> None:
         target = tmp_path / "s.json"
-        rows: dict[str, list[Any] | None] = {"good": [("nfs", "Standard", 1, 2)], "bad": None}
+        rows: dict[str, list[Any] | None] = {"good": [("nfs", "ONTAP BYOL", 1, 2)], "bad": None}
         result = self._invoke(rows, "--output", str(target))
         assert result.exit_code == 1, result.output
         assert "License savings incomplete: could not read 1 cluster(s): bad" in result.output
         assert "good" in target.read_text(encoding="utf-8")
 
     def test_table_partial_failure_exits_one(self) -> None:
-        rows: dict[str, list[Any] | None] = {"good": [("nfs", "Standard", 1, 2)], "bad": None}
+        rows: dict[str, list[Any] | None] = {"good": [("nfs", "ONTAP BYOL", 1, 2)], "bad": None}
         with patch(
             "pynetappfoundry.cli.commands.licenses.savings._analyze_cluster_savings",
             side_effect=lambda name, details, cfg: rows[name] is not None,

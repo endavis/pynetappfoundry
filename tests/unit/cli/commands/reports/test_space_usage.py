@@ -12,7 +12,6 @@ from openpyxl.workbook import Workbook
 
 from pynetappfoundry.cli.commands.reports.space_usage import (
     SpaceUsageReport,
-    _cluster_type,
     _criterion,
 )
 from pynetappfoundry.cli.errors import CliError
@@ -817,27 +816,8 @@ class TestOfflineVolumeSheet:
         assert wb["Volumes"]["O2"].value is None
 
 
-class TestClusterTypeFromNodes:
-    """The cluster type comes from the node model or serial, not from a CVO assumption."""
-
-    @pytest.mark.parametrize(
-        ("nodes", "expected"),
-        [
-            ([_make_node()], "CVO"),
-            ([_make_node(ha_enabled=True), _make_node(name="n2", ha_enabled=True)], "CVO HA"),
-            ([_make_node(model="FAS8200")], "On-prem"),
-            (
-                [
-                    _make_node(model="AFF-A400", ha_enabled=True),
-                    _make_node(name="n2", model="AFF-A400", ha_enabled=True),
-                ],
-                "On-prem HA",
-            ),
-            ([_make_node(model="")], "On-prem"),
-        ],
-    )
-    def test_cluster_type(self, nodes: list[Any], expected: str) -> None:
-        assert _cluster_type(nodes) == expected
+class TestOnPremLabels:
+    """On-prem clusters are labelled On-prem in the sheets."""
 
     def test_on_prem_totals_rows_are_labelled_on_prem(
         self, mock_config: MagicMock, sample_clusters: dict[str, dict[str, Any]]
