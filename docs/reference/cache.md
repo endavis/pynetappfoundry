@@ -779,8 +779,10 @@ nf data query -C cluster1 'volumes["name=*PROD*"].size'
 ### Raw cache views (`nf cache cluster show` and `nf cache cluster inspect`)
 
 `nf cache cluster show` pretty-prints the cached snapshot for a cluster as a
-tree, optionally filtered to one section with `-s`. `nf cache cluster inspect` compares
-cache, live CLI, and live API data for a single named object — useful
+tree, optionally filtered to one section with `-s`. It leaves out the fields that are
+realtime on their own model (such as statistics and metrics) and every `password` field;
+every other cached field is shown, in the table and in JSON.
+`nf cache cluster inspect` compares cache, live CLI, and live API data for a single named object — useful
 for debugging field-mapping issues.
 
 ```bash

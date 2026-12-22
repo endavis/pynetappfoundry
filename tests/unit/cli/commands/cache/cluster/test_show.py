@@ -9,12 +9,26 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from click.testing import CliRunner
+from pydantic import BaseModel, ConfigDict, Field
 
 from pynetappfoundry.cache import CachedClusterMetadata
-from pynetappfoundry.cache.db import all_realtime_attrs
-from pynetappfoundry.cli.commands.cache.cluster.show import SECTION_CHOICES, _strip_realtime_fields
+from pynetappfoundry.cache._metadata import RelationshipsInfo
+from pynetappfoundry.cache.completeness import CollectionStatus
+from pynetappfoundry.cache.db import all_realtime_attrs, realtime_attrs
+from pynetappfoundry.cli.commands.cache.cluster.show import SECTION_CHOICES, strip_realtime_fields
 from pynetappfoundry.cli.main import nf
 from pynetappfoundry.models.ontap.cloud.metadata.model import CloudMetadata
+from pynetappfoundry.models.ontap.network.http_proxy.model import OntapNetworkHttpProxy
+from pynetappfoundry.models.ontap.snapmirror.relationships.model import (
+    OntapSnapmirrorRelationship,
+    OntapSnapmirrorRelationshipTransfer,
+)
+from pynetappfoundry.models.ontap.storage.model import StorageInfo
+from pynetappfoundry.models.ontap.storage.volumes.model import (
+    OntapVolume,
+    OntapVolumeMetric,
+    OntapVolumeMetricIops,
+)
 
 
 class TestCacheShowCommand:
@@ -349,79 +363,214 @@ base_api_path = "/api"
         assert "nf data query" not in result.output
 
 
+class _Leaf(BaseModel):
+    """Unregistered nested model."""
+
+    state: str = ""
+    keep: str = ""
+
+
+class _Holder(BaseModel):
+    """Unregistered model holding nested models in every container shape."""
+
+    model_config = ConfigDict(extra="allow")
+
+    name: str = ""
+    leaf: _Leaf = Field(default_factory=_Leaf)
+    leaves: list[_Leaf] = Field(default_factory=list)
+    by_name: dict[str, _Leaf] = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list)
+
+
+def _strip(model: BaseModel) -> dict[str, object]:
+    return strip_realtime_fields(model, model.model_dump())
+
+
 class TestStripRealtimeFields:
-    """Tests for _strip_realtime_fields helper."""
+    """Tests for strip_realtime_fields: only a model's own realtime fields go."""
 
-    def test_removes_known_realtime_keys(self) -> None:
-        """Realtime keys are stripped from a flat dict."""
-        rt = frozenset({"metric_a", "metric_b"})
-        data: dict[str, object] = {"name": "vol1", "metric_a": 100, "metric_b": 200, "size": 500}
-        result = _strip_realtime_fields(data, rt)
+    def test_empty_model_returns_its_dump(self) -> None:
+        """A model with nothing hidden is returned unchanged."""
+        holder = _Holder()
 
-        assert result == {"name": "vol1", "size": 500}
+        assert _strip(holder) == holder.model_dump()
 
-    def test_preserves_non_realtime_keys(self) -> None:
-        """Non-realtime keys are preserved unchanged."""
-        rt = frozenset({"metric_a"})
-        data: dict[str, object] = {"name": "vol1", "size": 500}
-        result = _strip_realtime_fields(data, rt)
+    def test_nested_models_keep_names_not_realtime_on_them(self) -> None:
+        """An unregistered nested model keeps a name realtime elsewhere."""
+        holder = _Holder(name="h", leaf=_Leaf(state="up", keep="x"))
 
-        assert result == {"name": "vol1", "size": 500}
+        assert _strip(holder)["leaf"] == {"state": "up", "keep": "x"}
 
-    def test_handles_nested_dicts(self) -> None:
-        """Realtime keys are stripped recursively from nested dicts."""
-        rt = frozenset({"metric_a"})
-        data: dict[str, object] = {
-            "name": "cluster1",
-            "storage": {"name": "aggr1", "metric_a": 42, "capacity": 1024},
-        }
-        result = _strip_realtime_fields(data, rt)
+    def test_lists_and_dicts_of_models_and_scalar_lists(self) -> None:
+        """Containers keep every field; scalar lists and extras survive."""
+        holder = _Holder(
+            leaves=[_Leaf(state="a"), _Leaf(state="b")],
+            by_name={"state": _Leaf(state="c")},
+            tags=["x", "y"],
+        )
+        holder.extra_field = 5  # type: ignore[attr-defined]
+        result = _strip(holder)
 
-        assert result == {
-            "name": "cluster1",
-            "storage": {"name": "aggr1", "capacity": 1024},
-        }
+        assert result["leaves"] == [{"state": "a", "keep": ""}, {"state": "b", "keep": ""}]
+        assert result["by_name"] == {"state": {"state": "c", "keep": ""}}
+        assert result["tags"] == ["x", "y"]
+        assert result["extra_field"] == 5
 
-    def test_handles_lists_of_dicts(self) -> None:
-        """Realtime keys are stripped from dicts inside lists."""
-        rt = frozenset({"metric_a"})
-        data: dict[str, object] = {
-            "volumes": [
-                {"name": "vol1", "metric_a": 10},
-                {"name": "vol2", "metric_a": 20},
-            ],
-        }
-        result = _strip_realtime_fields(data, rt)
+    def test_password_is_left_out_on_every_model(self) -> None:
+        """A password field goes even where no model marks it realtime."""
+        proxy = OntapNetworkHttpProxy(password="secret")
+        assert "password" not in realtime_attrs(OntapNetworkHttpProxy)
 
-        assert result == {
-            "volumes": [
-                {"name": "vol1"},
-                {"name": "vol2"},
-            ],
-        }
+        result = strip_realtime_fields(proxy, proxy.model_dump())
 
-    def test_handles_lists_of_scalars(self) -> None:
-        """Scalar lists are preserved unchanged."""
-        rt = frozenset({"metric_a"})
-        data: dict[str, object] = {"tags": ["a", "b", "c"]}
-        result = _strip_realtime_fields(data, rt)
+        assert "password" not in result
+        assert "secret" not in json.dumps(result)
 
-        assert result == {"tags": ["a", "b", "c"]}
+    def test_password_is_left_out_of_unmodelled_data(self) -> None:
+        """A password inside an extra field, which arrives as a plain dict, goes too."""
+        proxy = OntapNetworkHttpProxy.model_validate(
+            {"new_field": {"user": "u1", "password": "secret", "more": [{"password": "secret"}]}}
+        )
+        result = strip_realtime_fields(proxy, proxy.model_dump())
 
-    def test_empty_rt_attrs_returns_same_structure(self) -> None:
-        """With no realtime attrs, the dict is returned unchanged."""
-        rt: frozenset[str] = frozenset()
-        data: dict[str, object] = {"name": "vol1", "size": 500}
-        result = _strip_realtime_fields(data, rt)
+        new_field = result["new_field"]
+        assert isinstance(new_field, dict)
+        assert new_field["user"] == "u1"
+        assert "secret" not in json.dumps(result)
 
-        assert result == {"name": "vol1", "size": 500}
+    def test_dotted_realtime_field_is_left_out_below_its_parent(self) -> None:
+        """``transfer.state`` hides ``state`` inside ``transfer`` only."""
+        rel = OntapSnapmirrorRelationship(
+            state="snapmirrored",
+            transfer=OntapSnapmirrorRelationshipTransfer(state="idle", type_="scheduled"),
+        )
+        result = strip_realtime_fields(rel, rel.model_dump())
 
-    def test_empty_dict_returns_empty(self) -> None:
-        """An empty dict returns an empty dict."""
-        rt = frozenset({"metric_a"})
-        result = _strip_realtime_fields({}, rt)
+        assert result["state"] == "snapmirrored"
+        transfer = result["transfer"]
+        assert isinstance(transfer, dict)
+        assert "state" not in transfer
+        assert transfer["type_"] == "scheduled"
+        assert "lag_time" not in result
 
-        assert result == {}
+    def test_inherited_names_pass_through_lists_and_dicts(self) -> None:
+        """A dotted entry hides its leaf name in every model of a list or dict below it."""
+        holder = _Holder(
+            leaves=[_Leaf(state="a", keep="k")],
+            by_name={"x": _Leaf(state="b", keep="k")},
+        )
+        with patch(
+            "pynetappfoundry.cli.commands.cache.cluster.show.realtime_attrs",
+            side_effect=lambda cls: (
+                frozenset({"leaves.state", "by_name.state"}) if cls is _Holder else frozenset()
+            ),
+        ):
+            result = _strip(holder)
+
+        assert result["leaves"] == [{"keep": "k"}]
+        assert result["by_name"] == {"x": {"keep": "k"}}
+        assert result["leaf"] == {"state": "", "keep": ""}
+
+    def test_emptied_sub_dict_is_dropped_but_empty_one_stays(self) -> None:
+        """A sub-dict that stripping empties goes; an originally empty one stays."""
+        vol = OntapVolume(name="v", metric=OntapVolumeMetric(iops=OntapVolumeMetricIops(read=1)))
+        result = strip_realtime_fields(vol, vol.model_dump())
+
+        assert "metric" not in result
+        assert _strip(_Holder())["by_name"] == {}
+
+
+class TestShowKeepsNonRealtimeFields:
+    """``cache cluster show`` leaves out only what is realtime on its own model (#1440)."""
+
+    @pytest.fixture
+    def config_dir(self, tmp_path: Path) -> Path:
+        """Create a config directory."""
+        path = tmp_path / "config"
+        path.mkdir()
+        (path / "settings.toml").write_text(
+            '[ontapapi]\n[ontapapi.general]\nbase_api_path = "/api"\n'
+        )
+        return path
+
+    @pytest.fixture
+    def metadata(self) -> CachedClusterMetadata:
+        """Metadata with a status, a volume and a SnapMirror relationship."""
+        return CachedClusterMetadata(
+            cluster_name="c1",
+            cached_at=datetime(2024, 1, 15, 10, 30, 0, tzinfo=UTC),
+            collection_status=[CollectionStatus(metadata_path="storage.volumes", state="complete")],
+            storage=StorageInfo(volumes=[OntapVolume(name="vol1", size=1024, state="online")]),
+            relationships=RelationshipsInfo(
+                snapmirror_destinations=[
+                    OntapSnapmirrorRelationship(
+                        state="snapmirrored",
+                        transfer=OntapSnapmirrorRelationshipTransfer(
+                            state="idle", type_="scheduled"
+                        ),
+                    )
+                ]
+            ),
+        )
+
+    def _show(
+        self, config_dir: Path, metadata: CachedClusterMetadata, *args: str
+    ) -> tuple[int, str]:
+        with patch("pynetappfoundry.cli.commands.cache.cluster.show.ClusterMetadataDB") as db_class:
+            db_class.return_value.get.return_value = metadata
+            result = CliRunner().invoke(
+                nf, ["-c", str(config_dir), "cache", "cluster", "show", "c1", *args]
+            )
+        return result.exit_code, result.output
+
+    def test_json_keeps_state_and_size(
+        self, config_dir: Path, metadata: CachedClusterMetadata
+    ) -> None:
+        """JSON keeps collection_status state and a volume's state and size."""
+        code, output = self._show(config_dir, metadata, "--format", "json")
+        data = json.loads(output)
+
+        assert code == 0
+        assert data["collection_status"][0]["state"] == "complete"
+        volume = data["storage"]["volumes"][0]
+        assert volume["state"] == "online"
+        assert volume["size"] == 1024
+
+    def test_json_leaves_out_realtime_fields(
+        self, config_dir: Path, metadata: CachedClusterMetadata
+    ) -> None:
+        """A dotted realtime field and a top-level one stay out; password stays out."""
+        code, output = self._show(config_dir, metadata, "--format", "json")
+        data = json.loads(output)
+        rel = data["relationships"]["snapmirror_destinations"][0]
+
+        assert code == 0
+        assert rel["state"] == "snapmirrored"
+        assert "state" not in rel["transfer"]
+        assert "lag_time" not in rel
+        assert "password" not in json.dumps(data)
+
+    def test_table_keeps_state(self, config_dir: Path, metadata: CachedClusterMetadata) -> None:
+        """The tree shows the status state and the volume's state."""
+        code, output = self._show(config_dir, metadata, "-s", "collection_status")
+
+        assert code == 0
+        assert "complete" in output
+
+    def test_table_and_json_agree(self, config_dir: Path, metadata: CachedClusterMetadata) -> None:
+        """Both modes hide the same keys."""
+        model = metadata
+        as_json = strip_realtime_fields(model, model.model_dump(mode="json"))
+        as_python = strip_realtime_fields(model, model.model_dump())
+
+        def keys(value: object) -> object:
+            if isinstance(value, dict):
+                return {k: keys(v) for k, v in value.items()}
+            if isinstance(value, list):
+                return [keys(v) for v in value]
+            return None
+
+        assert keys(as_json) == keys(as_python)
 
 
 class TestAllRealtimeAttrs:
