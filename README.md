@@ -9,7 +9,7 @@ ONTAP administration library and CLI tools for NetApp storage management.
 
 ## Features
 
-- **Multi-cluster support** - Manage many ONTAP clusters from one YAML configuration
+- **Multi-cluster support** - Manage many ONTAP clusters from one TOML configuration
 - **REST and SSH access** - ONTAP REST API via the `netapp-ontap` SDK, and direct CLI access via Paramiko
 - **Metadata cache** - Cached cluster reads with on-demand live fallback (`nf cache`)
 - **Reports** - License, space, CIFS and event reporting
@@ -37,7 +37,7 @@ nf --help                       # List command groups
 nf --config-dir ./config --help # Point at a configuration directory (or set NF_CONFIG_DIR)
 ```
 
-Command groups: `cache`, `cifs`, `config`, `events`, `licenses`, `metrics`, `reports`, `utils`.
+Command groups: `cache`, `cifs`, `cluster`, `config`, `data`, `doctor`, `events`, `licenses`, `metrics`, `reports`, `utils`.
 See the [CLI Reference](docs/reference/cli.md).
 
 ### Library

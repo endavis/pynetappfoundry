@@ -59,8 +59,9 @@ def _render(sections: list[CheckSection], tree: Tree) -> tuple[list[str], list[s
     "--scope",
     type=str,
     help=(
-        "Also check this scope: its clusters, users.toml, monitoring.toml and "
-        "Console account. Without it, validation is unchanged."
+        "Check this scope's clusters, users.toml, monitoring.toml and Console "
+        "account in place of the root checks. Without it, the root settings "
+        "are checked."
     ),
 )
 @click.pass_context

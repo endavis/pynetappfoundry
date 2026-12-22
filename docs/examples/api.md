@@ -73,7 +73,7 @@ dii_settings = config.get_dii_api_settings()
 print(f"Base URL: {dii_settings.base_url}")
 
 # Get arbitrary settings
-value = config.get_setting("SMTP", "server")
+value = config.get_setting("settings", "SMTP", "server")
 ```
 
 ## ONTAP API Client

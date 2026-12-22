@@ -291,6 +291,7 @@ ONTAP REST API settings. Loaded into `config.settings["ontapapi"]`.
 ```toml
 [general]
 base_api_path = "/api"    # Optional: Base path for ONTAP REST API (default: "/api")
+# timeout = 30.0          # Optional: request timeout in seconds (default: 30.0)
 # verify_ssl = true       # Optional: validate cluster TLS certificates (default: false)
 # ca_bundle = "certs/internal-ca.pem"  # Optional: validate against this CA bundle
 ```
@@ -300,6 +301,7 @@ base_api_path = "/api"    # Optional: Base path for ONTAP REST API (default: "/a
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `base_api_path` | string | No | `"/api"` | Base path for ONTAP REST API endpoints |
+| `timeout` | float | No | `30.0` | Request timeout in seconds |
 | `verify_ssl` | boolean | No | `false` | Validate the TLS certificate chain and hostname with the default CA bundle. Default for every cluster; a cluster setting overrides it |
 | `ca_bundle` | string | No | - | Path to a CA bundle (relative to the config directory, `~` expanded). Cannot be combined with `verify_ssl = false` |
 
@@ -342,6 +344,7 @@ api_ro_token = "your-api-token-here"      # Required: Read-only API token
 api_rw_token = "your-read-write-token"    # Optional: Read-write API token, used only for writes
 base_url = "https://your-tenant.cloudinsights.netapp.com"  # Required: DII tenant URL
 base_api_path = "/rest/v1"                 # Optional: Base API path (default: "/rest/v1")
+# timeout = 30.0                           # Optional: request timeout in seconds (default: 30.0)
 ```
 
 #### DII API Settings Fields
@@ -352,6 +355,7 @@ base_api_path = "/rest/v1"                 # Optional: Base API path (default: "
 | `api_rw_token` | SecretStr | No | - | Read-write API token. Only `DIIAPIClient(config, read_write=True)` uses it, and that client sends no other key. SOPS value accepted |
 | `base_url` | string | Yes | - | Base URL for your DII tenant |
 | `base_api_path` | string | No | `"/rest/v1"` | Base path for DII REST API endpoints |
+| `timeout` | float | No | `30.0` | Request timeout in seconds |
 
 With several tenants, `DIIAPIClient(config, name="TENANT")` reads `base_url` and the token from `[cloudinsights.TENANT]` in a data file (see [Cloud Insights](#cloud-insights)), falling back to `[general]` for either. `DIIAPIClient(config)` uses `[general]` alone. The `[general]` `api_rw_token` belongs to the default tenant: a tenant with its own read-only key gets no `[general]` read-write key, and a tenant without one inherits both `[general]` keys. A tenant's own read-write key, `rw_enc` on its `[cloudinsights.TENANT]` entry (set with `nf config set-credential --type cloudinsights --name TENANT --read-write`), always replaces the `[general]` one.
 

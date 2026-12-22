@@ -705,7 +705,8 @@ snapshots, across one or many clusters, with CSV/JSON/table output.
 Filter predicates select array items by field value using bracket syntax.
 
 ```bash
-nf data query --all storage.volumes -F name,svm.name,size
+# Several fields from every cached cluster, wildcard over the array
+nf data query --all 'storage.volumes[*].name' 'storage.volumes[*].svm.name' 'storage.volumes[*].size'
 
 # Filter predicate — select items matching a field value
 nf data query -C cluster1 'volumes["name=vol1"].size'
@@ -720,14 +721,14 @@ nf data query -C cluster1 'volumes["name=*PROD*"].size'
 ### Raw cache views (`nf cache cluster show` and `nf cache cluster inspect`)
 
 `nf cache cluster show` pretty-prints the cached snapshot for a cluster as a
-tree, optionally filtered to one section. `nf cache cluster inspect` compares
+tree, optionally filtered to one section with `-s`. `nf cache cluster inspect` compares
 cache, live CLI, and live API data for a single named object — useful
 for debugging field-mapping issues.
 
 ```bash
 nf cache cluster show cluster1
-nf cache cluster show cluster1 storage.volumes --format json
-nf cache cluster inspect cluster1 volume-name storage.volumes
+nf cache cluster show cluster1 -s storage --format json
+nf cache cluster inspect cluster1 volume-name --type volume
 ```
 
 ### Schema view (`nf cache schema`)

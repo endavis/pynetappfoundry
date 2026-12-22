@@ -49,6 +49,10 @@ UNREAD = {"runner"}
 # Tests that import the package but are left out of the selection on purpose.
 NOT_SELECTED = {
     "tests/benchmarks": "they time the package and assert nothing, so they cannot kill a mutant",
+    "tests/test_doc_nf_commands.py": (
+        "it checks the committed docs against the command tree, which needs git and the docs "
+        "that mutants/ does not hold"
+    ),
 }
 
 
