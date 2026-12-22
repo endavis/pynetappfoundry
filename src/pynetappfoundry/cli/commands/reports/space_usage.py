@@ -21,12 +21,15 @@ from pynetappfoundry.cli.errors import CliError, incomplete_error, raise_if_inco
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_error, print_info, print_success
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
-from pynetappfoundry.core.cluster_platform import cluster_platform
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.core.fs import ensure_parent
-from pynetappfoundry.core.models import ClusterConfig
 from pynetappfoundry.query import QuerySet
-from pynetappfoundry.utils.size import approximate_size_specific
+from pynetappfoundry.reports.space_usage_data import (
+    gather_space_usage,
+    new_divisions,
+    totals_cluster_types,
+    totals_providers,
+)
 
 
 def _criterion(value: object) -> str:
@@ -49,7 +52,6 @@ _PERCENT_FORMULA = (
     "[@[Used TiB]]/[@[Provisioned (Licensing) TiB]] * 100)"
 )
 _KNOWN_COL = "Provisioned (Used Known) TiB"
-_CLUSTER_TYPES = ("CVO", "CVO HA", "On-prem", "On-prem HA")
 # Percent of the summed values, not the average of per-row percentages (rows differ in size).
 # The denominator leaves out volumes whose used space is unknown (offline, blank).
 _WEIGHTED_PERCENT_TOTAL = f"=IFERROR(SUBTOTAL(109,[Used TiB])/SUBTOTAL(109,[{_KNOWN_COL}]) * 100,0)"
@@ -57,11 +59,6 @@ _VOLUMES_PERCENT_TOTAL = (
     "=IFERROR(SUBTOTAL(109,[Used TiB])/"
     'SUMIFS(volume_table[Provisioned (Licensing) TiB],volume_table[Used TiB],"<>") * 100,0)'
 )
-
-
-def _cluster_type(nodes: list[Any]) -> str:
-    """Return CVO or CVO HA for cloud nodes (by model or serial), else On-prem or On-prem HA."""
-    return cluster_platform(nodes).cluster_type
 
 
 class SpaceUsageReport:
@@ -86,7 +83,7 @@ class SpaceUsageReport:
         self.volumes_ws = self.workbook.add_worksheet("Volumes")
 
         self._setup_formats()
-        self._build_hierarchy()
+        self.divisions = new_divisions(clusters)
 
     def _setup_formats(self) -> None:
         """Set up cell formats."""
@@ -105,136 +102,24 @@ class SpaceUsageReport:
         )
         self.cell_format_percentage.set_num_format("0.00%")
 
-    def _build_hierarchy(self) -> None:
-        """Build the divisions hierarchy from cluster details."""
-        for item in self.cluster_details:
-            details = self.cluster_details[item]
-            div = details.get("div", "")
-            bu = details.get("bu", "")
-            app = details.get("app", "")
-            env = details.get("env", "")
-            subapp = details.get("subapp", "")
-            cloud = details.get("cloud", "")
-            region = details.get("region", "")
-
-            if div not in self.divisions:
-                self.divisions[div] = {}
-            if bu not in self.divisions[div]:
-                self.divisions[div][bu] = {}
-            if app not in self.divisions[div][bu]:
-                self.divisions[div][bu][app] = {}
-            if env not in self.divisions[div][bu][app]:
-                self.divisions[div][bu][app][env] = {}
-            if subapp not in self.divisions[div][bu][app][env]:
-                self.divisions[div][bu][app][env][subapp] = {}
-            if cloud not in self.divisions[div][bu][app][env][subapp]:
-                self.divisions[div][bu][app][env][subapp][cloud] = {}
-            if region not in self.divisions[div][bu][app][env][subapp][cloud]:
-                self.divisions[div][bu][app][env][subapp][cloud][region] = {
-                    "CVO HA": {"RW": False, "DP": False},
-                    "CVO": {"RW": False, "DP": False},
-                    "On-prem HA": {"RW": False, "DP": False},
-                    "On-prem": {"RW": False, "DP": False},
-                }
-
     def gather_data(self) -> None:
         """Gather data from all clusters."""
-        from pynetappfoundry.models.ontap.cluster.nodes.model import OntapNodeResponse
-        from pynetappfoundry.models.ontap.storage.volumes.model import OntapVolume
 
-        for name, details in self.cluster_details.items():
-            print_info(f"Gathering data for {name}...")
+        def _on_error(name: str, error: Exception) -> None:
+            print_error(f"Could not retrieve data for {name}: {error}")
+            logging.error(f"Could not retrieve data for {name}: {error}", exc_info=error)
 
-            # A cluster's rows are kept only when the whole cluster was read.
-            cluster_rows: list[list[Any]] = []
-            cluster_marks: list[tuple[str, str]] = []
-
-            try:
-                cluster_config = ClusterConfig(**details)
-                client = ONTAPAPIClient(cluster=cluster_config, config=self.config)
-
-                # Detect cluster type
-                nodes: list[OntapNodeResponse] = QuerySet(
-                    OntapNodeResponse, client, config=self.config
-                ).all()
-                cluster_type = _cluster_type(nodes)
-
-                # Get volumes (exclude SVM root volumes)
-                volumes: list[OntapVolume] = (
-                    QuerySet(OntapVolume, client, config=self.config)
-                    .filter(is_svm_root=False)
-                    .all()
-                )
-
-                div = details.get("div", "")
-                bu = details.get("bu", "")
-                app = details.get("app", "")
-                env = details.get("env", "")
-                subapp = details.get("subapp", "")
-                cloud = details.get("cloud", "")
-                region = details.get("region", "")
-                tags = details.get("tags", [])
-
-                for volume in volumes:
-                    vol_size = volume.size
-                    size_tib = float(
-                        f"{approximate_size_specific(vol_size, 'TiB', withsuffix=False):.7f}"
-                    )
-
-                    used_tib: float | None
-                    if volume.state == "offline":
-                        # Used space is unknown while offline: leave it blank, not zero.
-                        used_tib = None
-                    else:
-                        used_bytes = volume.space.used
-                        size_val = approximate_size_specific(used_bytes, "TiB", withsuffix=False)
-                        used_tib = float(f"{size_val:.7f}")
-
-                    data_type = volume.type_.upper()
-
-                    cluster_marks.append((cluster_type, data_type))
-
-                    # Calculate percent used
-                    percent_used: float | None
-                    if used_tib is None:
-                        percent_used = None
-                    elif size_tib > 0:
-                        percent_used = float(f"{(used_tib / size_tib) * 100:.3f}")
-                    else:
-                        percent_used = 0.0
-
-                    cluster_rows.append(
-                        [
-                            div,
-                            bu,
-                            name,
-                            app,
-                            env,
-                            subapp,
-                            cloud,
-                            region,
-                            cluster_type,
-                            data_type,
-                            volume.name,
-                            volume.state,
-                            ",".join(tags) if tags else "",
-                            size_tib,
-                            used_tib,
-                            percent_used,
-                        ]
-                    )
-
-                self.volume_data.extend(cluster_rows)
-                for mark_type, mark_data in cluster_marks:
-                    # Mark this combination as having data
-                    self.divisions[div][bu][app][env][subapp][cloud][region][mark_type][
-                        mark_data
-                    ] = True
-
-            except Exception as e:
-                self.failed[name] = str(e)
-                print_error(f"Could not retrieve data for {name}: {e}")
-                logging.error(f"Could not retrieve data for {name}: {e}", exc_info=e)
+        data = gather_space_usage(
+            self.config,
+            self.cluster_details,
+            divisions=self.divisions,
+            client_factory=ONTAPAPIClient,
+            queryset_factory=QuerySet,
+            on_cluster=lambda name: print_info(f"Gathering data for {name}..."),
+            on_error=_on_error,
+        )
+        self.volume_data.extend(data.volume_rows)
+        self.failed.update(data.failed)
 
     def build_volumes_sheet(self) -> None:
         """Build the Volumes worksheet."""
@@ -441,23 +326,6 @@ class SpaceUsageReport:
             },
         )  # pyright: ignore[reportCallIssue]
 
-    def _totals_providers(self) -> list[str]:
-        """Return the lower-cased cloud values to total: Azure and AWS first, then the rest.
-
-        Every cloud present in the collected volumes gets a block (GCP, on-prem as ``""``,
-        and any other value), so no volume is left out of the totals.
-        """
-        seen = {str(row[6]).lower() for row in self.volume_data}
-        extra = sorted(seen - {"azure", "aws"})
-        return ["azure", "aws", *extra]
-
-    def _totals_cluster_types(self, provider: str) -> list[str]:
-        """Cluster types to total for *provider*: those found, plus CVO and CVO HA for Azure/AWS."""
-        found = {str(r[8]) for r in self.volume_data if str(r[6]).lower() == provider}
-        if provider in ("azure", "aws"):
-            found |= {"CVO", "CVO HA"}
-        return [t for t in _CLUSTER_TYPES if t in found] or ["CVO", "CVO HA"]
-
     def build_totals_sheet(self) -> None:
         """Build the Totals worksheet with SUMIFS formulas, one block per cloud."""
         ws = self.totals_ws
@@ -473,10 +341,10 @@ class SpaceUsageReport:
         ws.set_column(4, 4, 30)
 
         row = 2  # 1-based worksheet row of the next line
-        for provider in self._totals_providers():
+        for provider in totals_providers(self.volume_data):
             label = _PROVIDER_LABELS.get(provider, provider.upper() if provider else "On-prem")
             first = row
-            for cluster_type in self._totals_cluster_types(provider):
+            for cluster_type in totals_cluster_types(self.volume_data, provider):
                 for data_type in ("RW", "DP"):
                     crit = (
                         f"usage_table[Cloud],{_criterion(provider)},"
