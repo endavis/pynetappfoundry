@@ -279,7 +279,8 @@ cli = ONTAPCLI(
     name=cluster.name,
     host_or_ip=cluster.ip,
     username=user.user,
-    password=user.get_password()
+    password=user.get_password(),
+    trust_store=config.get_trust_store(),
 )
 
 try:

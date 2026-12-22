@@ -244,6 +244,7 @@ cli = ONTAPCLI(
     host_or_ip="192.168.1.100",
     username="admin",
     password="password",
+    trust_store=config.get_trust_store(),  # pin the host key and TLS certificate on first use
 )
 
 try:
@@ -287,6 +288,7 @@ cli = ONTAPCLI(
     host_or_ip=cluster["ip"],
     username=username,
     password=password,
+    trust_store=config.get_trust_store(),
 )
 ```
 

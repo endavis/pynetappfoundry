@@ -762,7 +762,7 @@ class TestONTAPCLITrustStore:
         assert isinstance(adapter, FingerprintPinningAdapter)
         assert adapter.max_retries is retries
 
-    def test_python_api_without_store_mounts_nothing(self) -> None:
+    def test_verified_python_api_without_store_mounts_nothing(self) -> None:
         conn = MagicMock()
         host_connection = MagicMock()
         host_connection.return_value.__enter__.return_value = conn
@@ -772,7 +772,7 @@ class TestONTAPCLITrustStore:
             patch("pynetappfoundry.clients.ontap.cli.CLI") as cli_cls,
         ):
             cli_cls.return_value.execute.return_value.http_response.json.return_value = {}
-            ONTAPCLI("c", "h", "u", "p").run_command_python_api("volume show")
+            ONTAPCLI("c", "h", "u", "p", tls_verify=True).run_command_python_api("volume show")
         conn.session.mount.assert_not_called()
 
 

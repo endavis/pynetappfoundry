@@ -187,6 +187,8 @@ class ONTAPCLI:
         *,
         trust_store: HostTrustStore | None = None,
         tls_verify: bool | str = False,
+        allow_agent: bool = False,
+        look_for_keys: bool = False,
     ) -> None:
         """Initialize the ONTAP CLI client.
 
@@ -202,9 +204,15 @@ class ONTAPCLI:
             tls_verify: TLS ``verify`` value for ``run_command_python_api``: ``False``
                 (default, fingerprint pinning), ``True`` or a CA bundle path. Pass
                 ``config.get_tls_verify(name)`` to honour the cluster's ``verify_ssl`` /
-                ``ca_bundle`` settings.
+                ``ca_bundle`` settings. With ``False``, ``run_command_python_api``
+                requires ``trust_store`` and refuses to run without it.
+            allow_agent: Let SSH offer keys from the user's SSH agent. Off by default
+                so those keys are never offered to a cluster.
+            look_for_keys: Let SSH offer keys found in ``~/.ssh``. Off by default.
         """
         self.name = name
+        self._allow_agent = allow_agent
+        self._look_for_keys = look_for_keys
         self._tls_verify = tls_verify
         self.host = host_or_ip
         self.username = username
@@ -250,6 +258,8 @@ class ONTAPCLI:
                             username=self.username,
                             pkey=self.pkey,
                             timeout=self.timeout,
+                            allow_agent=self._allow_agent,
+                            look_for_keys=self._look_for_keys,
                         )
                     else:
                         self.ssh.connect(
@@ -257,6 +267,8 @@ class ONTAPCLI:
                             username=self.username,
                             password=self.password,
                             timeout=self.timeout,
+                            allow_agent=self._allow_agent,
+                            look_for_keys=self._look_for_keys,
                         )
                 except paramiko.BadHostKeyException as exc:
                     self.ssh.close()
@@ -602,7 +614,17 @@ class ONTAPCLI:
             command: The CLI command to run.
             privilege_level: Privilege level for the command.
             **kwargs: Additional arguments for the CLI execute call.
+
+        Raises:
+            ValueError: If the connection would be unverified (``tls_verify`` is
+                ``False``) and no ``trust_store`` was given to pin the certificate.
         """
+        if self._trust_store is None and self._tls_verify is False:
+            raise ValueError(
+                "run_command_python_api needs a trust_store (for example "
+                "config.get_trust_store()) or tls_verify=True / a CA bundle path; "
+                "refusing to send credentials over an unverified connection"
+            )
         logging.info(
             f'{self.log_prefix} running "{command}" with arguments'
             f" {kwargs} and privilege: {privilege_level}"
