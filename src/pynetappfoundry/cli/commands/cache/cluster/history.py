@@ -14,7 +14,7 @@ from rich.table import Table
 
 from pynetappfoundry.cache import CacheHistoryDB, is_schema_compatible
 from pynetappfoundry.cli.cluster_selection import USAGE_EXIT_CODE
-from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.errors import CliError, finish_run
 from pynetappfoundry.cli.options import output_options
 from pynetappfoundry.cli.output import OutputSpec, write_json
 from pynetappfoundry.cli.utils import print_warning
@@ -276,7 +276,9 @@ def show_diff(
     """Show formatted diff for a specific change.
 
     Displays a human-readable summary of what changed,
-    organized by change type (added, removed, modified).
+    organized by change type (added, removed, modified). Changes that an
+    incomplete collection could not confirm are listed as unconfirmed and make
+    the command exit 1.
 
     Examples:
 
@@ -337,7 +339,10 @@ def show_diff(
             print_warning("No changes in this record.")
         ctx.exit(0)
 
+    unconfirmed = [c for c in summary if c.get("type") == "unconfirmed"]
+
     if output.is_machine:
+        _finish_diff(change_id, unconfirmed)
         return
 
     # Group by change type
@@ -375,6 +380,29 @@ def show_diff(
                 f"[green]{escape(str(new))}[/green]"
             )
         console.print()
+
+    if unconfirmed:
+        console.print(f"[bold magenta]Unconfirmed ({len(unconfirmed)}):[/bold magenta]")
+        for change in unconfirmed:
+            console.print(
+                f"  [magenta]?[/magenta] {escape(str(change['category']))}: "
+                f"{escape(str(change['entity']))} "
+                f"(was {escape(str(change.get('was', 'changed')))}; collection incomplete)"
+            )
+        console.print()
+
+    _finish_diff(change_id, unconfirmed)
+
+
+def _finish_diff(change_id: int, unconfirmed: list[dict[str, object]]) -> None:
+    """Exit 1 when the diff shows changes that could not be confirmed (ADR-0022, #1353)."""
+    finish_run(
+        f"History diff #{change_id}",
+        incomplete=[
+            f"{c.get('category')}: {c.get('entity')} (was {c.get('was', 'changed')})"
+            for c in unconfirmed
+        ],
+    )
 
 
 @history.command("prune")
@@ -638,6 +666,7 @@ def _format_summary_brief(summary: list[dict[str, object]]) -> str:
     added = sum(1 for c in summary if c.get("type") == "added")
     removed = sum(1 for c in summary if c.get("type") == "removed")
     modified = sum(1 for c in summary if c.get("type") == "modified")
+    unconfirmed = sum(1 for c in summary if c.get("type") == "unconfirmed")
 
     parts = []
     if added:
@@ -646,5 +675,7 @@ def _format_summary_brief(summary: list[dict[str, object]]) -> str:
         parts.append(f"-{removed}")
     if modified:
         parts.append(f"~{modified}")
+    if unconfirmed:
+        parts.append(f"?{unconfirmed}")
 
     return " ".join(parts) if parts else "No changes"

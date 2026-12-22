@@ -239,6 +239,7 @@ class TestCacheStatusMachineOutput:
             "cache_version": "1.0",
             "age_days": age,
             "is_stale": stale,
+            "completeness": "complete" if name != "cluster2" else "incomplete",
         }
 
     def _invoke(self, tmp_path: Path, mock_db_class: MagicMock, *args: str) -> Any:
@@ -263,6 +264,7 @@ class TestCacheStatusMachineOutput:
                 "Age (days)": 5,
                 "Status": "Fresh",
                 "Cache Version": "1.0",
+                "Completeness": "complete",
             },
             {
                 "Cluster": "cluster2",
@@ -270,6 +272,7 @@ class TestCacheStatusMachineOutput:
                 "Age (days)": 50,
                 "Status": "Stale",
                 "Cache Version": "1.0",
+                "Completeness": "incomplete",
             },
             {
                 "Cluster": "cluster3",
@@ -277,6 +280,7 @@ class TestCacheStatusMachineOutput:
                 "Age (days)": None,
                 "Status": "Not cached",
                 "Cache Version": None,
+                "Completeness": None,
             },
             {
                 "Cluster": "gone",
@@ -284,6 +288,7 @@ class TestCacheStatusMachineOutput:
                 "Age (days)": 3,
                 "Status": "Orphaned",
                 "Cache Version": "1.0",
+                "Completeness": "complete",
             },
         ]
 
@@ -301,7 +306,10 @@ class TestCacheStatusMachineOutput:
     def test_csv_header(self, mock_db_class: MagicMock, tmp_path: Path) -> None:
         result = self._invoke(tmp_path, mock_db_class, "--format", "csv")
         assert result.exit_code == 0
-        assert result.stdout.splitlines()[0] == "Cluster,Cached,Age (days),Status,Cache Version"
+        assert (
+            result.stdout.splitlines()[0]
+            == "Cluster,Cached,Age (days),Status,Cache Version,Completeness"
+        )
 
     @patch("pynetappfoundry.cli.commands.cache.cluster.status.ClusterMetadataDB")
     def test_output_file(self, mock_db_class: MagicMock, tmp_path: Path) -> None:

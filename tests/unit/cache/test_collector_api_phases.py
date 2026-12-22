@@ -118,6 +118,7 @@ class TestFetchModel:
             cli_client=cli,
             results_cache=collector._results_cache,
             log_prefix="[c1:collector]",
+            problems=[],
         )
         assert fetch.call_args.kwargs["results_cache"] is collector._results_cache
 
@@ -445,3 +446,119 @@ class TestWithSvmTopMetricsUsers:
             result = collector._with_svm_top_metrics_users(StorageInfo(svms=[svm]))
         collect.assert_called_once_with([svm])
         assert result == StorageInfo(svms=[svm], svm_top_metrics_users=users)
+
+
+class TestRecordedCompleteness:
+    """The collector records what each fetch reported, per cache path (#1353)."""
+
+    @staticmethod
+    def _http_error(status: int) -> requests.HTTPError:
+        response = requests.Response()
+        response.status_code = status
+        return requests.HTTPError(f"HTTP {status}", response=response)
+
+    def test_mediator_404_is_complete(self) -> None:
+        collector = _collector(api_client=MagicMock())
+        with patch.object(collector, "_fetch_model", side_effect=self._http_error(404)):
+            collector._collect_mediator_via_api()
+        assert collector._statuses["mediator"].state == "complete"
+        assert collector.unread_paths == []
+
+    def test_mediator_500_is_unread_and_not_fatal(self) -> None:
+        collector = _collector(api_client=MagicMock())
+        with patch.object(collector, "_fetch_model", side_effect=self._http_error(500)):
+            result = collector._collect_mediator_via_api()
+        assert result == OntapMediatorResponse()
+        status = collector._statuses["mediator"]
+        assert status.state == "incomplete"
+        assert status.problems[0].detail == "HTTPError (HTTP 500)"
+        assert collector.unread_paths == ["mediator"]
+
+    def test_refused_role_is_unread_with_a_not_permitted_problem(self) -> None:
+        collector = _collector(api_client=MagicMock())
+        _, fake = _fake_fetch(
+            TestStorageComposite._classes(), {OntapSvmWebService: self._http_error(403)}
+        )
+        with patch.object(collector, "_fetch_model", side_effect=fake):
+            collector._collect_storage_via_api()
+        status = collector._statuses["storage.svm_web_services"]
+        assert status.state == "incomplete"
+        assert status.problems[0].reason == "not_permitted"
+        assert collector.unread_paths == ["storage.svm_web_services"]
+
+    def test_optional_404_is_complete(self) -> None:
+        collector = _collector(api_client=MagicMock())
+        _, fake = _fake_fetch(
+            TestStorageComposite._classes(), {OntapCloudTarget: self._http_error(404)}
+        )
+        with patch.object(collector, "_fetch_model", side_effect=fake):
+            collector._collect_storage_via_api()
+        assert collector._statuses["storage.cloud_targets"].state == "complete"
+        assert collector.unread_paths == []
+
+    def test_fetch_model_records_complete_for_its_path(self) -> None:
+        collector = _collector(api_client=MagicMock())
+        with patch("pynetappfoundry.cache._collector_api._fetch", return_value=[]):
+            collector._fetch_model(OntapLun)
+        assert collector._statuses["storage.luns"].state == "complete"
+
+    def test_fetch_model_records_what_the_fetch_reports(self) -> None:
+        from pynetappfoundry.cache.completeness import FetchProblem
+
+        collector = _collector(api_client=MagicMock())
+
+        def fake_fetch(model_class: Any, **kwargs: Any) -> list[Any]:
+            kwargs["problems"].append(FetchProblem("OntapLun", "skipped_parent", parent="svm1"))
+            return []
+
+        with patch("pynetappfoundry.cache._collector_api._fetch", side_effect=fake_fetch):
+            collector._fetch_model(OntapLun)
+        status = collector._statuses["storage.luns"]
+        assert status.state == "incomplete"
+        assert status.problems[0].parent == "svm1"
+        assert collector.unread_paths == []
+
+    def test_failed_fetch_records_nothing(self) -> None:
+        collector = _collector(api_client=MagicMock())
+        with (
+            patch("pynetappfoundry.cache._collector_api._fetch", side_effect=RuntimeError("x")),
+            pytest.raises(RuntimeError),
+        ):
+            collector._fetch_model(OntapLun)
+        assert collector._statuses == {}
+
+    def test_traits_follow_incomplete_nodes(self) -> None:
+        collector = _collector(api_client=MagicMock())
+        collector._record_status("nodes", [], unread=True)
+        collector._record_status("cluster_traits", [])
+        collector._merge_status("cluster_traits", "nodes")
+        assert collector._statuses["cluster_traits"].state == "incomplete"
+
+    def test_svm_top_metrics_follow_incomplete_svms(self) -> None:
+        collector = _collector(api_client=MagicMock())
+        collector._record_status("storage.svms", [], unread=True)
+        collector._record_status("storage.svm_top_metrics_users", [])
+        collector._merge_status("storage.svm_top_metrics_users", "storage.svms")
+        assert collector._statuses["storage.svm_top_metrics_users"].state == "incomplete"
+
+    def test_complete_origin_leaves_derived_status_alone(self) -> None:
+        collector = _collector(api_client=MagicMock())
+        collector._record_status("storage.svms", [])
+        collector._record_status("storage.svm_top_metrics_users", [])
+        collector._merge_status("storage.svm_top_metrics_users", "storage.svms")
+        assert collector._statuses["storage.svm_top_metrics_users"].state == "complete"
+
+    def test_parameterized_skipped_parent_makes_the_path_incomplete(self) -> None:
+        from pynetappfoundry.cache.ontap.svm.svms.top_metrics.users.mapping import (
+            ONTAPTOPMETRICSSVMUSER_MAPPING,
+        )
+
+        collector = _collector(api_client=MagicMock())
+        collector._api_cache.clear()
+        svm = OntapSvm(name="svm-no-uuid")
+        with patch.object(collector, "_cached_api_call", return_value={"records": []}):
+            collector._collect_parameterized(ONTAPTOPMETRICSSVMUSER_MAPPING, [svm])
+        status = collector._statuses["storage.svm_top_metrics_users"]
+        assert status.state == "incomplete"
+        assert status.problems[0].reason == "skipped_parent"
+        assert status.problems[0].parent == "svm-no-uuid"

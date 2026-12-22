@@ -167,7 +167,7 @@ Two indices are created per table: `idx_{table}_cluster` on `cluster_name`
 Two version constants live in `src/pynetappfoundry/cache/_base.py`:
 
 ```python
-METADATA_SCHEMA_VERSION = "3.0"        # current cache_version on new snapshots
+METADATA_SCHEMA_VERSION = "3.1"        # current cache_version on new snapshots
 METADATA_SCHEMA_MIN_COMPATIBLE = "3.0" # oldest version that can be loaded
 ```
 
@@ -186,6 +186,7 @@ deserialised against the current Pydantic models.
 
 | `cache_version` | Changes |
 |-----------------|---------|
+| `3.1` | Added `collection_status` (`list[CollectionStatus]`): per cache path, whether the last refresh read everything (`complete`, `incomplete`) with its problems; stored in the generated `collectionstatus` table (see [Completeness](#completeness)). Backward compatible: 3.0 snapshots still load, with no statuses, which read `unknown`. `MIN_COMPATIBLE` stays 3.0. Introduced with #1353. |
 | `3.0` | `cluster` is the generated `OntapCluster` (nested API shape: `name`, `uuid`, `version.full`, ...) instead of the flat `ClusterInfo`; `is_ha` and `is_cloud` live only on `cluster_traits` ([ADR-0024](../decisions/0024-generated-models-carry-only-api-data-computed-values-live-in-separate-hand-written-models.md)). Breaking: 2.x snapshots are not loadable, so `MIN_COMPATIBLE` is 3.0. Introduced with #967. |
 | `2.2` | Added `cluster_traits` (`ClusterTraits`: the computed `is_ha` and `is_cloud`, [ADR-0024](../decisions/0024-generated-models-carry-only-api-data-computed-values-live-in-separate-hand-written-models.md)). `cluster` kept its own `is_ha` / `is_cloud` until 3.0. Introduced with #967. |
 | `2.1` | Added `storage.svm_web_services`: per-SVM web services from the private CLI passthrough ([ADR-0021](../decisions/0021-collect-cli-only-ontap-data-through-the-private-cli-rest-passthrough.md)). Introduced with #866. |
@@ -218,6 +219,41 @@ the DB applies the following upgrades on open:
 !!! warning "v3 → v4 is destructive"
     The v4 migration deletes existing cached rows. After upgrading,
     `nf cache cluster refresh --all` must be run to repopulate the cache.
+
+## Completeness
+
+A fetch that logs a problem and returns less must not look the same as one that returned everything
+([ADR-0022](../decisions/0022-one-cli-error-exit-convention-raise-clierror.md), #1353). Three pieces
+carry that fact from the fetch to the exit code. They live in `src/pynetappfoundry/cache/completeness.py`.
+
+- **`FetchProblem`** is what the fetch layer appends to an optional `problems` list when it skips a
+  parent (`skipped_parent`), loses one (`parent_gone`, an HTTP 404, which does not make the result
+  incomplete), is refused (`not_permitted`), fails (`failed`), gets an unexpected response
+  (`bad_response`) or finds no records list (`missing_records`). It holds the mapping, the request path
+  (never a host or query string), a parent name, the exception type and HTTP status, and a `truncated`
+  flag for a paging limit. It never holds a response body or an exception message.
+- **`CollectionStatus`** is what the collector stores per cache path of a cluster: `metadata_path`
+  (for example `storage.volumes`), `state` (`complete` or `incomplete`), `truncated`, `rows_kept` and the
+  stored problems. It lives in `CachedClusterMetadata.collection_status` and in the generated
+  `collectionstatus` table (one row per cluster and path; the table name is the lowercased class name,
+  like every other model table).
+- **`CollectionGap`** is what a reader gets back: a path that is not known to be complete, with
+  `describe()` for one line of text.
+
+A path with no stored status is **`unknown`**, never complete. An entry stored without statuses (a
+3.0 snapshot, for example one restored from history) and a path the refresh never recorded read
+`unknown`, so a command that reads such a path reports it and exits non-zero until
+`nf cache cluster refresh` records the status.
+
+Adding the table needed no `SCHEMA_VERSION` bump and no hand-written migration: the table is generated
+from the model, so the first open after upgrading creates it through `_reconcile_schema()`, which also
+clears the envelope. Every cached cluster then reads as not cached until it is refreshed: run
+`nf cache cluster refresh --all` once after upgrading (see
+[SQLite database schema versioning](#sqlite-database-schema-versioning)).
+
+`nf cache cluster status` shows the worst state per cluster, `nf cache cluster show CLUSTER collection_status`
+shows the stored rows, and `nf cache cluster history diff` marks changes an incomplete collection
+could not confirm (see [Diff summary format](#diff-summary-format)).
 
 ## Lazy Loading and On-Demand Fetch
 
@@ -418,8 +454,8 @@ the column names changed from flat (`ip_address`) to nested
 ## CachedClusterMetadata Reference
 
 The root cache container is `CachedClusterMetadata` (in
-`src/pynetappfoundry/cache/_metadata.py`). It carries three envelope fields and nine data field
-groups:
+`src/pynetappfoundry/cache/_metadata.py`). It carries three envelope fields, the data field
+groups and `collection_status`, which holds completeness:
 
 ```python
 class CachedClusterMetadata(CacheModel):
@@ -431,6 +467,7 @@ class CachedClusterMetadata(CacheModel):
     # Data field groups
     cloud: list[CloudMetadata] = Field(default_factory=list)
     cluster: OntapCluster = Field(default_factory=OntapCluster)
+    cluster_traits: ClusterTraits = Field(default_factory=ClusterTraits)
     nodes: list[OntapNodeResponse] = Field(default_factory=list)
     network: NetworkInfo = Field(default_factory=NetworkInfo)
     storage: StorageInfo = Field(default_factory=StorageInfo)
@@ -438,6 +475,7 @@ class CachedClusterMetadata(CacheModel):
     mediator: OntapMediatorResponse = Field(default_factory=OntapMediatorResponse)
     relationships: RelationshipsInfo = Field(default_factory=RelationshipsInfo)
     protocols: ProtocolsInfo = Field(default_factory=ProtocolsInfo)
+    collection_status: list[CollectionStatus] = Field(default_factory=list)
 ```
 
 `is_stale(ttl_days=30)` reports staleness from `cached_at`. `to_flat_dict()`
@@ -544,6 +582,19 @@ Changes are tracked as a list of change entries:
 ]
 ```
 
+A change whose type may be an artifact of an incomplete collection is `unconfirmed`, and keeps its original type under `was`:
+
+```json
+{
+  "category": "storage.volumes",
+  "type": "unconfirmed",
+  "was": "removed",
+  "entity": "vol1"
+}
+```
+
+An entity absent from the after snapshot is `unconfirmed` (`was: "removed"`) when the after side's status for that category is `incomplete` and its rows were not carried over from an earlier refresh. An entity absent from the before snapshot is `unconfirmed` (`was: "added"`) when the before side was incomplete the same way. A change of a mediator field is `unconfirmed` (`was: "modified"`) when either side was. A category with no status on a side (`unknown`, a snapshot written before 3.1) keeps the plain types. A side whose rows were kept (`rows_kept`) is trusted as far as the earlier refresh was, so a path that failed to read does not report every earlier row as removed. `format_diff_summary` lists them under `Unconfirmed (n)`, `history list` shows `?n`, and `history diff` exits 1 when it shows any.
+
 ## CLI Commands
 
 ### Refresh cache
@@ -648,9 +699,13 @@ The `find`, `compliance` and `query` commands live in the `nf data` group ([CLI 
 using the same filter language as `query_with_filters`. Exit codes follow
 grep conventions (0 = no matches, 1 = matches found, 2 = error), which
 makes it suitable for CI scripts. A `-C` name that is neither cached nor
-configured, an unknown `-F` field name, and a selected cluster that is
-configured but not cached all exit 2 (the cached clusters are still queried
-and printed). With `--format json|csv`, an empty result writes `{}` or a CSV
+configured, an unknown `-F` field name, a selected cluster that is
+configured but not cached (the cached clusters are still queried and
+printed), nothing selected (`--all` on an empty cache), and a result that is
+not known to be complete all exit 2, and 2 wins over 1. Not complete means
+the queried model's cache path is `incomplete` or `unknown`, a live fetch
+skipped a parent, or a cluster could not be read; each is named on stderr, so
+JSON and CSV on stdout still parse. With `--format json|csv`, an empty result writes `{}` or a CSV
 header, so `--output` is rewritten.
 
 ```bash
@@ -673,9 +728,13 @@ nf data find -f '{"env":"Prod"}' storage.volumes \
 against cached cluster metadata. Each rule specifies a model and a filter
 expression; any matching records are reported as violations. Exit codes
 match `nf data find` (0 = clean, 1 = violations, 2 = error). Error includes an
-unknown `-k` rule, a `-C` name that is neither cached nor configured, and a
+unknown `-k` rule, a `-C` name that is neither cached nor configured, a
 selected cluster that is configured but not cached (the other clusters are
-still checked). With `--format json|csv`, a run with no violations writes `[]`
+still checked), and a rule that ran on data not known to be complete: the rule's
+model path is `incomplete` or `unknown`, which is reported as a rule error at
+stage `completeness`. The violations found are still printed, because a missing
+record is a possible missed violation. Run `nf cache cluster refresh` to record
+the completeness of a cluster, then run the check again. With `--format json|csv`, a run with no violations writes `[]`
 or a CSV header, so `--output` is rewritten.
 
 ```bash
@@ -698,6 +757,10 @@ cached snapshot.
 `nf data query` retrieves a specific set of field paths from cached
 snapshots, across one or many clusters, with CSV/JSON/table output.
 Filter predicates select array items by field value using bracket syntax.
+Only the cache paths of the field groups a query reads count toward completeness: an
+`incomplete` or `unknown` path there makes the command print what it found and exit 1
+(a field that does not exist also exits 1); a gap in a group the query did not read does not.
+`--all` on an empty cache exits 2.
 
 ```bash
 # Several fields from every cached cluster, wildcard over the array
@@ -743,8 +806,9 @@ nf cache schema --format json
 Step by step: [Fill the cache and query it](../how-to/fill-and-query-cache.md).
 
 `nf cache cluster status` lists every cluster currently in the cache with its
-`cached_at` timestamp, age, and stale flag (relative to a configurable
-TTL).
+`cached_at` timestamp, age, stale flag (relative to a configurable
+TTL) and `Completeness` (`complete`, `incomplete` or `unknown`; the worst state
+across the cluster's cache paths, see [Completeness](#completeness)).
 
 ```bash
 nf cache cluster status
@@ -942,14 +1006,28 @@ via [the codegen pipeline](#openapi-codegen-pipeline).
 
 ## Collection Phases
 
-`MetadataCollector` uses all-or-nothing collection semantics: every API phase
-must succeed completely or the entire collection is aborted — no partial cache
-updates. Cloud metadata is the only CLI-based phase and is optional (failure
-logs a warning but does not abort collection). Two storage fetches, `cloud_targets`
-and `svm_web_services`, are optional only when the endpoint is not available (HTTP 404):
-they store an empty list. A refused role (HTTP 401/403 or ONTAP code 6691623) keeps the
-previous rows and warns; any other error fails the phase
-([ADR-0021](../decisions/0021-collect-cli-only-ontap-data-through-the-private-cli-rest-passthrough.md)).
+`MetadataCollector` collects all-or-nothing, with a short list of recorded exceptions: every
+API phase must succeed or the entire collection is aborted, so a failed required fetch leaves the
+previous rows and statuses untouched. Four fetches are optional, and what each does when it cannot be
+read is recorded in the path's `collection_status` (see [Completeness](#completeness)):
+
+- **Cloud metadata** is the only CLI-based phase. An on-prem cluster has no cloud rows and that is
+  `complete`. On a cluster in the cloud, no CLI client, a CLI failure or no rows in the output mean the
+  path was not read: it is `incomplete`, the refresh keeps the previous rows, warns and exits 1. A
+  cloud node with no row of its own makes the path `incomplete` too.
+- **`cloud_targets` and `svm_web_services`** (storage) are optional only when the endpoint is not
+  available (HTTP 404): they store an empty list and are `complete`. A refused role (HTTP 401/403 or
+  ONTAP code 6691623) keeps the previous rows, marks the path `incomplete` and warns; any other error
+  fails the phase
+  ([ADR-0021](../decisions/0021-collect-cli-only-ontap-data-through-the-private-cli-rest-passthrough.md)).
+- **Mediator**: HTTP 404 is no mediator and is `complete`; any other error is not an answer, so the
+  collection continues, the previous row is kept and the path is `incomplete`.
+
+Within a required phase, a parent skipped for having no identifier, or a response with no records
+list, makes that path `incomplete` (a parent that vanished with HTTP 404 does not). A path derived from
+another is at least as incomplete as its source: `cluster_traits` from `nodes`,
+`storage.svm_top_metrics_users` from `storage.svms`. A path that was not read and has no previous
+rows to keep stays `incomplete`.
 
 | Phase | Source | Required | Endpoints |
 |-------|--------|----------|-----------|
@@ -1055,7 +1133,21 @@ db.import_json("cluster1", json_str)
 # Clear (single cluster or all)
 deleted = db.clear("cluster1")
 deleted = db.clear()
+
+# Completeness of one cache path: Completeness.COMPLETE, INCOMPLETE or UNKNOWN.
+# A path with no stored status is UNKNOWN, never complete.
+state = db.completeness("cluster1", "storage.volumes")
+
+# Every path in the list that is not known to be complete (CollectionGap objects)
+gaps = db.collection_gaps("cluster1", ["storage.volumes", "nodes"])
+for gap in gaps:
+    print(gap.describe())
+
+# get_status() rows carry "completeness": the worst state across the cluster's data paths
 ```
+
+`LazyClusterMetadata.collection_gaps(paths)` answers the same question from a lazy proxy;
+`pynetappfoundry.cache.completeness.paths_for_field("storage")` lists the cache paths under a field.
 
 ### `CacheHistoryDB`
 
@@ -1154,9 +1246,9 @@ The Console agent (OCCM) has its own cache, separate from the ONTAP and AIQUM fi
 
 | Item | Value |
 |------|-------|
-| Class | `OccmCacheDB` in `src/pynetappfoundry/cache/occm_db.py` (`SCHEMA_VERSION = 1`) |
+| Class | `OccmCacheDB` in `src/pynetappfoundry/cache/occm_db.py` (`SCHEMA_VERSION = 2`) |
 | File | `{config_dir}/.cache/occm_cache.db` |
-| Tables | `occm_collections` (`agent_id`, `mapping`, `scope`, `organization_id`, `cached_at`), `occm_records` (`agent_id`, `mapping`, `record_key`, raw JSON `record`), `occm_inventory` (`kind`, `scope`, `organization_id`, `object_id`, `record`, `cached_at`) |
+| Tables | `occm_collections` (`agent_id`, `mapping`, `scope`, `organization_id`, `cached_at`, and since schema 2 `complete` and `problem`), `occm_records` (`agent_id`, `mapping`, `record_key`, raw JSON `record`), `occm_inventory` (`kind`, `scope`, `organization_id`, `object_id`, `record`, `cached_at`) |
 | Collected | The seven working environment mappings (`OCCM_CACHED_MAPPINGS`, equal to `OCCM_WORKING_ENVIRONMENT_MAPPINGS`): `OccmOnpremWorkingEnvironment`, `OccmAwsWorkingEnvironment`, `OccmAwsHaWorkingEnvironment`, `OccmAzureWorkingEnvironment`, `OccmAzureHaWorkingEnvironment`, `OccmGcpWorkingEnvironment` and `OccmGcpHaWorkingEnvironment`, each listed with `fields="*"` |
 | Populate | `refresh_occm_cache(config)` in `src/pynetappfoundry/cache/occm_collector.py` |
 
@@ -1165,6 +1257,7 @@ The Console agent (OCCM) has its own cache, separate from the ONTAP and AIQUM fi
 - Failures are isolated per mapping. A transport or auth error fails the whole agent. A `TypeError` or `ValueError` (including a pydantic `ValidationError`) fails only that mapping: it is logged, listed as `(agent_id, mapping)` in `OccmSnapshot.failed_mappings`, and keeps its earlier rows and `cached_at`. If every mapping fails, the agent is in `failed_agents`.
 - The working environment to agent mapping covers all seven working environment mappings and is derived from the records: `OccmCacheDB.agents_for_working_environment(public_id)` returns the sorted ids of the agents that list it, and `working_environment_agents()` returns the whole mapping.
 - Records are stored as `item.model_dump(mode="json")` and validated back into the model on read. Cache filters are exact matches on the JSON path; indexed `json_extract` paths are not supported.
+- Completeness (schema 2): `complete` is `1` for a mapping the last collection read, `0` for a failed mapping and for every mapping of a failed agent, with the reason in `problem` (the exception type and failing field names, never values), and `NULL` for a row written by schema 1, which reads UNKNOWN. A skipped (inactive) agent is left untouched. `OccmCacheDB.collection_state(agent_id, mapping)` returns the `Completeness` and the reason; `OccmAgentStatus.completeness` is INCOMPLETE when any mapping is, else UNKNOWN when any has none recorded, else COMPLETE. The `_upgrade_to_v2` step adds the two nullable columns when `PRAGMA table_info` does not list them, keeping the rows. An organization with an agent item that could not be read (a malformed item without `agentId`, listed in `AccountInventory.skipped_items`) was listed short, so its stored agents are not pruned.
 - Staleness: `OccmCacheDB.is_stale(agent_id, ttl_days=30)` reports age only and never changes routing.
 - Scoped refresh: `refresh_occm_cache(config, scopes=("prod",))` (`None` is the root account) discovers only those accounts. `OccmCacheDB.set()` then replaces the inventory rows and prunes agents only within those scopes; other scopes keep theirs. `scopes=None` replaces and prunes everything as before.
 - Status: `OccmCacheDB.agent_status(ttl_days=30)` returns one `OccmAgentStatus` per agent with collected rows (mappings, records, oldest and newest `cached_at`, staleness), sorted by agent id.

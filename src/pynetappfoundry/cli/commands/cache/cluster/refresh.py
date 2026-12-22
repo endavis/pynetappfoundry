@@ -27,7 +27,7 @@ from pynetappfoundry.cache import (
     ProgressInfo,
 )
 from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
-from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import (
     print_error,
@@ -189,8 +189,7 @@ def refresh(
 
     clusters_to_refresh = list(resolve_clusters(config, selection))
     if not clusters_to_refresh:
-        print_warning("No clusters configured.")
-        ctx.exit(0)
+        raise nothing_selected_error("No clusters configured.")
 
     from pynetappfoundry.cache.refresher import CacheRefresher, effective_workers
 
@@ -320,6 +319,8 @@ class _NormalReporter:
             print_success(f"  {name}: Cache refreshed")
             for warning in result.warnings:
                 print_warning(f"  Warning: {warning}")
+            if result.incomplete:
+                print_warning(f"  Not known to be complete: {', '.join(result.incomplete)}")
         elif result.status is RefreshStatus.NO_CLIENTS:
             print_error(f"  No clients available for {name}")
         elif result.status is RefreshStatus.PERSIST_FAILED and self.parallel:
@@ -390,6 +391,8 @@ class _VerboseReporter:
                     console.out(text, end="", highlight=False)
             for warning in result.warnings:
                 print_warning(f"  Warning: {warning}")
+            if result.incomplete:
+                print_warning(f"  Not known to be complete: {', '.join(result.incomplete)}")
             if result.status is RefreshStatus.NO_CLIENTS:
                 print_error(f"  No clients available for {name}")
             elif result.status is RefreshStatus.COLLECT_FAILED:
@@ -403,6 +406,8 @@ class _VerboseReporter:
             display.print_summary(True)
             for warning in result.warnings:
                 print_warning(f"  Warning: {warning}")
+            if result.incomplete:
+                print_warning(f"  Not known to be complete: {', '.join(result.incomplete)}")
         elif result.status is RefreshStatus.NO_CLIENTS:
             print_error(f"  No clients available for {name}")
             display.print_summary(False)
@@ -433,16 +438,23 @@ def _failure_summary_lines(
 
 
 def _report_summary(summary: RefreshSummary) -> None:
-    """Print the final counts and exit non-zero when any cluster failed."""
+    """Print the final counts and exit 1 when a cluster failed or a path is incomplete."""
     success_count = summary.succeeded
     error_count = summary.failed
     console.print()
     if success_count > 0:
         print_success(f"Successfully refreshed {success_count} cluster(s)")
+    incomplete = [
+        f"{cluster}: {path} is not known to be complete"
+        for cluster, paths in summary.incomplete.items()
+        for path in paths
+    ]
     if error_count > 0:
         raise CliError(
             f"Failed to refresh {error_count} cluster(s)",
-            hints=_failure_summary_lines(summary.failures),
+            hints=[*_failure_summary_lines(summary.failures), *(escape(i) for i in incomplete)],
+            stderr=True,
         )
+    finish_run("Cache refresh", incomplete=incomplete)
 
     logger.info("Cache refresh completed: %d success, %d failed", success_count, error_count)

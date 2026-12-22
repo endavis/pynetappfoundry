@@ -1158,3 +1158,43 @@ class TestCollectClusterTraits:
     def test_no_api_client_returns_defaults(self) -> None:
         traits = MetadataCollector(api_client=None)._collect_cluster_traits_via_api()
         assert traits == ClusterTraits()
+
+
+class TestCollectAllRecordsCompleteness:
+    """collect_all() stores a status for every cache path (#1353)."""
+
+    @pytest.mark.parametrize("parallel", [False, True])
+    def test_every_data_path_has_a_complete_status(self, parallel: bool) -> None:
+        from pynetappfoundry.cache.completeness import paths_for_field
+
+        collector = MetadataCollector(api_client=_build_mock_api_client(), parallel=parallel)
+        result = collector.collect_all("test-cluster")
+
+        recorded = {s.metadata_path: s.state for s in result.collection_status}
+        # Guard for future mappings: every registry path must be recorded by some phase.
+        every_path = {p for f in _all_top_level_fields() for p in paths_for_field(f)}
+        assert set(recorded) == every_path
+        assert set(recorded.values()) == {"complete"}
+        assert collector.unread_paths == []
+
+    def test_statuses_are_reset_for_each_run(self) -> None:
+        collector = MetadataCollector(api_client=_build_mock_api_client(), parallel=False)
+        collector._record_status("stale.path", [], unread=True)
+        result = collector.collect_all("test-cluster")
+        assert "stale.path" not in {s.metadata_path for s in result.collection_status}
+        assert "stale.path" not in collector.unread_paths
+
+    def test_collect_group_returns_the_statuses_so_far(self) -> None:
+        collector = MetadataCollector(api_client=_build_mock_api_client(), parallel=False)
+        assert collector.collect_group("test-cluster", "collection_status") == []
+        collector.collect_group("test-cluster", "nodes")
+        paths = [
+            s.metadata_path for s in collector.collect_group("test-cluster", "collection_status")
+        ]
+        assert paths == ["nodes"]
+
+
+def _all_top_level_fields() -> set[str]:
+    from pynetappfoundry.cache.db_schema import _ensure_registry
+
+    return {p.split(".", 1)[0] for p in _ensure_registry() if p != "collection_status"}

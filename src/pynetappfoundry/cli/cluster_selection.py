@@ -18,11 +18,11 @@ from typing import Any
 
 from rich.markup import escape
 
-from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.errors import EXIT_USAGE, CliError
 from pynetappfoundry.cli.utils import print_warning
 from pynetappfoundry.core.config import Config
 
-USAGE_EXIT_CODE = 2
+USAGE_EXIT_CODE = EXIT_USAGE  # alias kept for importers
 
 
 @dataclass(frozen=True)

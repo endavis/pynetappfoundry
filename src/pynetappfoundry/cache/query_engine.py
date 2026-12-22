@@ -14,6 +14,11 @@ Filter expression format::
     state not in ('offline')         (also matches a missing/null state)
     comment = null
     access_time_enabled = true
+
+Completeness is not decided here: this module turns filters into SQL and a
+filtered or empty result says nothing about whether the cache holds everything.
+Whether a model's path is complete is asked of ``ClusterMetadataDB.completeness``
+and ``collection_gaps`` (#1353).
 """
 
 from __future__ import annotations

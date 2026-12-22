@@ -8,7 +8,7 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.errors import EXIT_FAILED, CliError
 from pynetappfoundry.cli.options import cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import print_error, print_info
@@ -116,7 +116,9 @@ def get(
 
     if failed:
         raise CliError(
-            f"Could not retrieve events from {len(failed)} cluster(s): {', '.join(failed)}"
+            f"Could not retrieve events from {len(failed)} cluster(s): {', '.join(failed)}",
+            exit_code=EXIT_FAILED,
+            stderr=True,
         )
 
 

@@ -2002,6 +2002,7 @@ class TestStaleness:
                 "cache_version": "2.2",
                 "age_days": 3,
                 "is_stale": False,
+                "completeness": "unknown",
             }
         ]
 
@@ -2107,3 +2108,128 @@ def test_has_entry_reflects_the_envelope_row() -> None:
     with pytest.raises(ValueError):
         db.has_entry("bad name!")
     db.close()
+
+
+class TestCompleteness:
+    """Completeness is stored per path and unrecorded paths read UNKNOWN (#1353)."""
+
+    @pytest.fixture
+    def db(self) -> ClusterMetadataDB:
+        return ClusterMetadataDB(db_path=":memory:")
+
+    def test_entry_stored_without_statuses_reads_unknown_for_every_path(
+        self, db: ClusterMetadataDB
+    ) -> None:
+        from pynetappfoundry.cache.completeness import Completeness, paths_for_field
+
+        db.set("c1", CachedClusterMetadata(cluster_name="c1"))
+        for path in (*paths_for_field("storage"), "nodes", "cloud", "mediator"):
+            assert db.completeness("c1", path) is Completeness.UNKNOWN
+        assert [g.path for g in db.collection_gaps("c1", ["nodes"])] == ["nodes"]
+        assert db.get_status()[0]["completeness"] == "unknown"
+
+    def test_statuses_round_trip_through_set_and_get(self, db: ClusterMetadataDB) -> None:
+        from pynetappfoundry.cache.completeness import (
+            CollectionStatus,
+            Completeness,
+            FetchProblem,
+            complete_statuses,
+        )
+
+        bad = CollectionStatus.from_problems(
+            "storage.volumes", [FetchProblem("OntapVolume", "skipped_parent", "/v", "svm1")]
+        )
+        bad.rows_kept = True
+        statuses = [s for s in complete_statuses() if s.metadata_path != "storage.volumes"]
+        db.set("c1", CachedClusterMetadata(cluster_name="c1", collection_status=[*statuses, bad]))
+
+        assert db.completeness("c1", "storage.volumes") is Completeness.INCOMPLETE
+        assert db.completeness("c1", "nodes") is Completeness.COMPLETE
+        stored = db.get("c1")
+        assert stored is not None
+        by_path = {s.metadata_path: s for s in stored.collection_status}
+        assert by_path["storage.volumes"].rows_kept is True
+        assert by_path["storage.volumes"].problems[0].parent == "svm1"
+        [gap] = db.collection_gaps("c1", ["storage.volumes", "nodes"])
+        assert gap.path == "storage.volumes"
+        assert db.get_status()[0]["completeness"] == "incomplete"
+
+    def test_all_complete_cluster_reports_complete(self, db: ClusterMetadataDB) -> None:
+        from pynetappfoundry.cache.completeness import complete_statuses
+
+        db.set(
+            "c1", CachedClusterMetadata(cluster_name="c1", collection_status=complete_statuses())
+        )
+        assert db.get_status()[0]["completeness"] == "complete"
+        assert db.collection_gaps("c1", ["nodes", "storage.volumes"]) == []
+
+    def test_other_clusters_statuses_are_not_mixed_in(self, db: ClusterMetadataDB) -> None:
+        from pynetappfoundry.cache.completeness import Completeness, complete_statuses
+
+        db.set(
+            "c1", CachedClusterMetadata(cluster_name="c1", collection_status=complete_statuses())
+        )
+        db.set("c2", CachedClusterMetadata(cluster_name="c2"))
+        assert db.completeness("c1", "nodes") is Completeness.COMPLETE
+        assert db.completeness("c2", "nodes") is Completeness.UNKNOWN
+
+    def test_refresh_replaces_previous_statuses(self, db: ClusterMetadataDB) -> None:
+        from pynetappfoundry.cache.completeness import (
+            CollectionStatus,
+            Completeness,
+            complete_statuses,
+        )
+
+        bad = [CollectionStatus.from_problems("nodes", [], unread=True)]
+        db.set("c1", CachedClusterMetadata(cluster_name="c1", collection_status=bad))
+        assert db.completeness("c1", "nodes") is Completeness.INCOMPLETE
+        db.set(
+            "c1", CachedClusterMetadata(cluster_name="c1", collection_status=complete_statuses())
+        )
+        assert db.completeness("c1", "nodes") is Completeness.COMPLETE
+
+    def test_clear_removes_statuses(self, db: ClusterMetadataDB) -> None:
+        from pynetappfoundry.cache.completeness import Completeness, complete_statuses
+
+        db.set(
+            "c1", CachedClusterMetadata(cluster_name="c1", collection_status=complete_statuses())
+        )
+        db.clear("c1")
+        assert db.completeness("c1", "nodes") is Completeness.UNKNOWN
+
+    def test_invalid_cluster_name_is_rejected(self, db: ClusterMetadataDB) -> None:
+        with pytest.raises(ValueError, match="Invalid cluster name"):
+            db.completeness("bad name", "nodes")
+        with pytest.raises(ValueError, match="Invalid cluster name"):
+            db.collection_gaps("bad name", ["nodes"])
+
+
+class TestCollectionStatusMigration:
+    """A database from before ``collectionstatus`` gets the table by reconcile (#1353)."""
+
+    def test_existing_database_gains_the_table_and_reads_unknown(self, tmp_path: Path) -> None:
+        from pynetappfoundry.cache.completeness import Completeness
+
+        path = tmp_path / "old.db"
+        db = ClusterMetadataDB(db_path=path)
+        db.set("c1", CachedClusterMetadata(cluster_name="c1"))
+        db.conn.execute("DROP TABLE collectionstatus")
+        db.conn.execute("DELETE FROM _schema_fingerprint")
+        db.conn.commit()
+        db.close()
+
+        db = ClusterMetadataDB(db_path=path)
+        tables = {
+            r[0] for r in db.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        assert "collectionstatus" in tables
+        # The schema changed, so the envelope is cleared and the cluster is refetched.
+        assert db.has_entry("c1") is False
+        assert db.completeness("c1", "nodes") is Completeness.UNKNOWN
+        db.close()
+
+        db = ClusterMetadataDB(db_path=path)  # reopening changes nothing further
+        assert "collectionstatus" in {
+            r[0] for r in db.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        db.close()

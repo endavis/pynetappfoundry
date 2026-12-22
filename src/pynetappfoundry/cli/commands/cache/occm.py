@@ -31,18 +31,35 @@ STATUS_COLUMNS = (
     "Cached at (oldest)",
     "Age (days)",
     "State",
+    "Completeness",
 )
 AGENTS_COLUMNS = ("Working environment", "Agents")
 
-# Raw status row: (agent, name, scope, discovery, mappings, records, cached_at, age, state)
+# Raw status row: (agent, name, scope, discovery, mappings, records, cached_at, age, state,
+# completeness)
 StatusRow = tuple[
-    str, str | None, str | None, str | None, int | None, int | None, str | None, int | None, str
+    str,
+    str | None,
+    str | None,
+    str | None,
+    int | None,
+    int | None,
+    str | None,
+    int | None,
+    str,
+    str | None,
 ]
 
 _STATE_MARKUP = {
     "Fresh": "[green]Fresh[/green]",
     "Stale": "[red]Stale[/red]",
     "Not collected": "[yellow]Not collected[/yellow]",
+}
+
+_COMPLETENESS_MARKUP = {
+    "complete": "[green]complete[/green]",
+    "incomplete": "[red]incomplete[/red]",
+    "unknown": "[yellow]unknown[/yellow]",
 }
 
 
@@ -141,7 +158,18 @@ def refresh(ctx: click.Context, scope: str | None) -> None:
             f"discovery failed: {escape(reason)}; its earlier cached inventory was kept."
         )
 
+    skipped_orgs = snapshot.inventory.skipped_organizations()
+    for org_scope, org_id, reason in skipped_orgs:
+        print_warning(
+            f"Organization '{escape(org_id)}' (scope {escape(org_scope or 'root')}) "
+            f"has item(s) that could not be read: {escape(reason)}; "
+            "its agents were not pruned."
+        )
+
     problems: list[str] = []
+    if skipped_orgs:
+        org_ids = ", ".join(org_id for _, org_id, _ in skipped_orgs)
+        problems.append(f"{len(skipped_orgs)} organization(s) with unreadable items: {org_ids}")
     if snapshot.failed_agents:
         problems.append(f"{len(snapshot.failed_agents)} failed agent(s)")
     if snapshot.failed_mappings:
@@ -152,7 +180,8 @@ def refresh(ctx: click.Context, scope: str | None) -> None:
     if problems:
         raise CliError(
             f"OCCM refresh finished with {'; '.join(problems)}; "
-            "earlier cached rows of the failed parts were kept."
+            "earlier cached rows of the failed parts were kept.",
+            stderr=True,
         )
     print_success(f"Refreshed {len(snapshot.agents)} agent(s).")
 
@@ -201,7 +230,18 @@ def status(ctx: click.Context, ttl: int, output: OutputSpec) -> None:
         if st is None:
             missing += 1
             rows.append(
-                (agent_id, name, scope, discovery_status, None, None, None, None, "Not collected")
+                (
+                    agent_id,
+                    name,
+                    scope,
+                    discovery_status,
+                    None,
+                    None,
+                    None,
+                    None,
+                    "Not collected",
+                    None,
+                )
             )
             return
         age = (now - st.oldest_cached_at).days
@@ -222,6 +262,7 @@ def status(ctx: click.Context, ttl: int, output: OutputSpec) -> None:
                 st.oldest_cached_at.isoformat(),
                 age,
                 state,
+                st.completeness.value,
             )
         )
 
@@ -245,7 +286,19 @@ def status(ctx: click.Context, ttl: int, output: OutputSpec) -> None:
     table.add_column("Cached at (oldest)")
     table.add_column("Age (days)", justify="right")
     table.add_column("State", justify="center")
-    for agent_id, name, scope, discovery_status, mappings, records, cached_at, age, state in rows:
+    table.add_column("Completeness", justify="center")
+    for (
+        agent_id,
+        name,
+        scope,
+        discovery_status,
+        mappings,
+        records,
+        cached_at,
+        age,
+        state,
+        completeness,
+    ) in rows:
         collected = state != "Not collected"
         table.add_row(
             escape(agent_id),
@@ -257,6 +310,7 @@ def status(ctx: click.Context, ttl: int, output: OutputSpec) -> None:
             cached_at[:19] if cached_at else "-",
             str(age) if collected else "-",
             _STATE_MARKUP[state],
+            "-" if completeness is None else _COMPLETENESS_MARKUP[completeness],
         )
 
     console.print()

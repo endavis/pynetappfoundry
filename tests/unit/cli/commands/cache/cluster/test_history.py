@@ -166,3 +166,64 @@ class TestListUnknownCluster:
         result = self._run(tmp_path, mock_db_class, 1, "gone")
         assert result.exit_code == 0
         assert "gone" in result.output
+
+
+class TestShowDiffUnconfirmed:
+    """A diff that shows an unconfirmed change exits 1 (#1353)."""
+
+    @staticmethod
+    def _invoke(tmp_path: Path, mock_db_class: MagicMock, *args: str) -> Any:
+        summary: list[dict[str, object]] = [
+            {"type": "added", "category": "nodes", "entity": "n1"},
+            {"type": "unconfirmed", "was": "removed", "category": "cloud", "entity": "cloud"},
+        ]
+        mock_db_class.return_value.get_change_by_id.return_value = {
+            "id": 9,
+            "cluster_name": "c1",
+            "changed_at": "2025-01-01T00:00:00",
+            "summary": summary,
+        }
+        return CliRunner().invoke(
+            nf,
+            ["-c", str(_config_dir(tmp_path)), "cache", "cluster", "history", "diff", "9", *args],
+        )
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
+    def test_table_lists_unconfirmed_and_exits_1(
+        self, mock_db_class: MagicMock, tmp_path: Path
+    ) -> None:
+        result = self._invoke(tmp_path, mock_db_class)
+        assert result.exit_code == 1
+        assert "Unconfirmed (1)" in result.output
+        assert "cloud: cloud (was removed; collection incomplete)" in result.output
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
+    def test_json_parses_on_stdout_and_exits_1(
+        self, mock_db_class: MagicMock, tmp_path: Path
+    ) -> None:
+        result = self._invoke(tmp_path, mock_db_class, "--format", "json")
+        assert result.exit_code == 1
+        assert json.loads(result.stdout)["changes"][1]["type"] == "unconfirmed"
+        assert "was removed" in result.stderr
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
+    def test_confirmed_diff_still_exits_0(self, mock_db_class: MagicMock, tmp_path: Path) -> None:
+        mock_db_class.return_value.get_change_by_id.return_value = {
+            "id": 9,
+            "cluster_name": "c1",
+            "changed_at": "2025-01-01T00:00:00",
+            "summary": [{"type": "added", "category": "nodes", "entity": "n1"}],
+        }
+        result = CliRunner().invoke(
+            nf,
+            ["-c", str(_config_dir(tmp_path)), "cache", "cluster", "history", "diff", "9"],
+        )
+        assert result.exit_code == 0
+
+    def test_brief_summary_counts_unconfirmed(self) -> None:
+        from pynetappfoundry.cli.commands.cache.cluster.history import _format_summary_brief
+
+        brief = _format_summary_brief(
+            [{"type": "added"}, {"type": "unconfirmed"}, {"type": "unconfirmed"}]
+        )
+        assert brief == "+1 ?2"

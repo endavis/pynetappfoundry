@@ -10,6 +10,7 @@ from typing import cast
 
 from pynetappfoundry.cache._collector_base import _CollectorState, logger
 from pynetappfoundry.cache._collector_cli import run_vm_instance_show
+from pynetappfoundry.cache.completeness import FetchProblem, problem_from_exception
 from pynetappfoundry.cache.fetchers import normalize_cli_key, parse_vm_instance_output
 from pynetappfoundry.cache.field_mapping import parse_cli_records
 from pynetappfoundry.cache.ontap.cloud.metadata.mapping import CLOUD_METADATA_MAPPING
@@ -44,27 +45,68 @@ class CloudPhaseMixin(_CollectorState):
         detection runs.  Both the sequential and parallel runners enforce
         this ordering.
 
+        Completeness (#1353): an on-prem cluster has no cloud rows and that is
+        a complete answer.  On a CVO cluster, no CLI client, a CLI failure or no
+        rows at all mean the cloud rows were not read (``cloud`` is recorded
+        unread, so the refresher keeps the previous rows), and a CVO node with
+        no row of its own makes the result incomplete.
+
         Returns:
             List of CloudMetadata objects, one per node.
         """
         nodes = self._results_cache.get("OntapNodeResponse", [])
-        if not nodes or not any(_is_cloud_node(n) for n in nodes):
+        cloud_nodes = [n for n in nodes if _is_cloud_node(n)]
+        if not cloud_nodes:
             logger.debug(
                 "%s Skipping cloud metadata: no CVO nodes detected",
                 self._log_prefix,
             )
+            self._record_status("cloud", [])
             return []
-        if self.cli_client:
-            try:
-                return self._collect_cloud_metadata_via_cli()
-            except Exception as e:
-                logger.error(
-                    "%s CLI_FAILURE: Cloud metadata - %s: %s",
-                    self._log_prefix,
-                    type(e).__name__,
-                    e,
-                )
-        return []
+        if not self.cli_client:
+            self._record_status(
+                "cloud",
+                [FetchProblem(mapping="CloudMetadata", reason="failed", detail="no CLI client")],
+                unread=True,
+            )
+            return []
+        try:
+            results = self._collect_cloud_metadata_via_cli()
+        except Exception as e:
+            logger.error(
+                "%s CLI_FAILURE: Cloud metadata - %s: %s",
+                self._log_prefix,
+                type(e).__name__,
+                e,
+            )
+            self._record_status("cloud", [problem_from_exception("CloudMetadata", e)], unread=True)
+            return []
+        if not results:
+            self._record_status(
+                "cloud",
+                [
+                    FetchProblem(
+                        mapping="CloudMetadata",
+                        reason="bad_response",
+                        detail="no cloud metadata in the CLI output",
+                    )
+                ],
+                unread=True,
+            )
+            return results
+        have = {cm.node for cm in results}
+        missing = [
+            FetchProblem(
+                mapping="CloudMetadata",
+                reason="missing_records",
+                parent=name,
+                detail="no cloud metadata for this node",
+            )
+            for name in (getattr(n, "name", "") for n in cloud_nodes)
+            if name and name not in have
+        ]
+        self._record_status("cloud", missing)
+        return results
 
     def _collect_cloud_metadata_via_cli(self) -> list[CloudMetadata]:
         """Collect cloud metadata using CLI.

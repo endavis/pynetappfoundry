@@ -122,7 +122,7 @@ annotated mappings from API specs, with per-field customization via TOML overlay
 The Rationale item "Ensures API/CLI parity" and the Context item "API/CLI parity gaps" describe an aim, not the code. `FieldMapping` and `TypeMapping` still have `cli_field`, `cli_transform` and `cli_command`, but only one mapping uses them.
 
 - 548 `mapping.py` files exist under `src/pynetappfoundry/`; 542 of them define a `TypeMapping`. Exactly one sets `cli_command`: `src/pynetappfoundry/cache/ontap/cloud/metadata/mapping.py` (`virtual-machine instance show`). All 19 `cli_field=` uses are in that file too.
-- Every other mapping is API-only. Collection is all-or-nothing with no CLI fallback (issue #237 above; [Field Mapping Framework Developer Guide](../development/field-mapping.md)).
+- Every other mapping is API-only. Collection is all-or-nothing with no CLI fallback (issue #237 above; [Field Mapping Framework Developer Guide](../development/field-mapping.md)), with the recorded exceptions of #1353: the optional cloud, mediator and refused-role fetches do not abort the collection, they keep the previous rows and mark their path `incomplete` (the refresh then exits 1), and a skipped parent or a response with no records list marks its path `incomplete` instead of only logging ([Cache System: Collection Phases](../reference/cache.md#collection-phases)).
 - The mapping fields stay because the cloud metadata mapping needs them and because `nf cache cluster inspect` prints the CLI command. They are not a parity mechanism: two sources do not produce one model from one definition.
 - CLI-only ONTAP data that has a private REST passthrough is collected through [ADR-0021](0021-collect-cli-only-ontap-data-through-the-private-cli-rest-passthrough.md), with `api_endpoint` set and no `cli_command`.
 
@@ -139,6 +139,7 @@ Read "both sources produce the same model" as "the framework can parse either so
 - Issue #216: refactor: migrate ClusterPeer to field mapping framework
 - Issue #214: refactor: migrate HAInfo to field mapping framework
 - Issue #237: refactor: all-or-nothing collection with no CLI fallback
+- Issue #1353: completeness carried with fetched data and one exit policy (the recorded exceptions to all-or-nothing)
 - Issue #447: refactor: simplify or remove FieldMapping after nested model migration
 - Issue #259: feat: generalize field mapping framework for multi-API data collection
 - Issue #209: refactor: migrate ClusterInfo to field mapping framework

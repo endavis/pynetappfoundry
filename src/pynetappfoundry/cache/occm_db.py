@@ -3,7 +3,9 @@
 A separate database file (``occm_cache.db``) from the ONTAP cache and the AIQUM
 cache.  It holds three tables:
 
-* ``occm_collections``: one row per ``(agent_id, mapping)`` with its ``cached_at``;
+* ``occm_collections``: one row per ``(agent_id, mapping)`` with its ``cached_at`` and, since
+  schema 2, whether the last collection read it completely (``complete``: 1, 0, or NULL for
+  a row written before the column existed, which reads UNKNOWN) and why not (``problem``);
 * ``occm_records``: the raw JSON records each agent returned, keyed by
   ``agent_id`` and the mapping's identifier (``record_key``);
 * ``occm_inventory``: what ``ConsoleDiscovery`` found (organizations, agents and
@@ -27,6 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from pynetappfoundry.cache._json_records import json_path
+from pynetappfoundry.cache.completeness import Completeness
 from pynetappfoundry.cache.occm_collector import OCCM_WORKING_ENVIRONMENT_MAPPINGS
 from pynetappfoundry.db.base import SQLiteDB
 from pynetappfoundry.models.console_types import (
@@ -65,6 +68,8 @@ class OccmAgentStatus:
         mapping_count: Number of mappings collected.
         record_count: Number of stored records.
         is_stale: Whether the oldest collection is older than the TTL.
+        completeness: INCOMPLETE when any mapping's last collection was short, else
+            UNKNOWN when any has no recorded completeness, else COMPLETE.
     """
 
     agent_id: str
@@ -75,6 +80,7 @@ class OccmAgentStatus:
     mapping_count: int
     record_count: int
     is_stale: bool
+    completeness: Completeness = Completeness.UNKNOWN
 
 
 class OccmCacheDB(SQLiteDB):
@@ -90,7 +96,7 @@ class OccmCacheDB(SQLiteDB):
         ValueError: If neither *db_path* nor *config* is provided.
     """
 
-    SCHEMA_VERSION: ClassVar[int] = 1
+    SCHEMA_VERSION: ClassVar[int] = 2
     REBUILDABLE: ClassVar[bool] = True
 
     @staticmethod
@@ -125,6 +131,8 @@ class OccmCacheDB(SQLiteDB):
                 scope TEXT,
                 organization_id TEXT,
                 cached_at TEXT NOT NULL,
+                complete INTEGER,
+                problem TEXT,
                 PRIMARY KEY (agent_id, mapping)
             )
         """)
@@ -151,6 +159,20 @@ class OccmCacheDB(SQLiteDB):
         self.conn.execute(f"CREATE INDEX idx_occm_records_map ON {_RECORDS}(agent_id, mapping)")
         self.conn.execute(f"CREATE INDEX idx_occm_records_key ON {_RECORDS}(mapping, record_key)")
 
+    def _upgrade_to_v2(self) -> None:
+        """Add the nullable ``complete`` and ``problem`` columns to ``occm_collections`` (#1353).
+
+        Existing rows keep their data and read UNKNOWN until the next refresh.  Idempotent:
+        the columns are added only when ``PRAGMA table_info`` does not list them.
+        """
+        existing = {
+            str(row["name"]) for row in self.conn.execute(f"PRAGMA table_info({_COLLECTIONS})")
+        }
+        if "complete" not in existing:
+            self.conn.execute(f"ALTER TABLE {_COLLECTIONS} ADD COLUMN complete INTEGER")
+        if "problem" not in existing:
+            self.conn.execute(f"ALTER TABLE {_COLLECTIONS} ADD COLUMN problem TEXT")
+
     def set(self, snapshot: OccmSnapshot) -> None:
         """Store *snapshot* in one transaction.
 
@@ -159,7 +181,13 @@ class OccmCacheDB(SQLiteDB):
         its rows.  When ``snapshot.scopes`` is set, only the inventory rows and
         the agents of those scopes are replaced and pruned; other scopes keep
         theirs.  The agents and working environments of an organization in
-        ``snapshot.failed_organizations`` keep their previous inventory rows.
+        ``snapshot.failed_organizations`` keep their previous inventory rows.  An
+        organization with a skipped malformed agent item was listed short: its stored
+        agents are not pruned.
+
+        Completeness (#1353): a collected mapping is stored complete; a failed mapping,
+        and every mapping of a failed agent, is marked incomplete with the reason on its
+        existing rows; a skipped (inactive) agent is left untouched.
         """
         from pynetappfoundry.cache._registry import model_registry
 
@@ -181,6 +209,17 @@ class OccmCacheDB(SQLiteDB):
                 ).fetchall()
             )
         discovered |= {str(r["object_id"]) for r in kept if r["kind"] == _AGENT}
+        # An organization listed short (a malformed agent item was skipped) may hide an agent
+        # that is still there: do not prune the agents stored under it.
+        for short_scope, short_org, _items in snapshot.inventory.skipped_organizations():
+            discovered |= {
+                str(r["agent_id"])
+                for r in self.conn.execute(
+                    f"SELECT DISTINCT agent_id FROM {_COLLECTIONS} "
+                    "WHERE scope IS ? AND organization_id = ?",
+                    (short_scope, short_org),
+                )
+            }
         with self.conn:
             if snapshot.scopes is None:
                 self.conn.execute(f"DELETE FROM {_INVENTORY}")
@@ -268,11 +307,11 @@ class OccmCacheDB(SQLiteDB):
                     )
                     self.conn.execute(
                         f"INSERT INTO {_COLLECTIONS} "
-                        "(agent_id, mapping, scope, organization_id, cached_at) "
-                        "VALUES (?, ?, ?, ?, ?) "
+                        "(agent_id, mapping, scope, organization_id, cached_at, complete, problem) "
+                        "VALUES (?, ?, ?, ?, ?, 1, NULL) "
                         "ON CONFLICT(agent_id, mapping) DO UPDATE SET "
                         "scope = excluded.scope, organization_id = excluded.organization_id, "
-                        "cached_at = excluded.cached_at",
+                        "cached_at = excluded.cached_at, complete = 1, problem = NULL",
                         (
                             agent_snapshot.agent_id,
                             mapping_name,
@@ -281,6 +320,23 @@ class OccmCacheDB(SQLiteDB):
                             agent_cached_at,
                         ),
                     )
+            for failed_agent_id, failed_mapping in snapshot.failed_mappings:
+                self.conn.execute(
+                    f"UPDATE {_COLLECTIONS} SET complete = 0, problem = ? "
+                    "WHERE agent_id = ? AND mapping = ?",
+                    (
+                        snapshot.mapping_errors.get(
+                            (failed_agent_id, failed_mapping), "mapping failed"
+                        ),
+                        failed_agent_id,
+                        failed_mapping,
+                    ),
+                )
+            for failed_agent_id in snapshot.failed_agents:
+                self.conn.execute(
+                    f"UPDATE {_COLLECTIONS} SET complete = 0, problem = ? WHERE agent_id = ?",
+                    ("agent collection failed", failed_agent_id),
+                )
 
     def _agents_in_scopes(self, scopes: tuple[str | None, ...]) -> list[str]:
         """Return the ids of the collected agents whose scope is in *scopes*."""
@@ -421,6 +477,23 @@ class OccmCacheDB(SQLiteDB):
         ).fetchone()
         return row is not None
 
+    def collection_state(self, agent_id: str, mapping: str) -> tuple[Completeness, str | None]:
+        """Return how completely *mapping* was last collected for *agent_id*, and why not.
+
+        A mapping never collected, or collected before schema 2 recorded completeness,
+        is :attr:`Completeness.UNKNOWN`.  The second item is the stored reason of an
+        incomplete mapping (the exception type and field names, never values).
+        """
+        row = self.conn.execute(
+            f"SELECT complete, problem FROM {_COLLECTIONS} WHERE agent_id = ? AND mapping = ?",
+            (agent_id, mapping),
+        ).fetchone()
+        if row is None or row["complete"] is None:
+            return Completeness.UNKNOWN, None
+        if row["complete"]:
+            return Completeness.COMPLETE, None
+        return Completeness.INCOMPLETE, row["problem"]
+
     def is_stale(self, agent_id: str, ttl_days: int = 30) -> bool | None:
         """Return whether *agent_id*'s oldest collection is older than *ttl_days*.
 
@@ -449,13 +522,20 @@ class OccmCacheDB(SQLiteDB):
         }
         rows = self.conn.execute(
             f"SELECT agent_id, MIN(scope) AS scope, MIN(organization_id) AS organization_id, "
-            f"MIN(cached_at) AS oldest, MAX(cached_at) AS newest, COUNT(*) AS mappings "
+            f"MIN(cached_at) AS oldest, MAX(cached_at) AS newest, COUNT(*) AS mappings, "
+            f"COUNT(complete) AS known, SUM(complete = 0) AS bad "
             f"FROM {_COLLECTIONS} GROUP BY agent_id ORDER BY agent_id"
         )
         now = datetime.now(UTC)
         result: list[OccmAgentStatus] = []
         for row in rows:
             oldest = datetime.fromisoformat(row["oldest"])
+            if row["bad"]:
+                completeness = Completeness.INCOMPLETE
+            elif row["known"] < row["mappings"]:
+                completeness = Completeness.UNKNOWN
+            else:
+                completeness = Completeness.COMPLETE
             result.append(
                 OccmAgentStatus(
                     agent_id=str(row["agent_id"]),
@@ -466,6 +546,7 @@ class OccmCacheDB(SQLiteDB):
                     mapping_count=int(row["mappings"]),
                     record_count=counts.get(str(row["agent_id"]), 0),
                     is_stale=now - oldest > timedelta(days=ttl_days),
+                    completeness=completeness,
                 )
             )
         return result

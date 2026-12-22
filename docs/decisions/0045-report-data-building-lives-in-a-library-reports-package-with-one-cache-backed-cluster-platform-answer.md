@@ -29,12 +29,14 @@ Each report decided cloud versus on-prem, HA and the license type on its own, wi
 - `nf licenses savings` License Type values change from `Standard` to `ONTAP BYOL` and from `Cloud Capacity` to `ONTAP Cloud Capacity`.
 - A multi-node cluster is HA whatever its first node reports for storage failover.
 - A cluster with no cached traits record but CVO-looking nodes counts as cloud in the html and inventory reports.
+- Completeness (#1353): the library reports what it could not read or know to be complete as plain data (`HtmlClusterRecord.problems`, `CloudDetails.problems`, `build_inventory_rows(..., problems=, failed=)`), so one unreadable cluster no longer stops the inventory report; it imports nothing from `cli`. The commands write the file, add an `Incomplete clusters` section or sheet (and `Missing clusters` for the inventory) only when needed, then end through `finish_run`, so the report is written and the exit code is 1.
 
 ## Related Issues
 
 - Issue #945: move report data-building out of reports/ rendering (#904 part 6)
 - Issue #904: layering refactor
 - Issue #1305: December 2026 code audit
+- Issue #1353: completeness carried with fetched data and one exit policy (report problems and the exit code)
 
 ## Related Documentation
 

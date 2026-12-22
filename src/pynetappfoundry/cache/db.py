@@ -7,6 +7,13 @@ fingerprint of the generated DDL is stored, so a model change is reconciled on t
 next open even without a ``SCHEMA_VERSION`` bump.  Only the hand-written envelope
 table and the first steps keep explicit migrations.
 
+Completeness (#1353): the ``collectionstatus`` table is generated from
+``CachedClusterMetadata.collection_status`` like every other model table, so an
+existing database gets it from ``_reconcile_schema`` with no hand-written step
+and no ``SCHEMA_VERSION`` bump.  Rows that predate it have no status; a path
+with none reads ``UNKNOWN`` (:meth:`ClusterMetadataDB.completeness`), never
+complete.
+
 Previous versions:
 - v14: reconcile generated tables with the models; v5-v13 became no-op steps.
 - v4: dropped and recreated all per-model tables for nested-model columns
@@ -23,6 +30,7 @@ import hashlib
 import json
 import re
 import sqlite3
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -46,6 +54,7 @@ from pynetappfoundry.utils.dict_path import get_dotted_attr, set_nested_value
 if TYPE_CHECKING:
     from pynetappfoundry.cache._lazy import LazyClusterMetadata
     from pynetappfoundry.cache._metadata import CachedClusterMetadata
+    from pynetappfoundry.cache.completeness import CollectionGap, Completeness
     from pynetappfoundry.core.config import Config
 
 # Pattern for valid cluster names: alphanumeric, underscores, hyphens
@@ -912,9 +921,71 @@ class ClusterMetadataDB(SQLiteDB):
                     "cache_version": cluster["cache_version"],
                     "age_days": age.days,
                     "is_stale": age.days > ttl_days,
+                    "completeness": self._cluster_completeness(cluster["cluster_name"]).value,
                 }
             )
         return result
+
+    # ------------------------------------------------------------------
+    # Completeness (#1353)
+    # ------------------------------------------------------------------
+
+    def _statuses(self, cluster_name: str) -> list[Any]:
+        """Return the stored ``CollectionStatus`` rows of *cluster_name*."""
+        from pynetappfoundry.cache.completeness import COLLECTION_STATUS_PATH
+
+        spec = self._registry[COLLECTION_STATUS_PATH]
+        rows = self.conn.execute(
+            f"SELECT * FROM {spec.table_name} WHERE cluster_name = ?", (cluster_name,)
+        ).fetchall()
+        strip = _row_strip_keys(spec.model_class)
+        return [
+            _row_to_model({k: v for k, v in dict(row).items() if k not in strip}, spec.model_class)
+            for row in rows
+        ]
+
+    def completeness(self, cluster_name: str, path: str) -> Completeness:
+        """Return whether *path* of *cluster_name* is known to hold everything.
+
+        A path with no stored status (a cache written before completeness was
+        recorded, or a path the refresh never recorded) is UNKNOWN, never complete.
+
+        Raises:
+            ValueError: If cluster_name is invalid.
+        """
+        from pynetappfoundry.cache.completeness import Completeness
+
+        _validate_cluster_name(cluster_name)
+        for status in self._statuses(cluster_name):
+            if status.metadata_path == path:
+                return Completeness(status.completeness)
+        return Completeness.UNKNOWN
+
+    def collection_gaps(self, cluster_name: str, paths: Iterable[str]) -> list[CollectionGap]:
+        """Return the gaps among *paths*: every one not known to be complete.
+
+        Raises:
+            ValueError: If cluster_name is invalid.
+        """
+        from pynetappfoundry.cache.completeness import gaps_for
+
+        _validate_cluster_name(cluster_name)
+        return gaps_for(cluster_name, self._statuses(cluster_name), paths)
+
+    def _cluster_completeness(self, cluster_name: str) -> Completeness:
+        """Return the worst completeness across every data path of a cluster."""
+        from pynetappfoundry.cache.completeness import (
+            COLLECTION_STATUS_PATH,
+            Completeness,
+            worst,
+        )
+
+        by_path = {s.metadata_path: s.completeness for s in self._statuses(cluster_name)}
+        return worst(
+            by_path.get(path, Completeness.UNKNOWN)
+            for path in self._registry
+            if path != COLLECTION_STATUS_PATH
+        )
 
     # ------------------------------------------------------------------
     # New public methods

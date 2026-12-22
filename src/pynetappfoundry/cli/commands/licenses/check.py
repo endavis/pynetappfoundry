@@ -9,7 +9,7 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.errors import EXIT_FAILED, CliError
 from pynetappfoundry.cli.options import cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 from pynetappfoundry.cli.utils import print_error, print_info, print_warning
@@ -127,7 +127,12 @@ def check(
     if email_error is not None:
         problems.append("the notification email was not sent")
     if problems:
-        raise CliError(f"License check incomplete: {'; '.join(problems)}", exc=email_error)
+        raise CliError(
+            f"License check incomplete: {'; '.join(problems)}",
+            exit_code=EXIT_FAILED,
+            exc=email_error,
+            stderr=True,
+        )
 
 
 def _check_cluster_licenses(

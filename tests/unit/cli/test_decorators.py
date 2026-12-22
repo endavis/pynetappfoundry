@@ -74,7 +74,7 @@ class TestWithConfigScriptName:
         cli = self._make_cli()
         result = runner.invoke(cli, ["licenses", "get", "--all"])
 
-        assert result.exit_code == 0
+        assert result.exit_code == 2  # no cluster resolves: nothing selected
         assert mock_config.script_name == "licenses_get"
 
     @patch("pynetappfoundry.cli.decorators.Config")
@@ -94,7 +94,7 @@ class TestWithConfigScriptName:
         cli = self._make_cli()
         result = runner.invoke(cli, ["events", "get", "--all"])
 
-        assert result.exit_code == 0
+        assert result.exit_code == 2  # no cluster resolves: nothing selected
         assert mock_config.script_name == "events_get"
 
 
@@ -138,7 +138,7 @@ class TestWithConfigLiveFlag:
         runner = CliRunner()
         result = runner.invoke(self._make_cli(), ["cmd", "--all", "--live"])
 
-        assert result.exit_code == 0
+        assert result.exit_code == 2  # no cluster resolves: nothing selected
         assert captured.get("no_cache") is True
 
     @patch("pynetappfoundry.cli.decorators.Config")
@@ -158,7 +158,7 @@ class TestWithConfigLiveFlag:
         runner = CliRunner()
         result = runner.invoke(self._make_cli(), ["cmd", "--all"])
 
-        assert result.exit_code == 0
+        assert result.exit_code == 2  # no cluster resolves: nothing selected
         assert captured.get("no_cache") is False
 
 

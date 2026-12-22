@@ -15,6 +15,7 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
+from pynetappfoundry.cli.errors import finish_run, incomplete_error
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_info, print_success
 from pynetappfoundry.core.config import Config
@@ -88,6 +89,9 @@ class InventoryReport:
         self.clusters = clusters
         self.cloud_source = cloud_source
         self.rows: list[list[Any]] = []
+        # Not known to be complete / unreadable (#1353); filled by build().
+        self.problems: dict[str, list[str]] = {}
+        self.failed: list[str] = []
         self.ui_base_url: str = str(
             config.get_setting("consoleapi", "general", "ui_base_url", default=CONSOLE_UI_BASE_URL)
         )
@@ -99,6 +103,8 @@ class InventoryReport:
             self.clusters,
             cloud_source=self.cloud_source,
             data_source_factory=DataSource,
+            problems=self.problems,
+            failed=self.failed,
         )
 
     def save(self, path: str | Path) -> None:
@@ -146,6 +152,18 @@ class InventoryReport:
                         continue
                     value = display
                 ws.write(row_idx, col, value, body_wrap if wrap else body_fmt)
+
+        incomplete = {n: r for n, r in self.problems.items() if n not in self.failed}
+        if incomplete:
+            extra = wb.add_sheet("Incomplete clusters")
+            extra.append(["Cluster", "Not known to be complete"], header_fmt)
+            for name, reasons in incomplete.items():
+                extra.append([name, "; ".join(reasons)])
+        if self.failed:
+            missing = wb.add_sheet("Missing clusters")
+            missing.append(["Cluster", "Reason"], header_fmt)
+            for name in self.failed:
+                missing.append([name, "; ".join(self.problems.get(name, []))])
         wb.close()
 
 
@@ -162,9 +180,6 @@ def inventory(
     containing identity, network, cloud, node, and licensing columns.
     Matches the Storage Devices inventory spreadsheet layout.
     """
-    if not clusters:
-        raise click.ClickException("No clusters found matching the filter criteria")
-
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     filename = config.output_dir / f"inventory_{timestamp}.xlsx"
 
@@ -173,6 +188,16 @@ def inventory(
     with ReportCloudSource.from_config(config) as source:
         report = InventoryReport(config, clusters, cloud_source=source)
         report.build()
+    if report.failed and len(report.failed) == len(clusters):
+        raise incomplete_error("Inventory report", report.failed, total=len(clusters))
     report.save(filename)
 
     print_success(f"Report saved to {filename}")
+    finish_run(
+        "Inventory report",
+        failed=report.failed,
+        incomplete=[
+            f"{n}: {'; '.join(r)}" for n, r in report.problems.items() if n not in report.failed
+        ],
+        total=len(clusters),
+    )

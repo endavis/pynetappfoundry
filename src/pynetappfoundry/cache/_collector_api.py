@@ -8,6 +8,7 @@ relationships, protocols) fan their per-model fetches out through
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
 from functools import partial
@@ -26,7 +27,17 @@ from pynetappfoundry.cache._collector_runner import (
     run_tasks,
 )
 from pynetappfoundry.cache._metadata import RelationshipsInfo
-from pynetappfoundry.cache.fetchers import _resolve_parent_ids, is_vanished_parent
+from pynetappfoundry.cache.completeness import (
+    FetchProblem,
+    problem_from_exception,
+    request_path,
+)
+from pynetappfoundry.cache.fetchers import (
+    _check_records,
+    _parent_label,
+    _resolve_parent_ids,
+    is_vanished_parent,
+)
 from pynetappfoundry.cache.fetchers import fetch as _fetch
 from pynetappfoundry.cache.field_mapping import TypeMapping
 from pynetappfoundry.cache.field_mapping import (
@@ -91,6 +102,22 @@ _OPTIONAL_MODELS: frozenset[type[BaseModel]] = frozenset({OntapCloudTarget, Onta
 _PERMISSION_STATUSES = frozenset({401, 403})
 # ONTAP error code "User is not authorized for this operation" (documented with HTTP 400).
 _PERMISSION_ERROR_CODES = frozenset({"6691623"})
+
+
+def _model_path(model_class: type[BaseModel]) -> str | None:
+    """Return the cache path a model class is stored under, or ``None`` when it has none."""
+    return _model_paths().get(model_class)
+
+
+@functools.cache
+def _model_paths() -> dict[type[BaseModel], str]:
+    """Map each cached model class to its cache path (first path wins)."""
+    from pynetappfoundry.cache.db_schema import _ensure_registry
+
+    paths: dict[type[BaseModel], str] = {}
+    for path, spec in _ensure_registry().items():
+        paths.setdefault(spec.model_class, path)
+    return paths
 
 
 def _http_status(error: Exception) -> int | None:
@@ -212,8 +239,13 @@ class ApiPhasesMixin(_CollectorState):
         the existing parallelism). Always supplies the collector's
         shared ``_results_cache`` so that post-collection hooks can
         short-circuit cross-model dependencies.
+
+        A fetch that returns passes a problem sink to ``fetch()`` and records the
+        model's cache path as complete or incomplete from what it reported (#1353).
+        A fetch that raises records nothing here: the caller decides what that means.
         """
-        return _fetch(
+        problems: list[FetchProblem] = []
+        result = _fetch(
             model_class,
             cluster=self._cluster_name,
             config=None,
@@ -221,7 +253,12 @@ class ApiPhasesMixin(_CollectorState):
             cli_client=self.cli_client,
             results_cache=self._results_cache,
             log_prefix=self._log_prefix,
+            problems=problems,
         )
+        path = _model_path(model_class)
+        if path is not None:
+            self._record_status(path, problems)
+        return result
 
     def _collect_parameterized(
         self,
@@ -236,6 +273,10 @@ class ApiPhasesMixin(_CollectorState):
         Args:
             mapping: Child TypeMapping (must have parent_mapping and parent_id_field set).
             parent_objects: List of already-collected parent model instances.
+
+        The mapping's cache path is recorded complete, or incomplete when a parent
+        was skipped or a response had no records list (#1353); a parent that
+        vanished (HTTP 404) is reported but does not make it incomplete.
 
         Returns:
             Aggregated list of child model instances across all parents.
@@ -252,6 +293,7 @@ class ApiPhasesMixin(_CollectorState):
                 f"{mapping.name}: parent_id_field must be set for parameterized collection"
             )
 
+        problems: list[FetchProblem] = []
         aggregated: list[BaseModel] = []
         for parent in parent_objects:
             values, missing = _resolve_parent_ids(mapping, parent)
@@ -264,12 +306,22 @@ class ApiPhasesMixin(_CollectorState):
                     parent_name,
                     missing,
                 )
+                problems.append(
+                    FetchProblem(
+                        mapping=mapping.name,
+                        reason="skipped_parent",
+                        request=request_path(mapping.api_endpoint),
+                        parent=_parent_label(parent),
+                        detail=f"parent has no '{missing}'",
+                    )
+                )
                 continue
 
             # A value that cannot be used in a path (empty, "." or "..") raises.
             url = mapping.build_parameterized_url(values[0] if len(values) == 1 else values)
             try:
                 response = self._cached_api_call(url)
+                _check_records(mapping, response, url, problems)
                 children = parse_api_response(
                     mapping, response, self._log_prefix, self._log_missing_fields
                 )
@@ -284,7 +336,19 @@ class ApiPhasesMixin(_CollectorState):
                     getattr(parent, "name", repr(parent)),
                     e,
                 )
+                problems.append(
+                    FetchProblem(
+                        mapping=mapping.name,
+                        reason="parent_gone",
+                        request=request_path(url),
+                        parent=_parent_label(parent),
+                        detail="HTTP 404",
+                    )
+                )
 
+        path = _model_path(mapping.model_class)
+        if path is not None:
+            self._record_status(path, problems)
         return aggregated
 
     def _api_phase(self, label: str, via: Callable[[], _T]) -> _T:
@@ -371,7 +435,10 @@ class ApiPhasesMixin(_CollectorState):
 
         # Nodes first: fills _results_cache so fetch() does not fetch them again.
         self._collect_nodes_via_api()
-        return cast(ClusterTraits, self._fetch_model(ClusterTraits))
+        traits = cast(ClusterTraits, self._fetch_model(ClusterTraits))
+        # Derived from the nodes: short nodes make the traits unconfirmed too.
+        self._merge_status("cluster_traits", "nodes")
+        return traits
 
     def collect_nodes(self) -> list[OntapNodeResponse]:
         """Collect node information (API-only).
@@ -453,6 +520,17 @@ class ApiPhasesMixin(_CollectorState):
             len(ipspace_response.get("records", [])),
         )
         ipspaces = [r.get("name", "") for r in ipspace_response.get("records", [])]
+        ipspace_problems: list[FetchProblem] = []
+        if "records" not in ipspace_response:
+            ipspace_problems.append(
+                FetchProblem(
+                    mapping="NetworkInfo",
+                    reason="missing_records",
+                    request=request_path(ipspace_url),
+                    detail="no 'records' in the response",
+                )
+            )
+        self._record_status("network", ipspace_problems)
 
         return NetworkInfo(
             ip_interfaces=cast(list[OntapIpInterface], results["ip_interfaces"]),
@@ -527,6 +605,7 @@ class ApiPhasesMixin(_CollectorState):
                     logger.debug(
                         "%s %s endpoint not available (HTTP 404): %s", self._log_prefix, key, e
                     )
+                    self._record_status(f"storage.{key}", [])
                     return []
                 if _is_permission_error(e):
                     logger.warning(
@@ -537,6 +616,11 @@ class ApiPhasesMixin(_CollectorState):
                         e,
                     )
                     self.restricted_fields.append(f"storage.{key}")
+                    self._record_status(
+                        f"storage.{key}",
+                        [problem_from_exception(model_class.__name__, e, reason="not_permitted")],
+                        unread=True,
+                    )
                     return []
                 raise
 
@@ -613,6 +697,15 @@ class ApiPhasesMixin(_CollectorState):
                 return parsed[0]
         except Exception as e:
             logger.debug("%s Mediator endpoint not available: %s", self._log_prefix, e)
+            if _http_status(e) == 404:
+                self._record_status("mediator", [])
+            else:
+                # Not "no mediator": the answer is unknown, so the previous row stays.
+                self._record_status(
+                    "mediator",
+                    [problem_from_exception("OntapMediatorResponse", e)],
+                    unread=True,
+                )
 
         return OntapMediatorResponse()
 
@@ -685,10 +778,13 @@ class ApiPhasesMixin(_CollectorState):
         """
         if not self.api_client:
             return []
-        return cast(
+        users = cast(
             list[OntapTopMetricsSvmUser],
             self._collect_parameterized(ONTAPTOPMETRICSSVMUSER_MAPPING, svms),
         )
+        # Per-SVM results of a short SVM list are short too.
+        self._merge_status("storage.svm_top_metrics_users", "storage.svms")
+        return users
 
     # -------------------------------------------------------------------------
     # Protocols

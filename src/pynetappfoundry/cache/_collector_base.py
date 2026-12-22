@@ -14,7 +14,10 @@ from concurrent.futures import Future
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from pynetappfoundry.cache._collector_cli import SshPreconnect
+    from pynetappfoundry.cache.completeness import CollectionStatus, FetchProblem
     from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
     from pynetappfoundry.clients.ontap.cli import ONTAPCLI
 
@@ -38,6 +41,48 @@ class _CollectorState:
     _results_cache: dict[str, Any]
     _ssh_preconnect: SshPreconnect | None
     restricted_fields: list[str]
+    # Completeness per cache path for the current run (#1353), and the paths that
+    # were not read at all, for which the refresher keeps the previous rows.
+    _statuses: dict[str, CollectionStatus]
+    unread_paths: list[str]
+
+    def _record_status(
+        self, path: str, problems: Iterable[FetchProblem], *, unread: bool = False
+    ) -> None:
+        """Record what the fetch of cache *path* reported.
+
+        Args:
+            path: Cache path (``CachedClusterMetadata`` dotted path).
+            problems: Problems the fetch reported; empty means complete.
+            unread: True when the path was not read at all, so any rows
+                collected for it are a placeholder, not an answer.
+        """
+        from pynetappfoundry.cache.completeness import CollectionStatus
+
+        status = CollectionStatus.from_problems(path, problems, unread=unread)
+        with self._cache_lock:
+            self._statuses[path] = status
+            if unread and path not in self.unread_paths:
+                self.unread_paths.append(path)
+
+    def _merge_status(self, path: str, source: str) -> None:
+        """Make *path* at least as incomplete as the path *source* it is derived from."""
+        from pynetappfoundry.cache.completeness import Completeness
+
+        with self._cache_lock:
+            derived = self._statuses.get(path)
+            origin = self._statuses.get(source)
+            if derived is None or origin is None:
+                return
+            if origin.completeness is Completeness.COMPLETE:
+                return
+            self._statuses[path] = derived.model_copy(
+                update={
+                    "state": Completeness.INCOMPLETE.value,
+                    "truncated": derived.truncated or origin.truncated,
+                    "problems": [*derived.problems, *origin.problems],
+                }
+            )
 
     @property
     def _log_prefix(self) -> str:

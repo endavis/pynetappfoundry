@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 from pydantic import BaseModel
 
+from pynetappfoundry.cache.completeness import FetchProblem, request_path
 from pynetappfoundry.cache.field_mapping import parse_api_record
 from pynetappfoundry.clients.dii.api import extract_envelope_records
 from pynetappfoundry.data._path_params import caller_path_params as _caller_path_params
@@ -42,11 +43,15 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
 
-def _records_at_path(mapping: TypeMapping, response: dict[str, Any]) -> list[Any]:
+def _records_at_path(
+    mapping: TypeMapping,
+    response: dict[str, Any],
+    problems: list[FetchProblem] | None = None,
+) -> list[Any]:
     """Return the records at ``mapping.records_path`` in *response*.
 
     Logs a warning and returns ``[]`` when the path is missing or does not
-    resolve to a list.
+    resolve to a list; a *problems* sink also gets an entry (#1353).
     """
     try:
         value = get_nested_value(response, mapping.records_path)
@@ -57,6 +62,15 @@ def _records_at_path(mapping: TypeMapping, response: dict[str, Any]) -> list[Any
             mapping.records_path,
             exc.reason,
         )
+        if problems is not None:
+            problems.append(
+                FetchProblem(
+                    mapping=mapping.name,
+                    reason="missing_records",
+                    request=request_path(mapping.api_endpoint),
+                    detail=f"no '{mapping.records_path}' in the response",
+                )
+            )
         return []
     if not isinstance(value, list):
         logger.warning(
@@ -65,12 +79,26 @@ def _records_at_path(mapping: TypeMapping, response: dict[str, Any]) -> list[Any
             mapping.records_path,
             type(value).__name__,
         )
+        if problems is not None:
+            problems.append(
+                FetchProblem(
+                    mapping=mapping.name,
+                    reason="bad_response",
+                    request=request_path(mapping.api_endpoint),
+                    detail=f"'{mapping.records_path}' is {type(value).__name__}, expected list",
+                )
+            )
         return []
     return value
 
 
-def _records_from_response(mapping: TypeMapping, response: Any) -> list[Any]:
-    """Extract the record list from a ``get_all_pages`` *response* (ADR-0015)."""
+def _records_from_response(
+    mapping: TypeMapping, response: Any, problems: list[FetchProblem] | None = None
+) -> list[Any]:
+    """Extract the record list from a ``get_all_pages`` *response* (ADR-0015).
+
+    A *problems* sink learns of a response that did not hold the records (#1353).
+    """
     if isinstance(response, list):
         return response
     if response is None:
@@ -78,7 +106,7 @@ def _records_from_response(mapping: TypeMapping, response: Any) -> list[Any]:
     if isinstance(response, dict) and mapping.response_shape == "singleton":
         return [response]
     if isinstance(response, dict) and mapping.records_path:
-        return _records_at_path(mapping, response)
+        return _records_at_path(mapping, response, problems)
     if (envelope := extract_envelope_records(response)) is not None:
         return envelope
     # Unexpected shape -- treat as empty.
@@ -87,6 +115,15 @@ def _records_from_response(mapping: TypeMapping, response: Any) -> list[Any]:
         mapping.name,
         type(response).__name__,
     )
+    if problems is not None:
+        problems.append(
+            FetchProblem(
+                mapping=mapping.name,
+                reason="bad_response",
+                request=request_path(mapping.api_endpoint),
+                detail=f"unexpected response type {type(response).__name__}",
+            )
+        )
     return []
 
 
@@ -203,7 +240,10 @@ class DiiBackend(Backend):
                 path_params=encoded,
             )
             return self._parse_records(
-                model_class, mapping, decision, _records_from_response(mapping, direct_response)
+                model_class,
+                mapping,
+                decision,
+                _records_from_response(mapping, direct_response, self._problems),
             )
         if placeholders and not mapping.parent_mapping:
             names = ", ".join("{" + p + "}" for p in placeholders)
@@ -222,7 +262,10 @@ class DiiBackend(Backend):
         query_params: dict[str, Any] = dict(filters) if filters else {}
         response = client.get_all_pages(mapping.api_endpoint, query_params=query_params)
         return self._parse_records(
-            model_class, mapping, decision, _records_from_response(mapping, response)
+            model_class,
+            mapping,
+            decision,
+            _records_from_response(mapping, response, self._problems),
         )
 
     @staticmethod
@@ -276,7 +319,7 @@ class DiiBackend(Backend):
             response = client.get_all_pages(
                 mapping.api_endpoint, query_params=query_params, path_params=path_params
             )
-            return _records_from_response(mapping, response)
+            return _records_from_response(mapping, response, self._problems)
 
         records = fetch_per_parent(
             mapping,
@@ -284,5 +327,6 @@ class DiiBackend(Backend):
             query_parents=query_parents,
             fetch_child=fetch_child,
             log_prefix=f"DiiBackend<{mapping.name}>",
+            problems=self._problems,
         )
         return self._parse_records(model_class, mapping, decision, records)

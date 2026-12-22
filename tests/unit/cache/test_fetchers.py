@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -10,8 +10,10 @@ import requests
 from pydantic import BaseModel
 
 from pynetappfoundry.cache._registry import model_registry
+from pynetappfoundry.cache.completeness import FetchProblem
 from pynetappfoundry.cache.fetchers import (
     fetch,
+    iter_parent_urls,
     normalize_cli_key,
     parse_vm_instance_output,
 )
@@ -1390,3 +1392,114 @@ class TestFetchParameterizedFailures:
         assert [r.message for r in caplog.records if "CHILD_" in r.message] == [
             "[t] CHILD_PARENT_GONE: FailureChild for parent p1 - gone"
         ]
+
+
+class TestFetchProblemSink:
+    """fetch() reports what it could not read to an optional ``problems`` sink (#1353)."""
+
+    def setup_method(self) -> None:
+        model_registry.register_mapping("ParentParam", _PARENT_PARAM_MAPPING)
+        model_registry.register_mapping("ChildParam", _CHILD_PARAM_MAPPING)
+        for m in _ALL_975:
+            model_registry.register_mapping(m.name, m)
+
+    def teardown_method(self) -> None:
+        for name, cls in (("ParentParam", _ParentParam), ("ChildParam", _ChildParam)):
+            model_registry._mappings.pop(name, None)
+            model_registry._mappings_by_class.pop(cls, None)
+        for m in _ALL_975:
+            model_registry._mappings.pop(m.name, None)
+            model_registry._mappings_by_class.pop(m.model_class, None)
+
+    @staticmethod
+    def _client(responses: dict[str, Any]) -> MagicMock:
+        client = MagicMock()
+        client.get_all_records = MagicMock(side_effect=lambda url, **kw: responses[url])
+        return client
+
+    def test_parent_without_id_is_reported(self) -> None:
+        problems: list[FetchProblem] = []
+        client = self._client({"/parents/uuid-2/children?fields=*": {"records": [{"name": "c"}]}})
+        result = fetch(
+            _ChildParam,
+            cluster="c",
+            config=None,
+            api_client=client,
+            results_cache={
+                "ParentParam": [
+                    _ParentParam(name="no-id", uuid=""),
+                    _ParentParam(name="p2", uuid="uuid-2"),
+                ]
+            },
+            problems=problems,
+        )
+        assert isinstance(result, list)
+        assert [c.name for c in result] == ["c"]
+        [problem] = problems
+        assert problem.reason == "skipped_parent"
+        assert problem.mapping == "ChildParam"
+        assert problem.parent == "no-id"
+        assert problem.request == "/parents/{parent.uuid}/children"
+        assert problem.affects_completeness is True
+
+    def test_vanished_parent_is_reported_but_not_incomplete(self) -> None:
+        client = MagicMock()
+        client.get_all_records = MagicMock(side_effect=_status_error(404, "secret body text"))
+        problems: list[FetchProblem] = []
+        result = fetch(
+            _ChildParam,
+            cluster="c",
+            config=None,
+            api_client=client,
+            results_cache={"ParentParam": [_ParentParam(name="p1", uuid="uuid-1")]},
+            problems=problems,
+        )
+        assert result == []
+        [problem] = problems
+        assert problem.reason == "parent_gone"
+        assert problem.affects_completeness is False
+        assert problem.request == "/parents/uuid-1/children"
+        assert "secret body text" not in repr(problem)
+
+    def test_problem_in_parent_fetch_reaches_the_sink(self) -> None:
+        """A parent fetched on demand reports into the child's sink."""
+        client = self._client({"/gps?fields=*": {"records": [{"name": "g", "id": ""}]}})
+        problems: list[FetchProblem] = []
+        result = fetch(
+            _Leaf,
+            cluster="c",
+            config=None,
+            api_client=client,
+            results_cache={},
+            problems=problems,
+        )
+        assert result == []
+        assert [(p.mapping, p.reason) for p in problems] == [("Mid975", "skipped_parent")]
+
+    def test_flat_response_without_records_is_reported(self) -> None:
+        client = self._client({"/parents?fields=*": {"num_records": 0}})
+        problems: list[FetchProblem] = []
+        result = fetch(_ParentParam, cluster="c", config=None, api_client=client, problems=problems)
+        assert result == []
+        [problem] = problems
+        assert problem.reason == "missing_records"
+        assert problem.request == "/parents"
+
+    def test_empty_records_list_is_not_a_problem(self) -> None:
+        client = self._client({"/parents?fields=*": {"records": [], "num_records": 0}})
+        problems: list[FetchProblem] = []
+        fetch(_ParentParam, cluster="c", config=None, api_client=client, problems=problems)
+        assert problems == []
+
+    def test_without_a_sink_behaviour_is_unchanged(self) -> None:
+        client = self._client({"/parents?fields=*": {"num_records": 0}})
+        assert fetch(_ParentParam, cluster="c", config=None, api_client=client) == []
+
+
+class TestIterParentIdsSink:
+    def test_skipped_parent_is_appended(self) -> None:
+        problems: list[FetchProblem] = []
+        parents = [_ParentParam(name="a", uuid=""), _ParentParam(name="b", uuid="u")]
+        got = list(iter_parent_urls(_CHILD_PARAM_MAPPING, parents, "[t]", problems=problems))
+        assert [cast("_ParentParam", p).name for p, _ in got] == ["b"]
+        assert [p.parent for p in problems] == ["a"]

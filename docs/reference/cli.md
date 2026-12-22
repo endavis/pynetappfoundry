@@ -52,9 +52,9 @@ against the cache and the configuration:
 | Selection | Result |
 |-----------|--------|
 | `-C` name neither cached nor configured | Exit 2 before any output, with a hint listing the cached and configured clusters |
-| `-C` or `-f` cluster configured but not cached | A warning names it. The cached clusters are still processed and printed, then the exit code is non-zero: 2 for `data find` and `data compliance`, 1 for `data query` and `cache cluster clear` |
+| `-C` or `-f` cluster configured but not cached | A warning names it. The cached clusters are still processed and printed, then the exit code is non-zero: 2 for `data find` and `data compliance`, 1 for `data query` and `cache cluster clear` (see [Exit Codes](#exit-codes)) |
 | Cached but no longer configured | Accepted, so `cache cluster clear` can still remove it |
-| `--all` | Every cached cluster. An empty cache warns and exits 0 |
+| `--all` | Every cached cluster. An empty cache is "nothing selected": the error goes to stderr and the command exits 2 (`data query|find` still write an empty JSON or CSV result first) |
 | `--live` (`data query`, `data find`) | A configured cluster with no cached data is valid, with no warning. An unknown name still exits 2. With `--all` the target is every configured cluster, not every cached one |
 
 `cache cluster clear` clears the cached clusters first and then exits 1; it also exits 1 when you cancel
@@ -353,9 +353,9 @@ nf cache [OPTIONS] COMMAND [ARGS]...
 
 | Command | Description |
 |---------|-------------|
-| `refresh` | Refresh the metadata cache for the selected clusters (`-C`, `-f` or `-a`) |
-| `show` | Display cached metadata for a cluster |
-| `status` | Show cache status for all clusters (`--format table\|json\|csv`, `--output`) |
+| `refresh` | Refresh the metadata cache for the selected clusters (`-C`, `-f` or `-a`). Exits 1 when a cluster failed or a cache path is not known to be complete (see [Exit Codes](#exit-codes)); no cluster selected exits 2 |
+| `show` | Display cached metadata for a cluster; the section `collection_status` shows what each refresh recorded per cache path (see below) |
+| `status` | Show cache status for all clusters, with a `Completeness` column: `complete`, `incomplete` or `unknown` (`--format table\|json\|csv`, `--output`) |
 | `clear` | Clear the metadata cache for the selected clusters (`-C`, `-f` or `-a`; `-y, --force` skips the prompt) |
 | `history` | View cache change history (see below) |
 | `inspect` | Inspect cache, CLI, and API data for a single object |
@@ -366,7 +366,7 @@ nf cache [OPTIONS] COMMAND [ARGS]...
 |---------|-------------|
 | `list` | List change history events (optionally filtered by cluster, limit, or date range) |
 | `show` | Show full details of a specific change by change ID |
-| `diff` | Show a human-readable formatted diff for a specific change (`--format table\|json`, `--output`) |
+| `diff` | Show a human-readable formatted diff for a specific change (`--format table\|json`, `--output`). Changes an incomplete collection could not confirm are listed as `unconfirmed` and make it exit 1 |
 | `snapshot` | Get the cache state for a cluster at a specific date (optionally `--restore`) |
 | `prune` | Permanently delete old records (`--keep N`, `--before DATE`; at least one required; the newest record per cluster is kept) |
 
@@ -381,12 +381,14 @@ nf cache cluster history diff 5
 nf cache cluster history snapshot cluster1 -d 2024-06-01
 ```
 
+**Completeness (`collection_status`).** Every refresh records, for each cache path of each cluster (for example `storage.volumes`), whether the fetch read everything: `complete`, `incomplete` or, for a path with no recorded status, `unknown`. A cache written before this was recorded reads `unknown` for every path, never `complete`; run `nf cache cluster refresh` to find out. `nf cache cluster status` shows the worst state over a cluster's paths in its `Completeness` column (`-` for a cluster that is not cached). `nf cache cluster show CLUSTER collection_status` shows the stored statuses: per path the state, `truncated`, `rows_kept` and the problems (each holds the mapping, a reason, the request path, a parent name and the exception type and HTTP status; never a host, a response body or an exception message). A refresh whose optional fetch could not be read (the cloud metadata of a cluster in the cloud, the mediator, or a role that is refused a private CLI path) keeps the previous rows, marks the path `incomplete` and exits 1. In `history list` a diff summary shows `?N` for N unconfirmed changes.
+
 **`cache occm` sub-subcommands:**
 
 | Command | Description |
 |---------|-------------|
-| `refresh [--scope NAME]` | Discover the Console agents and refresh the OCCM cache; `--scope` limits it to one configured Console account scope and leaves the other scopes' cache untouched. Exits 1 if any agent failed (the cache is still written) |
-| `status [--ttl DAYS]` | Per-agent table (`--format table\|json\|csv`, `--output`): discovery status, mappings, records, oldest `cached_at`, age and Fresh, Stale or Not collected |
+| `refresh [--scope NAME]` | Discover the Console agents and refresh the OCCM cache; `--scope` limits it to one configured Console account scope and leaves the other scopes' cache untouched. Exits 1 if any agent, mapping or organization failed, or an organization had an agent item that could not be read (the cache is still written; the agents of such an organization are not pruned) |
+| `status [--ttl DAYS]` | Per-agent table (`--format table\|json\|csv`, `--output`): discovery status, mappings, records, oldest `cached_at`, age, Fresh, Stale or Not collected, and `Completeness` (`complete`, `incomplete` or `unknown`) |
 | `agents [PUBLIC_ID]` | (`--format table\|json\|csv`, `--output`) The agents that manage a working environment, or every working environment and its agents |
 | `clear [AGENT_ID] [--all] [--force/-y]` | Clear one agent's cached rows, or everything with `--all`; asks for confirmation unless `--force` (`-y`) |
 
@@ -401,7 +403,7 @@ nf cache occm clear --all -y
 
 | Command | Description |
 |---------|-------------|
-| `refresh` | Collect an AIQUM instance (or `-a, --all` configured instances) into the cache |
+| `refresh` | Collect an AIQUM instance (or `-a, --all` configured instances) into the cache. With `--all` and no configured instance it exits 2 |
 | `status` | Show cached instances and mappings with Fresh, Stale, Not cached or Orphaned status (`-t, --ttl` days, default 30; `--format table\|json\|csv`, `--output`) |
 | `clear` | Clear one instance or `-a, --all` (`-y, --force` skips the prompt) |
 
@@ -443,6 +445,16 @@ All three take the [cluster selector](#cluster-selection) (`-C, --cluster`, `-f,
 `-a, --all`). `--raw` on `data query` needs exactly one `-C`. A `-C` name that is neither cached nor
 configured exits 2, and a configured cluster with no cached data is named in a warning and makes the
 run exit non-zero (see [cluster selection](#cluster-selection)).
+
+The three commands also report **incomplete data**. A cache path that the last refresh could not read
+completely, or has no recorded completeness (a cache written before it was recorded reads `unknown`),
+counts as not known to be complete; so does a live fetch that skipped a parent or got an unexpected
+response. `data query` checks the paths of the field groups it reads, `data find` the model it
+queries, and `data compliance` the model of each rule it runs; a gap in a model the command did not
+read does not change the exit code. The results that could be read are still printed or written, and
+the exit code follows the [rule below](#exit-codes). Each failure and gap is named on stderr in every
+output format, so JSON or CSV on stdout still parses. With `--live`, a cluster that cannot be read
+fails that cluster and the rest are still queried.
 
 `data compliance -k NAME` checks `NAME` against the rules in effect for the selected clusters (global rules
 and per-cluster overrides); an unknown name exits 2 and lists the available rules. `data find -F FIELDS`
@@ -1075,18 +1087,40 @@ An explicit command-line option overrides its environment variable, so `--no-deb
 
 ## Exit Codes
 
-| Code | Description |
-|------|-------------|
-| 0 | Success |
-| 1 | Error, including unexpected errors caught by the top-level handler, `ClickException` and aborted prompts. For `nf data find` and `nf data compliance`: matches or violations found. `nf data query` and `nf cache cluster clear` also exit 1 when a selected cluster is configured but not cached |
-| 2 | Usage error (bad option or argument, a `-C` name that is neither cached nor configured, an unknown `-k` rule or `--fields` name). For `nf data find` and `nf data compliance`: an error occurred, including a selected cluster that is configured but not cached |
+One rule covers every command that reads or collects data: **exit 0 means everything it was asked to
+read was read completely.** A command that wrote partial output says so in its exit code.
 
-`nf licenses check` exits 1 when a selected cluster cannot be read or the notification email cannot be sent, and `nf events get` exits 1 when a selected cluster cannot be read. Both still finish the other clusters (and write the events CSV) first. A real licensing issue alone still exits 0.
+| Code | Meaning |
+|------|---------|
+| 0 | Complete: nothing failed and everything read is known to be complete |
+| 1 | Anything failed or is not known to be complete: a selected cluster that could not be read, or is configured but not cached, a cache path that is `incomplete` or `unknown`, a fetch that skipped part of its data, a failed refresh, a `data query` with no results, a `history diff` that shows `unconfirmed` changes. Also unexpected errors caught by the top-level handler, `ClickException` and aborted prompts |
+| 2 | Usage error (bad option or argument, a `-C` name that is neither cached nor configured, an unknown `-k` rule or `--fields` name), or nothing was selected to run on: `--all` on an empty cache, no configured cluster, no configured AIQUM instance, a selection that resolves to no cluster |
 
-The same holds for `nf licenses get`, `nf licenses savings`, `nf events save-azure`, `nf cifs sessions`, `nf reports locks`, `nf reports space-usage` and `nf reports html`: when a selected cluster cannot be read, the remaining clusters are still processed and their output is written, the failed clusters are named in the error message, and the command exits 1. `nf reports space-usage` adds a `Missing clusters` worksheet to the workbook and `nf reports html` a `Missing clusters` section after the tree. When no selected cluster can be read, these commands write no empty file (`nf reports locks` still writes its workbook, which holds an error sheet per cluster) and exit 1 with `... failed: could not read any cluster: <names>`.
+The output of the clusters and paths that could be read is still written first (JSON, CSV, the table,
+the workbook, the HTML file), then the command exits non-zero. The failed clusters and the incomplete
+paths are always named on **stderr**, in every output format, so JSON or CSV on stdout still parses.
+When every selected cluster failed, the message says `failed: could not read any cluster`; otherwise
+`incomplete: could not read N cluster(s)`.
 
-Commands report an error by raising `CliError`, which prints the red message
-and exits with the code above (1 by default, 2 for the grep-style commands).
+`nf data find` and `nf data compliance` follow grep conventions, where 1 already means "matches or
+violations found". They keep it: 0 is complete with nothing found, 1 is complete with matches or
+violations. A failure or incomplete data in them exits **2** (a cluster that is configured but not
+cached or could not be read, an incomplete cache path of a queried model, a rule that failed), and
+2 wins over 1: violations found on incomplete data exit 2, and the violations are still printed.
+
+Other commands:
+
+- `nf licenses check` exits 1 when a selected cluster cannot be read or the notification email cannot be sent; `nf events get` exits 1 when a selected cluster cannot be read. Both still finish the other clusters (and write the events CSV) first. A real licensing issue alone still exits 0.
+- `nf licenses get` (which also exits 1 when the cached `license_packages` of a cluster are not known to be complete), `nf licenses savings`, `nf events save-azure`, `nf cifs sessions`, `nf reports locks`, `nf reports space-usage`, `nf reports inventory` and `nf reports html`: when a selected cluster cannot be read, the remaining clusters are still processed and their output is written, the failed clusters are named, and the command exits 1. `nf reports space-usage` adds a `Missing clusters` worksheet to the workbook and `nf reports html` a `Missing clusters` section after the tree. `nf reports inventory` and `nf reports html` also add an `Incomplete clusters` sheet or section, only when a cluster's cloud details or cached data are incomplete, and `nf reports inventory` a `Missing clusters` sheet only when a cluster could not be read. When no selected cluster can be read, these commands write no empty file (`nf reports locks` still writes its workbook, which holds an error sheet per cluster) and exit 1 with `... failed: could not read any cluster: <names>`.
+- `nf cache cluster refresh` exits 1 when a cluster failed to refresh, or refreshed with a path that is not known to be complete (it lists them per cluster); `nf cache occm refresh` and `nf cache aiqum refresh` exit 1 when an agent, mapping, organization or instance failed. `nf cache cluster clear` clears the cached clusters first and then exits 1 when a selected cluster had no cached data; cancelling the prompt exits 0 when every selected cluster was cached.
+- `nf cache cluster history diff` exits 1 only when it shows `unconfirmed` changes.
+- Listing commands (`cache cluster status`, `cache cluster history list`, `cache occm status|agents`, `cache aiqum status`) exit 0.
+
+Commands report an error by raising `CliError`, which prints the red message and exits with the code
+above (1 by default, 2 for usage errors and for find/compliance failures). The codes are the
+constants `EXIT_OK`, `EXIT_FAILED` and `EXIT_USAGE` in `pynetappfoundry.cli.errors`, and
+`finish_run()` applies the rule at the end of a command. A failure or gap message goes to stderr in
+every format.
 See [ADR-0022](../decisions/0022-one-cli-error-exit-convention-raise-clierror.md).
 
 ## Error Handling

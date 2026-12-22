@@ -18,7 +18,7 @@ import click
 from yattag import Doc, indent
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import incomplete_error, raise_if_incomplete
+from pynetappfoundry.cli.errors import finish_run, incomplete_error
 from pynetappfoundry.cli.options import cluster_selector
 from pynetappfoundry.cli.utils import print_debug, print_error, print_info, print_success
 from pynetappfoundry.core.cluster_platform import ClusterPlatform, cluster_platform
@@ -300,6 +300,8 @@ class HTMLReportBuilder:
         self.counts: dict[str, int] = {"ha": 0, "sn": 0, "aiqums": 0, "connectors": 0}
         self.button_ids: list[str] = []
         self.failed_clusters: list[str] = []
+        # Clusters that were read but are not known to be complete (#1353), with why.
+        self.incomplete_clusters: dict[str, list[str]] = {}
 
         self.doc, self.tag, self.text = Doc().tagtext()
         self._build_hierarchy()
@@ -323,6 +325,8 @@ class HTMLReportBuilder:
                 self.failed_clusters.append(item)
                 continue
             self.clusterdata[item] = cluster
+            if cluster.problems:
+                self.incomplete_clusters[item] = cluster.problems
 
             # Count HA vs single-node clusters
             if cluster_platform(cluster.nodes).is_ha:
@@ -481,6 +485,13 @@ class HTMLReportBuilder:
             with self.tag("body"):
                 with self.tag("ul", ("class", "tree")):
                     self._format_divisions()
+                if self.incomplete_clusters:
+                    with self.tag("h2"):
+                        self.text("Incomplete clusters")
+                    with self.tag("ul", ("class", "incomplete-clusters")):
+                        for incomplete_name, reasons in self.incomplete_clusters.items():
+                            with self.tag("li"):
+                                self.text(f"{incomplete_name}: {'; '.join(reasons)}")
                 if self.failed_clusters:
                     with self.tag("h2"):
                         self.text("Missing clusters")
@@ -773,6 +784,8 @@ class ClusterData:
         self.cloud_resource_group_link: str = ""
         self.cloud_source_label: str = ""
         self.console_links: ConsoleWorkingEnvironmentLinks | None = None
+        # What was not known to be complete when the cluster was read (#1353).
+        self.problems: list[str] = []
         self.app_instance = app_instance
 
         # Element class for active cluster navigation
@@ -811,6 +824,7 @@ class ClusterData:
         )
         if info is None:
             return
+        self.problems.extend(p for p in info.problems if p not in self.problems)
         self.console_links = info.console
         self.cloud_source_label = info.source_label
         if not info.metadata:
@@ -844,6 +858,7 @@ class ClusterData:
             self.svms = record.svms
             self.cifs_services = record.cifs_services
             self.lif_home_node_by_uuid = record.lif_home_node_by_uuid
+            self.problems = list(record.problems)
             # Build cloud info AFTER cluster_traits and the nodes are populated so the
             # gate on ``is_cloud`` can skip the SSH-backed lazy fetch for
             # on-prem clusters (issue #547) and the OCCM join sees the node names.
@@ -1384,9 +1399,6 @@ def html(
     - Azure portal links for cloud deployments
     - Cluster, node, and SVM configuration details
     """
-    if not clusters:
-        raise click.ClickException("No clusters found matching the filter criteria")
-
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     filename = config.output_dir / f"report_{timestamp}.html"
 
@@ -1407,4 +1419,9 @@ def html(
     print_success(f"Report saved to {filename}")
     print_info(f"   HA Clusters    : {builder.counts['ha']}")
     print_info(f"   Single-Node    : {builder.counts['sn']}")
-    raise_if_incomplete("HTML report", builder.failed_clusters, total=len(clusters))
+    finish_run(
+        "HTML report",
+        failed=builder.failed_clusters,
+        incomplete=[f"{n}: {'; '.join(r)}" for n, r in builder.incomplete_clusters.items()],
+        total=len(clusters),
+    )

@@ -8,7 +8,7 @@ import json
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import click
 from rich.console import Console
@@ -16,8 +16,9 @@ from rich.markup import escape
 
 from pynetappfoundry.cache import ClusterMetadataDB
 from pynetappfoundry.cache._registry import model_registry
+from pynetappfoundry.cache.completeness import paths_for_field
 from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
-from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
 from pynetappfoundry.cli.options import ALL_HELP, cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_text
 from pynetappfoundry.cli.utils import (
@@ -25,6 +26,7 @@ from pynetappfoundry.cli.utils import (
     print_warning,
 )
 from pynetappfoundry.core.config import Config
+from pynetappfoundry.core.error_summary import summarize_error
 from pynetappfoundry.data.source import DataSource
 from pynetappfoundry.utils.dict_path import (
     DEFAULT_IDENTIFIER_KEYS,
@@ -33,6 +35,9 @@ from pynetappfoundry.utils.dict_path import (
     get_nested_value_with_identity,
     set_nested_value,
 )
+
+if TYPE_CHECKING:
+    from pynetappfoundry.cache.completeness import CollectionGap, FetchProblem
 
 console = Console()
 
@@ -331,6 +336,7 @@ def _fetch_live_groups(
     config: Config,
     cluster: str,
     field_groups: set[str],
+    problems: list[FetchProblem | CollectionGap] | None = None,
 ) -> dict[str, Any]:
     """Fetch field groups live via DataSource and assemble a dict.
 
@@ -342,11 +348,15 @@ def _fetch_live_groups(
         config: Application config.
         cluster: Cluster name.
         field_groups: Set of top-level field group names to fetch.
+        problems: Optional sink. A group that was skipped, and whatever the live
+            fetches could not read, is appended so the caller can end the run
+            with an exit code that says the result is incomplete (#1353).
 
     Returns:
         Dict compatible with ``get_nested_value()`` walking (mirrors
         the shape of ``CachedClusterMetadata.model_dump()``).
     """
+    from pynetappfoundry.cache.completeness import FetchProblem
     from pynetappfoundry.cache.db_schema import _ensure_registry
 
     registry = _ensure_registry()
@@ -374,12 +384,20 @@ def _fetch_live_groups(
                 print_warning(
                     f"Field group '{path}' cannot be fetched live (no TypeMapping); skipping."
                 )
+                if problems is not None:
+                    problems.append(
+                        FetchProblem(
+                            path, "failed", detail="cannot be fetched live (no TypeMapping)"
+                        )
+                    )
                 continue
 
             try:
                 results = list(ds.query(spec.model_class, cluster=cluster, source="live"))
             except ValueError as e:
                 print_warning(f"Cannot fetch '{path}' live: {e}")
+                if problems is not None:
+                    problems.append(FetchProblem(path, "failed", detail=summarize_error(e)))
                 continue
 
             # Build nested structure under group_data
@@ -397,7 +415,14 @@ def _fetch_live_groups(
 
         data[group] = group_data
 
+    if problems is not None:
+        problems.extend(ds.problems_for(cluster))
     return data
+
+
+def _gap_hints(problems: list[FetchProblem | CollectionGap]) -> list[str]:
+    """Return one escaped line per problem, for the hints of an error."""
+    return [escape(p.describe()) for p in problems]
 
 
 def _write_empty(output: OutputSpec, fields: tuple[str, ...]) -> None:
@@ -467,10 +492,13 @@ def query(
     for the array item they came from (name, svm.name, uuid, or the array
     index as a fallback); override with --key.
 
-    Exit codes: 0 = success, 1 = error, no results, or a selected cluster that
-    is configured but not cached (the cached clusters are still printed),
-    2 = usage error such as a cluster that is neither cached nor configured.
-    JSON and CSV output is written even when there are no results.
+    Exit codes: 0 = complete, 1 = error, no results, or anything failed or not
+    known to be complete (a selected cluster that is configured but not cached,
+    a cluster whose cached data of a queried field group is incomplete or was
+    never checked, a field that does not exist); the results that could be read
+    are still printed. 2 = usage error, or nothing selected (for example
+    ``--all`` on an empty cache). JSON and CSV output is written even when there
+    are no results; failures and gaps are named on stderr.
 
     \b
     Examples:
@@ -556,10 +584,11 @@ def query(
         raise
     target_names = list(picked.names)
     if not target_names and not picked.uncached:
-        print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
         db.close()
         _write_empty(output, effective_fields)
-        ctx.exit(0)
+        raise nothing_selected_error(
+            "No cached clusters found. Use 'nf cache cluster refresh' to populate."
+        )
 
     # Warn if --live requests many field groups
     if live:
@@ -578,17 +607,28 @@ def query(
     results: dict[str, dict[str, Any]] = {}
     identities: Identities = {}
     errors: list[str] = []
+    failed: list[str] = list(picked.uncached)
+    incomplete: list[FetchProblem | CollectionGap] = []
+    groups = _extract_field_groups(effective_fields)
 
     for name in target_names:
         if live:
-            live_groups = _extract_field_groups(effective_fields)
-            data = _fetch_live_groups(config, name, live_groups)
+            try:
+                data = _fetch_live_groups(config, name, groups, incomplete)
+            except Exception as e:  # one cluster must not stop the rest
+                print_warning(f"Cannot fetch live data for '{name}': {summarize_error(e)}")
+                failed.append(name)
+                continue
         else:
             metadata = db.get_lazy(name)
             if not metadata:
                 print_warning(f"No cached data for cluster '{name}', skipping.")
+                failed.append(name)
                 continue
             data = metadata.model_dump()
+            # Only the paths of the field groups this query reads count.
+            read_paths = [p for g in sorted(groups) for p in paths_for_field(g)]
+            incomplete.extend(db.collection_gaps(name, read_paths))
 
         cluster_results: dict[str, Any] = {}
         cluster_identities: dict[str, list[Identity]] = {}
@@ -600,6 +640,8 @@ def query(
                 )
                 if error:
                     errors.append(f"{name}: {error}")
+                    if name not in failed:
+                        failed.append(name)
                 else:
                     # An empty list is kept: the cluster was queried and
                     # matched nothing, unlike a cluster that is absent.
@@ -609,6 +651,8 @@ def query(
                 value, error = _get_field_value(data, field)
                 if error:
                     errors.append(f"{name}: {error}")
+                    if name not in failed:
+                        failed.append(name)
                 elif isinstance(value, list) and not value:
                     continue
                 else:
@@ -623,11 +667,11 @@ def query(
     # Handle errors
     if errors and not results:
         _write_empty(output, effective_fields)
-        raise CliError("\n".join(errors))
+        raise CliError("\n".join(errors), hints=_gap_hints(incomplete), stderr=True)
 
     if not any(_has_value(cluster_result) for cluster_result in results.values()):
         _write_empty(output, effective_fields)
-        raise CliError("No results found.")
+        raise CliError("No results found.", hints=_gap_hints(incomplete), stderr=True)
 
     # Print warnings for any errors that occurred but we still have some results
     for err in errors:
@@ -685,5 +729,9 @@ def query(
                         else:
                             console.print(f"  [cyan]{escape(field)}[/cyan]: {formatted}")
 
-    if picked.uncached:
-        ctx.exit(1)
+    finish_run(
+        "Data query",
+        failed=failed,
+        incomplete=incomplete,
+        total=len(target_names) + len(picked.uncached),
+    )

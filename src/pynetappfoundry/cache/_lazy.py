@@ -18,7 +18,7 @@ via ``model_validate()``.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
@@ -29,6 +29,7 @@ from pynetappfoundry.utils.dict_path import get_dotted_item, set_nested_value
 
 if TYPE_CHECKING:
     from pynetappfoundry.cache._metadata import CachedClusterMetadata
+    from pynetappfoundry.cache.completeness import CollectionGap
     from pynetappfoundry.core.config import Config
 
 # Top-level data field names on CachedClusterMetadata (everything except
@@ -45,6 +46,7 @@ _DATA_FIELDS = frozenset(
         "mediator",
         "relationships",
         "protocols",
+        "collection_status",
     }
 )
 
@@ -269,7 +271,10 @@ class LazyClusterMetadata:
                 if isinstance(model_cls, type) and issubclass(model_cls, BaseModel):
                     value = model_cls.model_validate(value)
 
-        self._loaded[name] = value
+        # Live statuses grow as more groups are collected, so a live read is
+        # never memoized: the next access sees every group loaded since.
+        if not (name == "collection_status" and self._live_loader is not None):
+            self._loaded[name] = value
         return value
 
     @staticmethod
@@ -294,10 +299,12 @@ class LazyClusterMetadata:
         if self._materialized is not None:
             return self._materialized
 
-        # Ensure all data fields are loaded.
-        for field_name in _DATA_FIELDS:
+        # Ensure all data fields are loaded; collection_status last, so a live
+        # loader has recorded every other group's status by then.
+        for field_name in sorted(_DATA_FIELDS - {"collection_status"}):
             if field_name not in self._loaded:
                 self._load_field_group(field_name)
+        self._loaded["collection_status"] = self._load_field_group("collection_status")
 
         kwargs: dict[str, Any] = {
             "cluster_name": self._cluster_name,
@@ -310,6 +317,16 @@ class LazyClusterMetadata:
 
         self._materialized = CachedClusterMetadata.model_validate(kwargs)
         return self._materialized
+
+    def collection_gaps(self, paths: Iterable[str]) -> list[CollectionGap]:
+        """Return the gaps among *paths*: every one not known to be complete.
+
+        A path with no recorded status is UNKNOWN and is a gap, so a cache
+        written before completeness was recorded is never reported complete.
+        """
+        from pynetappfoundry.cache.completeness import gaps_for
+
+        return gaps_for(self._cluster_name, self.collection_status, paths)
 
     # ------------------------------------------------------------------
     # Delegated methods

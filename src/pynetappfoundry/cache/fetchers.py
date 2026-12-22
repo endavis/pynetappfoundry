@@ -45,6 +45,7 @@ import requests
 from pydantic import BaseModel
 
 from pynetappfoundry.cache._registry import model_registry
+from pynetappfoundry.cache.completeness import FetchProblem, request_path
 from pynetappfoundry.cache.field_mapping import (
     TypeMapping,
     parse_cli_records,
@@ -55,7 +56,7 @@ from pynetappfoundry.cache.field_mapping import (
 from pynetappfoundry.cache.field_mapping import (
     parse_api_response as _parse_api_response_raw,
 )
-from pynetappfoundry.utils.dict_path import get_dotted_attr
+from pynetappfoundry.utils.dict_path import PathNotFoundError, get_dotted_attr, get_nested_value
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -94,6 +95,38 @@ def is_vanished_parent(error: BaseException) -> bool:
         and error.response is not None
         and error.response.status_code == 404
     )
+
+
+def _parent_label(parent: BaseModel) -> str:
+    """Return a parent's name for a problem record, never its repr (which holds data)."""
+    name = getattr(parent, "name", "")
+    return name if isinstance(name, str) and name else type(parent).__name__
+
+
+def _check_records(
+    mapping: TypeMapping,
+    response: Any,
+    url: str,
+    problems: list[FetchProblem] | None,
+) -> None:
+    """Report a non-empty *response* that has no records list at ``records_path``.
+
+    The parser reads such a response as "no records"; with a sink the caller
+    learns the empty result is not a real empty answer.
+    """
+    if problems is None or not response:
+        return
+    try:
+        get_nested_value(response, mapping.records_path)
+    except PathNotFoundError:
+        problems.append(
+            FetchProblem(
+                mapping=mapping.name,
+                reason="missing_records",
+                request=request_path(url),
+                detail=f"no '{mapping.records_path}' in the response",
+            )
+        )
 
 
 def _resolve_parent_ids(
@@ -282,6 +315,8 @@ def _fetch_flat(
     mapping: TypeMapping,
     api_client: ONTAPAPIClient,
     log_prefix: str,
+    *,
+    problems: list[FetchProblem] | None = None,
 ) -> list[BaseModel]:
     """Fetch a flat (non-parameterized) endpoint via the ONTAP API client.
 
@@ -296,6 +331,7 @@ def _fetch_flat(
         mapping: TypeMapping for the target model.
         api_client: ONTAP API client.
         log_prefix: Prefix for log messages.
+        problems: Optional sink; a response without a records list is appended.
 
     Returns:
         List of parsed model instances. Singleton responses are wrapped
@@ -315,6 +351,7 @@ def _fetch_flat(
     response = api_client.get_all_records(url, method="GET")
     if not response:
         return []
+    _check_records(mapping, response, url, problems)
     return _parse_api_response(mapping, response, log_prefix, _noop_log_missing)
 
 
@@ -323,6 +360,8 @@ def _fetch_parameterized(
     parent_objects: Sequence[BaseModel],
     api_client: ONTAPAPIClient,
     log_prefix: str,
+    *,
+    problems: list[FetchProblem] | None = None,
 ) -> list[BaseModel]:
     """Fetch child records from a parameterized endpoint by iterating parents.
 
@@ -337,6 +376,8 @@ def _fetch_parameterized(
         parent_objects: Already-collected parent model instances.
         api_client: ONTAP API client.
         log_prefix: Prefix for log messages.
+        problems: Optional sink for skipped and vanished parents and responses
+            without a records list.
 
     Returns:
         Aggregated list of child model instances across all parents.
@@ -353,7 +394,7 @@ def _fetch_parameterized(
         )
 
     aggregated: list[BaseModel] = []
-    for parent, url in iter_parent_urls(mapping, parent_objects, log_prefix):
+    for parent, url in iter_parent_urls(mapping, parent_objects, log_prefix, problems=problems):
         try:
             if mapping.response_shape == "singleton":
                 record = api_client.call_endpoint(url, method="GET")
@@ -361,6 +402,7 @@ def _fetch_parameterized(
                     aggregated.append(_parse_api_record(mapping, record, log_prefix))
             else:
                 response = api_client.get_all_records(url, method="GET")
+                _check_records(mapping, response, url, problems)
                 children = _parse_api_response(mapping, response, log_prefix, _noop_log_missing)
                 aggregated.extend(children)
         except Exception as e:
@@ -373,6 +415,16 @@ def _fetch_parameterized(
                 getattr(parent, "name", repr(parent)),
                 e,
             )
+            if problems is not None:
+                problems.append(
+                    FetchProblem(
+                        mapping=mapping.name,
+                        reason="parent_gone",
+                        request=request_path(url),
+                        parent=_parent_label(parent),
+                        detail="HTTP 404",
+                    )
+                )
 
     return aggregated
 
@@ -381,6 +433,8 @@ def iter_parent_urls(
     mapping: TypeMapping,
     parent_objects: Sequence[BaseModel],
     log_prefix: str,
+    *,
+    problems: list[FetchProblem] | None = None,
 ) -> Iterator[tuple[BaseModel, str]]:
     """Yield ``(parent, resolved_url)`` for each parent that fills the placeholders.
 
@@ -393,6 +447,7 @@ def iter_parent_urls(
         mapping: Child TypeMapping with ``parent_id_field(s)`` set.
         parent_objects: Parent model instances.
         log_prefix: Prefix for log messages.
+        problems: Optional sink; each skipped parent is appended.
 
     Yields:
         Each usable parent and the child endpoint URL resolved for it.
@@ -400,7 +455,7 @@ def iter_parent_urls(
     Raises:
         ValueError: If a parent's value is empty, ``.`` or ``..``.
     """
-    for parent, values in iter_parent_ids(mapping, parent_objects, log_prefix):
+    for parent, values in iter_parent_ids(mapping, parent_objects, log_prefix, problems=problems):
         yield parent, mapping.build_parameterized_url(values[0] if len(values) == 1 else values)
 
 
@@ -408,6 +463,8 @@ def iter_parent_ids(
     mapping: TypeMapping,
     parent_objects: Sequence[BaseModel],
     log_prefix: str,
+    *,
+    problems: list[FetchProblem] | None = None,
 ) -> Iterator[tuple[BaseModel, tuple[str, ...]]]:
     """Yield ``(parent, id_values)`` for each parent that fills the placeholders.
 
@@ -419,6 +476,7 @@ def iter_parent_ids(
         mapping: Child TypeMapping with ``parent_id_field(s)`` set.
         parent_objects: Parent model instances.
         log_prefix: Prefix for log messages.
+        problems: Optional sink; each skipped parent is appended.
 
     Yields:
         Each usable parent and the identifier values resolved for it.
@@ -434,6 +492,16 @@ def iter_parent_ids(
                 parent_name,
                 missing,
             )
+            if problems is not None:
+                problems.append(
+                    FetchProblem(
+                        mapping=mapping.name,
+                        reason="skipped_parent",
+                        request=request_path(mapping.api_endpoint),
+                        parent=_parent_label(parent),
+                        detail=f"parent has no '{missing}'",
+                    )
+                )
             continue
         yield parent, values
 
@@ -507,6 +575,8 @@ def fetch_parents(
     api_client: ONTAPAPIClient,
     results_cache: dict[str, Any],
     log_prefix: str = "",
+    *,
+    problems: list[FetchProblem] | None = None,
 ) -> list[BaseModel]:
     """Return the parent instances of a child *mapping*, fetching them if absent.
 
@@ -533,6 +603,7 @@ def fetch_parents(
         api_client=api_client,
         results_cache=results_cache,
         log_prefix=log_prefix,
+        problems=problems,
     )
     parents: list[BaseModel] = list(result) if isinstance(result, list) else [result]
     results_cache[parent_key] = parents
@@ -548,6 +619,7 @@ def fetch[T: BaseModel](
     cli_client: ONTAPCLI | None = None,
     results_cache: dict[str, Any] | None = None,
     log_prefix: str = "",
+    problems: list[FetchProblem] | None = None,
 ) -> list[T] | T:
     """Generic fetch dispatcher driven by TypeMapping metadata.
 
@@ -573,6 +645,10 @@ def fetch[T: BaseModel](
             function recursively fetches the dependency and stores it
             under ``results_cache[dep_class.__name__]``.
         log_prefix: Prefix for log messages.
+        problems: Optional sink for what the fetch could not read (a skipped
+            or vanished parent, a response without a records list), including
+            what its parent and ``depends_on`` fetches report. Without one
+            the fetch only logs, as before.
 
     Returns:
         For singleton and computed mappings, a single model instance. For all other
@@ -616,6 +692,7 @@ def fetch[T: BaseModel](
                 config=None,
                 api_client=api_client,
                 log_prefix=log_prefix,
+                problems=problems,
             )
             local_cache[dep_key] = dep_result if isinstance(dep_result, list) else [dep_result]
 
@@ -633,10 +710,10 @@ def fetch[T: BaseModel](
     elif mapping.parent_mapping:
         # Parents come from results_cache (the collector pre-populates it);
         # when absent they are fetched on demand, recursively (#975).
-        parents = fetch_parents(mapping, api_client, local_cache, log_prefix)
-        items = _fetch_parameterized(mapping, parents, api_client, log_prefix)
+        parents = fetch_parents(mapping, api_client, local_cache, log_prefix, problems=problems)
+        items = _fetch_parameterized(mapping, parents, api_client, log_prefix, problems=problems)
     else:
-        items = _fetch_flat(mapping, api_client, log_prefix)
+        items = _fetch_flat(mapping, api_client, log_prefix, problems=problems)
 
     # Run post-collection hooks against the fetched instances.
     items = _run_post_collection_hooks(mapping, items, local_cache, log_prefix)

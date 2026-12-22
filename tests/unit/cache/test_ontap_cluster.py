@@ -76,8 +76,8 @@ def test_to_flat_dict_reads_nested_cluster_values() -> None:
     assert flat["version_generation"] == "9"
 
 
-def test_snapshot_schema_is_3_0_clean_break() -> None:
-    assert METADATA_SCHEMA_VERSION == "3.0"
+def test_snapshot_schema_is_3_1_and_3_0_still_loads() -> None:
+    assert METADATA_SCHEMA_VERSION == "3.1"
     assert METADATA_SCHEMA_MIN_COMPATIBLE == "3.0"
 
 
@@ -122,3 +122,11 @@ def test_directly_built_cluster_round_trips_without_passwords(tmp_path: Path) ->
 def test_model_to_row_without_exclude_keeps_nested_values() -> None:
     row = _model_to_row(_cluster_with_passwords(), OntapCluster)
     assert json.loads(row["active_directory"])["password"] == "ad-secret"
+
+
+def test_3_0_snapshot_loads_with_no_statuses() -> None:
+    from pynetappfoundry.cache._base import is_schema_compatible
+
+    assert is_schema_compatible("3.0")
+    loaded = CachedClusterMetadata.model_validate({"cluster_name": "c1", "cache_version": "3.0"})
+    assert loaded.collection_status == []

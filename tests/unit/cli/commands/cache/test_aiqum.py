@@ -113,7 +113,7 @@ class TestRefresh:
         mock = MagicMock()
         with patch(f"{_MOD}.refresh_aiqum_cache", mock):
             result = _run(runner, config_dir, "refresh", "--all")
-        assert result.exit_code == 0
+        assert result.exit_code == 2
         mock.assert_not_called()
         assert "No AIQUM instances" in result.output
 

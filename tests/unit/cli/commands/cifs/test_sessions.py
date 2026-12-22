@@ -243,7 +243,7 @@ class TestSessionCommand:
 
     @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")
     @patch("pynetappfoundry.cli.decorators.Config")
-    def test_no_clusters_warns_and_exits_zero(
+    def test_no_clusters_is_nothing_selected_exit_2(
         self, mock_config_cls: MagicMock, ds_cls: MagicMock, tmp_path: Path
     ) -> None:
         cfg = MagicMock()
@@ -253,7 +253,8 @@ class TestSessionCommand:
 
         result = CliRunner().invoke(sessions, ["--all"], obj={})
 
-        assert result.exit_code == 0, result.output
+        assert result.exit_code == 2, result.output
+        assert "no clusters selected" in result.output
         ds_cls.assert_not_called()
 
     @patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource")

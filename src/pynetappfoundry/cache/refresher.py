@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Protocol
 from pynetappfoundry.cache._base import is_schema_compatible
 from pynetappfoundry.cache._metadata import CachedClusterMetadata
 from pynetappfoundry.cache.collector import MetadataCollector, ProgressInfo
+from pynetappfoundry.cache.completeness import CollectionStatus, Completeness
 from pynetappfoundry.cache.diff import compute_diff
 from pynetappfoundry.clients.ontap import ONTAPCLI, ONTAPAPIClient
 from pynetappfoundry.core.models import ClusterConfig
@@ -109,6 +110,7 @@ class ClusterRefreshResult:
     status: RefreshStatus
     error: Exception | None = None
     warnings: tuple[str, ...] = ()
+    incomplete: tuple[str, ...] = ()
 
     @property
     def failure(self) -> str | None:
@@ -137,6 +139,11 @@ class RefreshSummary:
     def failed(self) -> int:
         """Number of clusters that failed."""
         return len(self.results) - self.succeeded
+
+    @property
+    def incomplete(self) -> dict[str, tuple[str, ...]]:
+        """Paths that are not known to be complete, per cluster that refreshed."""
+        return {r.cluster_name: r.incomplete for r in self.results if r.incomplete}
 
     @property
     def failures(self) -> dict[str, list[str]]:
@@ -193,6 +200,7 @@ class _CollectResult:
     error: Exception | None
     no_clients: bool
     warnings: tuple[str, ...] = ()
+    incomplete: tuple[str, ...] = ()
 
 
 def _keep_previous_rows(
@@ -200,25 +208,74 @@ def _keep_previous_rows(
     metadata: CachedClusterMetadata,
     previous: CachedClusterMetadata | None,
     fields: Sequence[str],
+    *,
+    refused: Sequence[str] = (),
 ) -> tuple[str, ...]:
-    """Copy *fields* (``group.attr`` paths) from *previous* into *metadata*.
+    """Copy the unread *fields* from *previous* into *metadata*.
 
-    A role refused those fetches (HTTP 401/403), so the empty result means
-    "unknown", not "none exist": storing it would make the history report every
-    previous row as removed. Returns one warning per field.
+    A path is unread when the collector could not read it at all: a role refused
+    the fetch (HTTP 401/403, the *refused* paths), or an optional fetch failed
+    (cloud, mediator). The empty result is then "unknown", not "none exist":
+    storing it would make the history report every previous row as removed.
+
+    A path is either ``group.attr`` or a top-level field (``cloud``,
+    ``mediator``). The path's stored status is marked ``rows_kept`` only when the
+    previous rows were themselves complete or kept; rows that were incomplete
+    stay untrusted, so the diff keeps reporting them as unconfirmed. Returns one
+    warning per field.
     """
     warnings: list[str] = []
+    previous_status = (
+        {s.metadata_path: s for s in previous.collection_status} if previous is not None else {}
+    )
     for path in fields:
-        group, attr = path.split(".", 1)
+        kept = False
         if previous is not None:
-            setattr(getattr(metadata, group), attr, list(getattr(getattr(previous, group), attr)))
+            _copy_path(metadata, previous, path)
+            old = previous_status.get(path)
+            kept = old is None or old.completeness is Completeness.COMPLETE or old.rows_kept
             outcome = "kept the previous rows"
         else:
             outcome = "no previous rows to keep"
-        message = f"{cluster_name}: {path} not permitted for this role; {outcome}"
+        reason = "not permitted for this role" if path in refused else "could not be read"
+        message = f"{cluster_name}: {path} {reason}; {outcome}"
         logger.warning("[%s] %s", cluster_name, message)
         warnings.append(message)
+        _mark_status(metadata, path, rows_kept=kept)
     return tuple(warnings)
+
+
+def _copy_path(metadata: CachedClusterMetadata, previous: CachedClusterMetadata, path: str) -> None:
+    """Copy the value at *path* (``group.attr`` or a top-level field) from *previous*."""
+    if "." in path:
+        group, attr = path.split(".", 1)
+        value = getattr(getattr(previous, group), attr)
+        setattr(getattr(metadata, group), attr, list(value))
+        return
+    value = getattr(previous, path)
+    setattr(metadata, path, list(value) if isinstance(value, list) else value.model_copy(deep=True))
+
+
+def _mark_status(metadata: CachedClusterMetadata, path: str, *, rows_kept: bool) -> None:
+    """Set ``rows_kept`` on *path*'s status, adding an incomplete one if there is none."""
+    for status in metadata.collection_status:
+        if status.metadata_path == path:
+            status.rows_kept = rows_kept
+            return
+    metadata.collection_status.append(
+        CollectionStatus(
+            metadata_path=path, state=Completeness.INCOMPLETE.value, rows_kept=rows_kept
+        )
+    )
+
+
+def _incomplete_paths(metadata: CachedClusterMetadata) -> tuple[str, ...]:
+    """Return the paths whose rows are not known to be complete (rows kept included)."""
+    return tuple(
+        s.metadata_path
+        for s in metadata.collection_status
+        if s.completeness is not Completeness.COMPLETE
+    )
 
 
 def _collect_cluster(
@@ -290,7 +347,11 @@ def _collect_cluster(
     try:
         metadata = collector.collect_all(cluster_name)
         warnings = _keep_previous_rows(
-            cluster_name, metadata, previous_metadata, collector.restricted_fields
+            cluster_name,
+            metadata,
+            previous_metadata,
+            list(dict.fromkeys([*collector.restricted_fields, *collector.unread_paths])),
+            refused=collector.restricted_fields,
         )
     except Exception as e:
         error = e
@@ -315,6 +376,7 @@ def _collect_cluster(
         error=error,
         no_clients=False,
         warnings=warnings,
+        incomplete=_incomplete_paths(metadata) if metadata is not None else (),
     )
 
 
@@ -465,7 +527,12 @@ class CacheRefresher:
         else:
             try:
                 self._persist(collected)
-                result = ClusterRefreshResult(name, RefreshStatus.OK, warnings=collected.warnings)
+                result = ClusterRefreshResult(
+                    name,
+                    RefreshStatus.OK,
+                    warnings=collected.warnings,
+                    incomplete=collected.incomplete,
+                )
             except Exception as e:
                 logger.exception("Persist failed for cluster %s", name)
                 result = ClusterRefreshResult(name, RefreshStatus.PERSIST_FAILED, e)

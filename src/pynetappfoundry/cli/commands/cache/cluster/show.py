@@ -40,6 +40,7 @@ SECTION_CHOICES: list[str] = [
     "mediator",
     "relationships",
     "protocols",
+    "collection_status",
 ]
 
 

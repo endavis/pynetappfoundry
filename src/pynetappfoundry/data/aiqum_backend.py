@@ -27,6 +27,7 @@ import requests
 from pydantic import BaseModel
 
 from pynetappfoundry.cache.aiqum_collector import AIQUM_CACHED_MAPPINGS
+from pynetappfoundry.cache.completeness import FetchProblem, request_path
 from pynetappfoundry.cache.field_mapping import parse_api_record
 from pynetappfoundry.core.models import PaginationConfig
 from pynetappfoundry.data._path_params import caller_path_params as _caller_path_params
@@ -49,11 +50,13 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
 
-def _records_at_path(mapping: TypeMapping, response: Any) -> list[Any]:
+def _records_at_path(
+    mapping: TypeMapping, response: Any, problems: list[FetchProblem] | None = None
+) -> list[Any]:
     """Return the records at ``mapping.records_path`` in *response*.
 
     Logs a warning and returns ``[]`` when the path is missing or does not
-    resolve to a list.
+    resolve to a list; a *problems* sink also gets a ``missing_records`` entry (#1353).
     """
     try:
         value = get_nested_value(response, mapping.records_path)
@@ -64,6 +67,15 @@ def _records_at_path(mapping: TypeMapping, response: Any) -> list[Any]:
             mapping.records_path,
             exc.reason,
         )
+        if problems is not None:
+            problems.append(
+                FetchProblem(
+                    mapping=mapping.name,
+                    reason="missing_records",
+                    request=request_path(mapping.api_endpoint),
+                    detail=f"no '{mapping.records_path}' in the response",
+                )
+            )
         return []
     if not isinstance(value, list):
         logger.warning(
@@ -72,6 +84,15 @@ def _records_at_path(mapping: TypeMapping, response: Any) -> list[Any]:
             mapping.records_path,
             type(value).__name__,
         )
+        if problems is not None:
+            problems.append(
+                FetchProblem(
+                    mapping=mapping.name,
+                    reason="bad_response",
+                    request=request_path(mapping.api_endpoint),
+                    detail=f"'{mapping.records_path}' is {type(value).__name__}, expected list",
+                )
+            )
         return []
     return value
 
@@ -288,6 +309,14 @@ class AiqumBackend(Backend):
                 mapping.name,
                 type(response).__name__,
             )
+            self._problems.append(
+                FetchProblem(
+                    mapping=mapping.name,
+                    reason="bad_response",
+                    request=request_path(mapping.api_endpoint),
+                    detail=f"singleton response is {type(response).__name__}, expected object",
+                )
+            )
             return []
         # max_records (QuerySet.limit) reaches the server as a page size; stop
         # paging once that many are collected so the cap is not an error.
@@ -297,7 +326,7 @@ class AiqumBackend(Backend):
         response = client.get_all_records(
             mapping.api_endpoint, "GET", query_params=query_params, **extra
         )
-        return _records_at_path(mapping, response)
+        return _records_at_path(mapping, response, self._problems)
 
     def _query_per_parent(
         self,
@@ -345,6 +374,7 @@ class AiqumBackend(Backend):
             fetch_child=fetch_child,
             log_prefix=f"AiqumBackend<{mapping.name}>",
             max_parents=max_parents,
+            problems=self._problems,
         )
         return self._parse_records(model_class, mapping, records, decision.live_fields)
 
@@ -378,9 +408,8 @@ class AiqumBackend(Backend):
             return None
         return item_path, value
 
-    @staticmethod
     def _fetch_by_key(
-        mapping: TypeMapping, client: AIQUMAPIClient, item_path: str, value: str
+        self, mapping: TypeMapping, client: AIQUMAPIClient, item_path: str, value: str
     ) -> list[Any]:
         """GET *item_path* for *value* and wrap the bare object as ``[response]``.
 
@@ -404,6 +433,14 @@ class AiqumBackend(Backend):
             "AiqumBackend %s: item response is %s, expected dict, returning empty",
             mapping.name,
             type(response).__name__,
+        )
+        self._problems.append(
+            FetchProblem(
+                mapping=mapping.name,
+                reason="bad_response",
+                request=request_path(mapping.api_endpoint),
+                detail=f"item response is {type(response).__name__}, expected object",
+            )
         )
         return []
 

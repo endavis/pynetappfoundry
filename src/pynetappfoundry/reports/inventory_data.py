@@ -14,8 +14,9 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from pynetappfoundry.core.cluster_platform import cluster_platform
+from pynetappfoundry.core.error_summary import summarize_error
 from pynetappfoundry.data.source import DataSource
-from pynetappfoundry.reports.cloud_source import CloudDetails
+from pynetappfoundry.reports.cloud_source import CloudDetails, cli_cloud_gaps
 from pynetappfoundry.utils.console_links import (
     CONSOLE_UI_BASE_URL,
     build_console_agent_edit_link,
@@ -206,8 +207,8 @@ def collect_cloud(
         return CloudDetails("none", [], None)
     ontap = entry.ontap
     if not ontap or not ontap.cloud:
-        return CloudDetails("cli", [], None)
-    return CloudDetails("cli", list(ontap.cloud), None)
+        return CloudDetails("cli", [], None, cli_cloud_gaps(entry))
+    return CloudDetails("cli", list(ontap.cloud), None, cli_cloud_gaps(entry))
 
 
 def build_row(
@@ -361,8 +362,24 @@ def build_inventory_rows(
     *,
     cloud_source: ReportCloudSource | None = None,
     data_source_factory: Callable[[Config], Any] = DataSource,
+    problems: dict[str, list[str]] | None = None,
+    failed: list[str] | None = None,
 ) -> list[list[Any]]:
-    """Return one row per cluster, positional by ``HEADERS`` plus any extra node cells."""
+    """Return one row per cluster, positional by ``HEADERS`` plus any extra node cells.
+
+    A cluster that cannot be read no longer stops the report (#1353): it gets no row and is
+    appended to *failed* when that list is given (its reason goes in *problems*); without
+    *failed* the error propagates as before.  A cluster that was read but whose data is not
+    known to be complete keeps its row, and each reason is added to *problems*.
+
+    Args:
+        config: Configuration passed to the data source.
+        clusters: Cluster name to its configuration entry.
+        cloud_source: Picks OCCM or CLI cloud details per cluster.
+        data_source_factory: Builds the data source from ``config``.
+        problems: Receives, per cluster, what is not known to be complete or why it failed.
+        failed: Receives the names of the clusters that could not be read.
+    """
     from pynetappfoundry.models.ontap.cluster.licensing.licenses import (
         OntapLicensePackageResponse,
     )
@@ -376,13 +393,13 @@ def build_inventory_rows(
     ds = data_source_factory(config)
     rows: list[list[Any]] = []
     for name, entry in clusters.items():
-        cluster_info = ds.query(OntapCluster, cluster=name, source="auto").first()
-        nodes = list(ds.query(OntapNodeResponse, cluster=name, source="auto"))
-        licenses = list(ds.query(OntapLicensePackageResponse, cluster=name, source="auto"))
-        traits = ds.query(ClusterTraits, cluster=name, source="auto").first()
-        cloud = collect_cloud(name, entry, traits, nodes, cloud_source)
-        rows.append(
-            build_row(
+        try:
+            cluster_info = ds.query(OntapCluster, cluster=name, source="auto").first()
+            nodes = list(ds.query(OntapNodeResponse, cluster=name, source="auto"))
+            licenses = list(ds.query(OntapLicensePackageResponse, cluster=name, source="auto"))
+            traits = ds.query(ClusterTraits, cluster=name, source="auto").first()
+            cloud = collect_cloud(name, entry, traits, nodes, cloud_source)
+            row = build_row(
                 config,
                 name,
                 entry,
@@ -394,5 +411,17 @@ def build_inventory_rows(
                 cloud.console,
                 ui_base_url=ui_base_url,
             )
-        )
+        except Exception as exc:  # one unreadable cluster must not stop the report
+            if failed is None:
+                raise
+            failed.append(name)
+            if problems is not None:
+                problems.setdefault(name, []).append(summarize_error(exc))
+            continue
+        rows.append(row)
+        if problems is not None:
+            found = [p.describe() for p in ds.problems_for(name)]
+            found.extend(cloud.problems)
+            if found:
+                problems.setdefault(name, []).extend(dict.fromkeys(found))
     return rows

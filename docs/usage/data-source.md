@@ -374,6 +374,41 @@ except ValueError as exc:
     print(f"Configuration error: {exc}")
 ```
 
+### Completeness
+
+A query can return less than the source holds without raising: a parent with no identifier is
+skipped, a response has no records list, a role is refused, or the cache for the cluster was only
+partly read. The results are returned as before, and what was short is reported next to them
+([ADR-0022](../decisions/0022-one-cli-error-exit-convention-raise-clierror.md), #1353):
+
+```python
+builder = ds.query(OntapVolume, cluster="prod1")
+volumes = list(builder)
+for problem in builder.problems:        # after iteration; empty when everything was complete
+    print(problem.describe())
+
+for problem in ds.problems_for("prod1"):  # everything queries on this cluster reported so far
+    print(problem.describe())
+```
+
+- `QueryBuilder.problems` holds what the last execution reported: a `FetchProblem` for each live fetch
+  that skipped a parent or got an unexpected response, and a `CollectionGap` for each cache path of the
+  answered query that is not known to be complete. `DataSource.problems_for(cluster)` accumulates them
+  without duplicates over the life of the `DataSource`.
+- A cache path with no recorded completeness is a gap too (`unknown`): a cache written before
+  completeness was recorded is never reported complete. Run `nf cache cluster refresh` to record it.
+  For the OCCM cache the same holds per mapping and agent (a failed or never-checked mapping).
+- A parent that vanished (HTTP 404) is reported but does not make the result incomplete. A caller's own
+  `max_records` is not a problem.
+- A problem names the mapping, a reason, the request path (never a host), a parent name and the exception
+  type and HTTP status. It never holds a response body or an exception message.
+- A backend written for `DataSource` appends to its `_problems` list and returns the rest through
+  `Backend.take_problems()`; `Backend.cache_gaps(mapping, cluster)` is empty by default and is
+  overridden by the backends that read a cache (ONTAP, OCCM).
+
+The commands use this: see [Exit Codes](../reference/cli.md#exit-codes) and
+[Cache System: Completeness](../reference/cache.md#completeness).
+
 ## See Also
 
 - [ADR-0012: Unified DataSource accessor](../decisions/0012-unified-datasource-accessor.md) -- design rationale and implementation phases

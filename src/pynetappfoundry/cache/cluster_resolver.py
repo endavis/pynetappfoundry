@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Literal, Self
 from pynetappfoundry.cache._registry import model_registry
 from pynetappfoundry.cache.aiqum_collector import AIQUM_CACHED_MAPPINGS
 from pynetappfoundry.cache.aiqum_db import AiqumCacheDB
+from pynetappfoundry.cache.completeness import Completeness
 from pynetappfoundry.cache.db import ClusterMetadataDB, _validate_cluster_name
 from pynetappfoundry.cache.field_mapping import parse_api_record
 from pynetappfoundry.cache.occm_collector import OCCM_WORKING_ENVIRONMENT_MAPPINGS
@@ -189,6 +190,8 @@ class OccmData(CachedPart):
 
     location: OccmLocation
     record: BaseModel
+    #: How completely the record's mapping was last collected (#1353); UNKNOWN until recorded.
+    completeness: Completeness = Completeness.UNKNOWN
 
 
 @dataclass(frozen=True)
@@ -489,6 +492,7 @@ class ClusterResolver:
             is_stale=status.is_stale if status is not None else False,
             location=loc,
             record=record,
+            completeness=db.collection_state(loc.agent_id, loc.mapping)[0],
         )
 
     @staticmethod

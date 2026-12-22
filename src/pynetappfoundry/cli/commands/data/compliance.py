@@ -4,9 +4,10 @@ Evaluates compliance rules defined in TOML configuration against cached
 cluster metadata and reports violations.
 
 Exit codes:
-- 0: no violations found
+- 0: no violations found, and everything that was read is complete
 - 1: violations found
-- 2: error, including any compliance rule that was invalid or failed
+- 2: error, including any compliance rule that was invalid or failed, or ran on
+  data not known to be complete (stage ``completeness``)
   (reported on stderr with its reason; violations are still printed), a
   selected cluster that is configured but not cached (the cached clusters are
   still checked), a cluster that is neither cached nor configured, and an
@@ -30,7 +31,7 @@ from rich.table import Table
 
 from pynetappfoundry.cache import ClusterMetadataDB
 from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
-from pynetappfoundry.cli.errors import CliError
+from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
 from pynetappfoundry.cli.options import cluster_selector, output_options
 from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_text
 from pynetappfoundry.cli.utils import print_warning
@@ -211,8 +212,9 @@ def compliance(
     violations.
 
     Exit codes: 0 = no violations, 1 = violations found, 2 = error (including
-    invalid or failing rules, reported on stderr, a selected cluster with no
-    cached data, and an unknown -k rule).
+    invalid or failing rules, reported on stderr, a rule that ran on data not
+    known to be complete, a selected cluster with no cached data, nothing
+    selected, and an unknown -k rule).
 
     \b
     Examples:
@@ -294,8 +296,7 @@ def compliance(
 
     if not known_rules and not known_error_names:
         print_warning("No compliance rules defined in configuration.")
-    if not picked.names and not picked.uncached:
-        print_warning("No cached clusters found. Use 'nf cache cluster refresh' to populate.")
+    nothing_cached = not picked.names and not picked.uncached
 
     # Run checks for each cluster that has cached data
     all_results: list[ComplianceResult] = []
@@ -323,7 +324,18 @@ def compliance(
     elif all_results:
         console.print(_output_table(all_results))
 
-    # Violations are printed above; a rule error or an uncached cluster takes precedence.
-    if rule_errors or picked.uncached:
-        ctx.exit(2)
-    ctx.exit(1 if all_results else 0)
+    if nothing_cached:
+        raise nothing_selected_error(
+            "No cached clusters found. Use 'nf cache cluster refresh' to populate."
+        )
+
+    # Violations are printed above; a rule error, a gap or an uncached cluster
+    # takes precedence over them (finish_run: 2 wins over 1).  Rule errors are
+    # already on stderr, so the exit message only names the clusters.
+    finish_run(
+        "Compliance check",
+        failed=list(picked.uncached),
+        incomplete=["rule errors reported above"] if rule_errors else [],
+        total=len(picked.names) + len(picked.uncached),
+        matched=len(all_results),
+    )

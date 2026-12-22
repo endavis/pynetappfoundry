@@ -14,6 +14,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from pynetappfoundry.cache._registry import model_registry
+from pynetappfoundry.cache.completeness import FetchProblem, request_path
 from pynetappfoundry.cache.fetchers import (
     is_vanished_parent,
     iter_parent_ids,
@@ -40,6 +41,7 @@ def fetch_per_parent(
     fetch_child: Callable[[dict[str, str]], list[Any]],
     log_prefix: str,
     max_parents: int | None = None,
+    problems: list[FetchProblem] | None = None,
 ) -> list[Any]:
     """Fetch *mapping* once per parent and return the concatenated raw records.
 
@@ -59,6 +61,9 @@ def fetch_per_parent(
     smaller than the number of usable
     parents raises :class:`ValueError` before any child request; ``None`` or
     ``0`` means unlimited.
+
+    A *problems* sink gets a record for every parent skipped for want of an
+    identifier or because it vanished (#1353).
     """
     validate_parent_chain(mapping)
     parent_map = model_registry.get_mapping(mapping.parent_mapping or "")
@@ -76,7 +81,7 @@ def fetch_per_parent(
         cache_fields=(), live_fields=tuple(f.cache_attr for f in parent_map.fields)
     )
     parents = query_parents(parent_map, parent_decision)
-    usable = list(iter_parent_ids(mapping, parents, log_prefix))
+    usable = list(iter_parent_ids(mapping, parents, log_prefix, problems=problems))
     if max_parents and len(usable) > max_parents:
         msg = (
             f"{mapping.name}: {len(usable)} parent objects exceed max_parent_requests="
@@ -103,4 +108,15 @@ def fetch_per_parent(
                 getattr(parent, "name", repr(parent)),
                 e,
             )
+            if problems is not None:
+                name = getattr(parent, "name", "")
+                problems.append(
+                    FetchProblem(
+                        mapping=mapping.name,
+                        reason="parent_gone",
+                        request=request_path(mapping.api_endpoint),
+                        parent=name if isinstance(name, str) and name else type(parent).__name__,
+                        detail="HTTP 404",
+                    )
+                )
     return results

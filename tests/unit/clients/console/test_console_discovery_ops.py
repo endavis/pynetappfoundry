@@ -241,3 +241,18 @@ def test_list_agents_skips_an_item_without_an_agent_id(
     assert [a.agent_id for a in agents] == ["agent-1clients"]
     assert "skipped agent item 0" in caplog.text
     assert "agentId" in caplog.text
+
+
+def test_list_agents_reports_a_skipped_item_to_the_sink_without_values(
+    real_spec_dir: Path,
+) -> None:
+    broken = {**_OCCM, "agent": {**cast("dict[str, Any]", _OCCM["agent"]), "agentId": None}}
+    client = _client(real_spec_dir, scope="A")
+    skipped: list[str] = []
+    with _respond(client, {"occms": [_OCCM, broken]}):
+        agents = client.list_agents("org-a", skipped=skipped)
+
+    assert [a.agent_id for a in agents] == ["agent-1clients"]
+    assert len(skipped) == 1
+    assert skipped[0].startswith("agent item 1:")
+    assert "agentId" in skipped[0]

@@ -59,7 +59,7 @@ Two statements in this record no longer match the code.
   | `nf cache schema` | unchanged |
 
   The old paths fail with "No such command"; none shipped in a release.
-- **"REST API first with CLI fallback"** (Rationale item 4) is not how collection works. Since issue #237 ([ADR-0004](0004-declarative-field-mapping-framework.md)), collection is all-or-nothing over the REST API with no CLI fallback; only cloud metadata is CLI-only and optional, and failing it warns without aborting (`src/pynetappfoundry/cache/collector.py` module docstring).
+- **"REST API first with CLI fallback"** (Rationale item 4) is not how collection works. Since issue #237 ([ADR-0004](0004-declarative-field-mapping-framework.md)), collection is all-or-nothing over the REST API with no CLI fallback; only cloud metadata is CLI-only and optional, and failing it does not abort the collection (`src/pynetappfoundry/cache/collector.py` module docstring). Since #1353 that is a recorded exception, not a silent one: a cloud, mediator or refused-role fetch that could not be read keeps the previous rows, marks its cache path `incomplete` in the `collectionstatus` table, and makes `nf cache cluster refresh` exit 1 ([Cache System: Collection Phases](../reference/cache.md#collection-phases)).
 - The cache path `{config_dir}/.cache/cluster_metadata.db` is unchanged (`ClusterMetadataDB.default_path`).
 
 ## Related Issues
@@ -68,6 +68,7 @@ Two statements in this record no longer match the code.
 - Issue #38: refactor: move cluster metadata cache to config directory
 - Issue #130: feat: add nf cache query command
 - Issue #479: doc: refresh cache architecture documentation
+- Issue #1353: completeness carried with fetched data and one exit policy
 
 ## Related Documentation
 

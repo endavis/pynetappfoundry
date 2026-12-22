@@ -19,16 +19,22 @@ from pynetappfoundry.core.config import Config
 
 console = Console()
 
-STATUS_COLUMNS = ("Cluster", "Cached", "Age (days)", "Status", "Cache Version")
+STATUS_COLUMNS = ("Cluster", "Cached", "Age (days)", "Status", "Cache Version", "Completeness")
 
-# (cluster, cached, age_days, status, cache_version)
-StatusRow = tuple[str, bool, Any, str, str | None]
+# (cluster, cached, age_days, status, cache_version, completeness)
+StatusRow = tuple[str, bool, Any, str, str | None, str | None]
 
 _STATUS_MARKUP = {
     "Fresh": "[green]Fresh[/green]",
     "Stale": "[red]Stale[/red]",
     "Not cached": "[yellow]Not cached[/yellow]",
     "Orphaned": "[dim]Orphaned[/dim]",
+}
+
+_COMPLETENESS_MARKUP = {
+    "complete": "[green]complete[/green]",
+    "incomplete": "[red]incomplete[/red]",
+    "unknown": "[yellow]unknown[/yellow]",
 }
 
 
@@ -80,7 +86,7 @@ def status(ctx: click.Context, ttl: int, output: OutputSpec) -> None:
     # Map cache status by cluster name
     status_by_name = {str(s["cluster_name"]): s for s in cache_status}
 
-    # Raw rows: (cluster, cached, age_days, status, cache_version)
+    # Raw rows: (cluster, cached, age_days, status, cache_version, completeness)
     rows: list[StatusRow] = []
     for cluster in sorted(configured_clusters):
         if cluster in status_by_name:
@@ -92,10 +98,11 @@ def status(ctx: click.Context, ttl: int, output: OutputSpec) -> None:
                     s.get("age_days", 0),
                     "Stale" if s.get("is_stale", False) else "Fresh",
                     str(s.get("cache_version", "")),
+                    str(s.get("completeness", "unknown")),
                 )
             )
         else:
-            rows.append((cluster, False, None, "Not cached", None))
+            rows.append((cluster, False, None, "Not cached", None, None))
 
     # Cached but not configured
     orphaned: set[str] = cached_clusters - configured_clusters
@@ -108,6 +115,7 @@ def status(ctx: click.Context, ttl: int, output: OutputSpec) -> None:
                 s.get("age_days", 0),
                 "Orphaned",
                 str(s.get("cache_version", "")),
+                str(s.get("completeness", "unknown")),
             )
         )
 
@@ -126,18 +134,20 @@ def status(ctx: click.Context, ttl: int, output: OutputSpec) -> None:
         return
 
     table = Table(title="Cache Status")
-    table.add_column("Cluster", style="cyan")
+    table.add_column("Cluster", style="cyan", min_width=16)
     table.add_column("Cached", justify="center")
     table.add_column("Age (days)", justify="right")
     table.add_column("Status", justify="center")
     table.add_column("Cache Version")
-    for cluster, cached, age_days, status_name, version in rows:
+    table.add_column("Completeness", justify="center")
+    for cluster, cached, age_days, status_name, version, completeness in rows:
         table.add_row(
             escape(cluster),
             "[green]Yes[/green]" if cached else "[yellow]No[/yellow]",
             "-" if age_days is None else str(age_days),
             _STATUS_MARKUP[status_name],
             "-" if version is None else version,
+            "-" if completeness is None else _COMPLETENESS_MARKUP.get(completeness, completeness),
         )
 
     console.print()
