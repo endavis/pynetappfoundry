@@ -254,6 +254,8 @@ nav:
           - ADR-9031 Project Rebuildable Names: decisions/9031-a-project-adds-rebuildable-names-for-worktree-removal-in-pyprojecttoml.md
           - ADR-9032 Divided xdist Workers: decisions/9032-doit-test-divides-xdist-workers-among-the-users-live-test-runs.md
           - ADR-9033 Task Names Lead with the Target: decisions/9033-doit-task-names-lead-with-the-target-they-act-on.md
+          - ADR-9034 Managed Repository Settings: decisions/9034-managed-repository-settings-live-in-one-versioned-file.md
+          - ADR-9035 Three-Way Sync Check: decisions/9035-the-recorded-template-commit-is-the-base-of-a-three-way-sync-check.md
   - Template:
       - Overview: template/index.md
       - New Project: template/new-project.md
