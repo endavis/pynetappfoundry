@@ -891,3 +891,214 @@ diff = '''
 -        url = mapping.build_parameterized_url(values[0] if len(values) == 1 else values)
 +        url = mapping.build_parameterized_url(values[0] if (len(values) == 1) and False else values)
 '''
+
+# --- utils/sops.py decrypt checks (mutation triage) ---
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x__decrypt_env"
+reason = "_decrypt_env reads SOPS_AGE_KEY_FILE, and get_age_key_path() reads the same variable, so a wrong or missing lookup still yields the same environment: a set variable names the same path, and an unset one falls through to the same default."
+diff = '''
+-    if not env.get("SOPS_AGE_KEY_FILE"):
++    if not env.get(None):
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x__decrypt_env"
+reason = "_decrypt_env reads SOPS_AGE_KEY_FILE, and get_age_key_path() reads the same variable, so a wrong or missing lookup still yields the same environment: a set variable names the same path, and an unset one falls through to the same default."
+diff = '''
+-    if not env.get("SOPS_AGE_KEY_FILE"):
++    if not env.get("XXSOPS_AGE_KEY_FILEXX"):
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x__decrypt_env"
+reason = "_decrypt_env reads SOPS_AGE_KEY_FILE, and get_age_key_path() reads the same variable, so a wrong or missing lookup still yields the same environment: a set variable names the same path, and an unset one falls through to the same default."
+diff = '''
+-    if not env.get("SOPS_AGE_KEY_FILE"):
++    if not env.get("sops_age_key_file"):
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_generate_age_keypair"
+reason = "public_key is only tested for truthiness right after the loop, so None and the empty string take the same branch."
+diff = '''
+-    public_key = ""
++    public_key = None
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_get_public_key_from_file"
+reason = "Codec names are looked up case-insensitively, so UTF-8 opens the same codec as utf-8; and None selects the platform default, which is UTF-8 on every platform the tests run on, so no input differs."
+diff = '''
+-    content = key_path.read_text(encoding="utf-8")
++    content = key_path.read_text(encoding=None)
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_get_public_key_from_file"
+reason = "Codec names are looked up case-insensitively, so UTF-8 opens the same codec as utf-8; and None selects the platform default, which is UTF-8 on every platform the tests run on, so no input differs."
+diff = '''
+-    content = key_path.read_text(encoding="utf-8")
++    content = key_path.read_text(encoding="UTF-8")
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_encrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
++        mode="w", suffix=None, delete=False, encoding="utf-8"
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_encrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
++        mode="w", suffix=".json", delete=None, encoding="utf-8"
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_encrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
++        mode="w", suffix=".json", delete=False, encoding=None
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_encrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
++        mode="w", delete=False, encoding="utf-8"
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_encrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
+-    ) as tmp_file:
++        mode="w", suffix=".json", delete=False, ) as tmp_file:
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_encrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
++        mode="w", suffix="XX.jsonXX", delete=False, encoding="utf-8"
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_encrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
++        mode="w", suffix=".JSON", delete=False, encoding="utf-8"
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_encrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
++        mode="w", suffix=".json", delete=False, encoding="UTF-8"
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_decrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
++        mode="w", suffix=None, delete=False, encoding="utf-8"
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_decrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
++        mode="w", suffix=".json", delete=None, encoding="utf-8"
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_decrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
++        mode="w", suffix=".json", delete=False, encoding=None
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_decrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
++        mode="w", delete=False, encoding="utf-8"
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_decrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
+-    ) as tmp_file:
++        mode="w", suffix=".json", delete=False, ) as tmp_file:
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_decrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
++        mode="w", suffix="XX.jsonXX", delete=False, encoding="utf-8"
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_decrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
++        mode="w", suffix=".JSON", delete=False, encoding="utf-8"
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_decrypt_value"
+reason = "The temporary file only carries JSON that sops is told to read with --input-type json, so its suffix and its keyword arguments change no observable behaviour; the file is removed explicitly in the finally block, so delete=None behaves as delete=False (both leave deletion to the explicit unlink), and the encoding is the platform default UTF-8 or a case alias."
+diff = '''
+-        mode="w", suffix=".json", delete=False, encoding="utf-8"
++        mode="w", suffix=".json", delete=False, encoding="UTF-8"
+'''
+
+[[accepted]]
+module = "pynetappfoundry.utils.sops"
+function = "x_create_sops_config"
+reason = "yaml.dump already defaults default_flow_style to False in PyYAML 6, so removing the argument gives the same output."
+diff = '''
+-        yaml.dump(config, f, default_flow_style=False)
++        yaml.dump(config, f, )
+'''

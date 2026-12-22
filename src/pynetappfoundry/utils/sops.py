@@ -127,7 +127,7 @@ def generate_age_keypair(key_path: Path | None = None) -> tuple[str, str]:
         # age-keygen outputs public key to stderr
         output = result.stderr
     except subprocess.CalledProcessError as e:
-        raise SOPSError(f"Failed to generate age keypair: {e.stderr}") from e
+        raise SOPSError(f"age-keygen failed (exit code {e.returncode})") from e
 
     # Extract public key from output
     # Format: "Public key: age1..."
@@ -237,7 +237,7 @@ def encrypt_value(value: str, public_key: str | None = None) -> str:
             encoding="utf-8",
         )
     except subprocess.CalledProcessError as e:
-        raise SOPSError(f"SOPS encryption failed: {e.stderr}") from e
+        raise SOPSError(f"sops encryption failed (exit code {e.returncode})") from e
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 
@@ -312,16 +312,20 @@ def decrypt_value(encrypted_value: str) -> str:
             env=_decrypt_env(),
         )
     except subprocess.CalledProcessError as e:
-        raise SOPSError(f"SOPS decryption failed: {e.stderr}") from e
+        raise SOPSError(f"sops decryption failed (exit code {e.returncode})") from e
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 
     # Parse the decrypted JSON and extract the value
     try:
         decrypted_data = json.loads(result.stdout)
-        return str(decrypted_data.get("value", ""))
     except json.JSONDecodeError as e:
-        raise SOPSError(f"Failed to parse SOPS output: {e}") from e
+        raise SOPSError("Failed to parse SOPS output") from e
+
+    value = decrypted_data.get("value") if isinstance(decrypted_data, dict) else None
+    if not isinstance(value, str) or not value:
+        raise SOPSError("Decrypted SOPS document does not hold a non-empty string 'value'")
+    return value
 
 
 def create_sops_config(
