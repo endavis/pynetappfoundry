@@ -9,7 +9,7 @@ lazy from rich.markup import escape
 lazy from rich.table import Table
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import cluster_selector, output_options
+from pynetappfoundry.cli.options import allow_partial_option, cluster_selector, output_options
 lazy from pynetappfoundry.cli.errors import finish_run, incomplete_error
 lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 lazy from pynetappfoundry.cli.utils import console, print_error, print_info
@@ -40,11 +40,13 @@ LicenseRow = tuple[str, str, str, str, str]
         "every field group is fetched over the network."
     ),
 )
+@allow_partial_option()
 @with_config("Get licenses failed")
 def get(
     config: Config,
     clusters: dict[str, dict[str, Any]],
     output: OutputSpec,
+    allow_partial: bool = False,
 ) -> None:
     """Get license information from clusters.
 
@@ -52,6 +54,10 @@ def get(
     Skips licenses with an empty owner or owner 'none'. A license without
     an expiry date is shown as 'No expiry'. Use --format json or csv for
     scripting, and --output FILE to write a file.
+
+    With --allow-partial, a run in which some clusters could not be read exits 0;
+    the gaps are still named on stderr. A run in which every cluster failed
+    still exits 1.
     """
     all_rows: list[LicenseRow] = []
     failed: list[str] = []
@@ -77,7 +83,13 @@ def get(
     else:
         _print_table(all_rows)
 
-    finish_run("License listing", failed=failed, incomplete=gaps, total=len(clusters))
+    finish_run(
+        "License listing",
+        failed=failed,
+        incomplete=gaps,
+        total=len(clusters),
+        allow_partial=allow_partial,
+    )
 
 
 def _license_gaps(name: str, config: Config) -> list[CollectionGap]:

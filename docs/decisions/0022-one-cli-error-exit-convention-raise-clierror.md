@@ -12,7 +12,7 @@ tags:
 
 ## Status
 
-Accepted. Amended by [#1353](https://github.com/endavis/pynetappfoundry/issues/1353): item 8 (exit 0 means complete) and the stderr rule of items 2 and 7.
+Accepted. Amended by [#1353](https://github.com/endavis/pynetappfoundry/issues/1353): item 8 (exit 0 means complete) and the stderr rule of items 2 and 7. Amended by [#1418](https://github.com/endavis/pynetappfoundry/issues/1418): item 8 gains `--allow-partial` and the private CLI exception.
 
 ## Context
 
@@ -34,6 +34,8 @@ Commands left an error three ways: `print_error(...)` then `ctx.exit(n)` (the la
     - `data find` and `data compliance` keep 1 for matches or violations, so failed or incomplete is 2 there, and 2 wins over 1. A run that is complete with matches exits 1; one with a failure exits 2 even when it found matches (they are still printed). This is the same code path, selected by `matched=`.
     - **Nothing selected** (`--all` on an empty cache, no configured cluster or AIQUM instance, a selection that resolves to no cluster) is a usage error: exit 2 through `nothing_selected_error()`, on stderr. It was a warning with exit 0.
     - Failures and gaps always go to **stderr**, in every output format and at every exit code, so JSON or CSV on stdout still parses. `incomplete_error` and `raise_if_incomplete` stay as wrappers and now write to stderr too.
+    - **`--allow-partial`** (#1418) lets a user accept a known partial result. `finish_run(..., allow_partial=True)` then prints the same message and gap lines on stderr as a yellow note starting with `Accepted with --allow-partial` and returns, so the exit code follows the complete-run rule (0, or 1 for matches in `data find` and `data compliance`). Ten commands have it: `cache cluster refresh`, `cache cluster history diff`, `cifs sessions`, `data query`, `data find`, `data compliance`, `licenses get`, `licenses savings`, `reports html` and `reports inventory`. Stdout does not change. Never accepted: a run in which every cluster failed (or `failed` given without `total`), a refresh in which a cluster could not be written to the cache, a compliance rule that could not be loaded, merged or run (only the `completeness` stage is accepted), and the early errors (nothing selected, bad expression, no results). Other commands (`cache cluster clear`, `reports space-usage`, `events save-azure`, and those raising their own `CliError`) do not have the option; see issue #1461.
+    - **A refused private CLI path does not fail `nf cache cluster refresh`** (#1418), with or without the option. A path qualifies when it is `incomplete`, not truncated, and every problem has the reason `not_permitted` on a mapping whose endpoint starts with `/private/cli/`. It is named on stderr, and the stored status stays `incomplete`, so a command that reads the path still reports the gap. A refused `cloud_targets` still exits 1.
     - Completeness is carried with the data: the fetch layer reports what it skipped as `FetchProblem` records, the collector stores a status per cache path, and a path with no stored status is `unknown`, never complete ([Cache System: Completeness](../reference/cache.md#completeness)).
 
 ## Rationale
@@ -56,6 +58,8 @@ Commands left an error three ways: `print_error(...)` then `ctx.exit(n)` (the la
 - Issue #904: CLI error handling and exit convention (parent)
 - Issue #1320: exit 1 when a selected cluster cannot be read (partial-failure rule)
 - Issue #1353: completeness carried with fetched data and one exit policy
+- Issue #1418: `--allow-partial` and the private CLI refusal that does not fail a refresh
+- Issue #1461: follow-up, the option for the commands that do not have it
 
 ## Related Documentation
 

@@ -435,3 +435,135 @@ class TestUnreadPathsKeepPreviousRows:
         assert obs.finished[0][0].warnings == (
             "c1: storage.svm_web_services not permitted for this role; no previous rows to keep",
         )
+
+
+def _status(
+    path: str,
+    problems: list[tuple[str, str]],
+    *,
+    state: str = "incomplete",
+    truncated: bool = False,
+) -> Any:
+    from pynetappfoundry.cache.completeness import CollectionProblem, CollectionStatus
+
+    return CollectionStatus(
+        metadata_path=path,
+        state=state,
+        truncated=truncated,
+        problems=[CollectionProblem(mapping=m, reason=r) for m, r in problems],
+    )
+
+
+class TestRefusedPrivatePaths:
+    """Only a refused private CLI path is a refused-private gap (#1418)."""
+
+    @staticmethod
+    def _paths(*statuses: Any) -> tuple[str, ...]:
+        from pynetappfoundry.cache.refresher import _refused_private_paths
+
+        md = _metadata("c1")
+        md.collection_status = list(statuses)
+        return _refused_private_paths(md)
+
+    def test_refused_private_cli_mapping_qualifies(self) -> None:
+        status = _status("storage.svm_web_services", [("OntapSvmWebService", "not_permitted")])
+        assert self._paths(status) == ("storage.svm_web_services",)
+
+    def test_rows_kept_does_not_matter(self) -> None:
+        status = _status("storage.svm_web_services", [("OntapSvmWebService", "not_permitted")])
+        status.rows_kept = True
+        assert self._paths(status) == ("storage.svm_web_services",)
+
+    @pytest.mark.parametrize(
+        "status",
+        [
+            _status("storage.cloud_targets", [("OntapCloudTarget", "not_permitted")]),
+            _status("storage.svm_web_services", [("OntapSvmWebService", "failed")]),
+            _status(
+                "storage.svm_web_services",
+                [("OntapSvmWebService", "not_permitted"), ("OntapSvmWebService", "failed")],
+            ),
+            _status(
+                "storage.svm_web_services",
+                [("OntapSvmWebService", "not_permitted"), ("OntapCloudTarget", "not_permitted")],
+            ),
+            _status(
+                "storage.svm_web_services",
+                [("OntapSvmWebService", "not_permitted")],
+                truncated=True,
+            ),
+            _status("storage.svm_web_services", []),
+            _status("storage.svm_web_services", [("NoSuchMapping", "not_permitted")]),
+            _status(
+                "storage.svm_web_services",
+                [("OntapSvmWebService", "not_permitted")],
+                state="unknown",
+            ),
+            _status(
+                "storage.svm_web_services",
+                [("OntapSvmWebService", "not_permitted")],
+                state="complete",
+            ),
+        ],
+    )
+    def test_everything_else_does_not_qualify(self, status: Any) -> None:
+        assert self._paths(status) == ()
+
+
+class TestRefusedPrivateInRun:
+    """The refuse is reported in ``refused_private`` and still stored as incomplete."""
+
+    @staticmethod
+    def _refused(md: CachedClusterMetadata) -> CachedClusterMetadata:
+        return _with_status(
+            md,
+            _status("storage.svm_web_services", [("OntapSvmWebService", "not_permitted")]),
+        )
+
+    @pytest.mark.parametrize("with_previous", [False, True])
+    def test_refused_path_is_in_both_lists(
+        self,
+        config: MagicMock,
+        dbs: tuple[ClusterMetadataDB, CacheHistoryDB],
+        patched_clients: dict[str, MagicMock],
+        with_previous: bool,
+    ) -> None:
+        db, history = dbs
+        refresher = CacheRefresher(config, db, history)
+        collect = patched_clients["collector"].return_value
+        collect.restricted_fields = []
+        collect.unread_paths = []
+        if with_previous:
+            collect.collect_all.side_effect = lambda n: _with_status(_metadata(n))
+            refresher.run(["c1"], workers=1, observer=_Observer())
+
+        collect.collect_all.side_effect = lambda n: self._refused(_metadata(n))
+        collect.restricted_fields = ["storage.svm_web_services"]
+        collect.unread_paths = ["storage.svm_web_services"]
+        obs = _Observer()
+        summary = refresher.run(["c1"], workers=1, observer=obs)
+
+        result = obs.finished[0][0]
+        assert result.incomplete == ("storage.svm_web_services",)
+        assert result.refused_private == ("storage.svm_web_services",)
+        assert summary.incomplete == {"c1": ("storage.svm_web_services",)}
+        assert summary.refused_private == {"c1": ("storage.svm_web_services",)}
+        assert summary.persist_failed == 0
+        cached = db.get("c1")
+        assert cached is not None
+        stored = {s.metadata_path: s for s in cached.collection_status}
+        assert stored["storage.svm_web_services"].state == "incomplete"
+        assert stored["storage.svm_web_services"].problems[0].reason == "not_permitted"
+
+    def test_summary_counts_persist_failures(self) -> None:
+        from pynetappfoundry.cache.refresher import RefreshSummary
+
+        summary = RefreshSummary(
+            [
+                ClusterRefreshResult("a", RefreshStatus.OK),
+                ClusterRefreshResult("b", RefreshStatus.PERSIST_FAILED, RuntimeError("x")),
+                ClusterRefreshResult("c", RefreshStatus.COLLECT_FAILED, RuntimeError("y")),
+            ]
+        )
+        assert summary.persist_failed == 1
+        assert summary.refused_private == {}

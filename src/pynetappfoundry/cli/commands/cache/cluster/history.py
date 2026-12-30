@@ -12,7 +12,7 @@ lazy from rich.markup import escape
 lazy from rich.panel import Panel
 lazy from rich.table import Table
 
-from pynetappfoundry.cli.options import output_options
+from pynetappfoundry.cli.options import allow_partial_option, output_options
 lazy from pynetappfoundry.cache import CacheHistoryDB, is_schema_compatible
 lazy from pynetappfoundry.cli.cluster_selection import USAGE_EXIT_CODE
 lazy from pynetappfoundry.cli.errors import CliError, finish_run
@@ -266,19 +266,22 @@ def show_change(
     help="Filter to specific category (e.g., 'nodes', 'storage.aggregates').",
 )
 @output_options("table", "json")
+@allow_partial_option()
 @click.pass_context
 def show_diff(
     ctx: click.Context,
     change_id: int,
     category: str | None,
     output: OutputSpec,
+    allow_partial: bool = False,
 ) -> None:
     """Show formatted diff for a specific change.
 
     Displays a human-readable summary of what changed,
     organized by change type (added, removed, modified). Changes that an
     incomplete collection could not confirm are listed as unconfirmed and make
-    the command exit 1.
+    the command exit 1. With --allow-partial they are still listed, but the
+    command exits 0.
 
     Examples:
 
@@ -342,7 +345,7 @@ def show_diff(
     unconfirmed = [c for c in summary if c.get("type") == "unconfirmed"]
 
     if output.is_machine:
-        _finish_diff(change_id, unconfirmed)
+        _finish_diff(change_id, unconfirmed, allow_partial=allow_partial)
         return
 
     # Group by change type
@@ -391,17 +394,23 @@ def show_diff(
             )
         console.print()
 
-    _finish_diff(change_id, unconfirmed)
+    _finish_diff(change_id, unconfirmed, allow_partial=allow_partial)
 
 
-def _finish_diff(change_id: int, unconfirmed: list[dict[str, object]]) -> None:
-    """Exit 1 when the diff shows changes that could not be confirmed (ADR-0022, #1353)."""
+def _finish_diff(
+    change_id: int, unconfirmed: list[dict[str, object]], *, allow_partial: bool = False
+) -> None:
+    """Exit 1 when the diff shows changes that could not be confirmed (ADR-0022, #1353).
+
+    With *allow_partial* the unconfirmed changes are named on stderr and the exit is 0.
+    """
     finish_run(
         f"History diff #{change_id}",
         incomplete=[
             f"{c.get('category')}: {c.get('entity')} (was {c.get('was', 'changed')})"
             for c in unconfirmed
         ],
+        allow_partial=allow_partial,
     )
 
 

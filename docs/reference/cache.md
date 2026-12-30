@@ -255,6 +255,12 @@ clears the envelope. Every cached cluster then reads as not cached until it is r
 shows the stored rows, and `nf cache cluster history diff` marks changes an incomplete collection
 could not confirm (see [Diff summary format](#diff-summary-format)).
 
+The stored status never changes to suit an exit code. Ten commands can accept a known partial result
+with `--allow-partial` (see [CLI Reference: Exit Codes](cli.md#exit-codes)), and `nf cache cluster refresh`
+does not fail when the only gap is a private CLI path that the role is refused (the path is still stored as
+`incomplete`). The refresher tells this case from the reason `not_permitted` and the mapping's
+`/private/cli/` endpoint, never from message text.
+
 ## Lazy Loading and On-Demand Fetch
 
 Loading the full `CachedClusterMetadata` requires hitting every per-model
@@ -987,7 +993,8 @@ read is recorded in the path's `collection_status` (see [Completeness](#complete
 - **`cloud_targets` and `svm_web_services`** (storage) are optional only when the endpoint is not
   available (HTTP 404): they store an empty list and are `complete`. A refused role (HTTP 401/403 or
   ONTAP code 6691623) keeps the previous rows, marks the path `incomplete` and warns; any other error
-  fails the phase
+  fails the phase. A refused `svm_web_services` (a private CLI path) does not make `nf cache cluster refresh`
+  exit 1; it is named on stderr. A refused `cloud_targets` still does
   ([ADR-0021](../decisions/0021-collect-cli-only-ontap-data-through-the-private-cli-rest-passthrough.md)).
 - **Mediator**: HTTP 404 is no mediator and is `complete`; any other error is not an answer, so the
   collection continues, the previous row is kept and the path is `incomplete`.

@@ -713,7 +713,10 @@ To add one:
    registry can find the mapping.
 2. Add a list field to a container model (`StorageInfo.svm_web_services`) and a
    task to that container's collector phase. Tolerate failure there: a role
-   without private CLI access must not fail the refresh.
+   without private CLI access must not fail the refresh. A refused private CLI path
+   is reported on stderr but does not fail `nf cache cluster refresh`; the refresher
+   knows it from the `not_permitted` reason and the `/private/cli/` endpoint of the
+   mapping.
 3. Bump the cache schema and add a migration that creates the new table (see
    [Cache System Reference](../reference/cache.md#sqlite-database-schema-versioning)).
 4. If no field identifies a record on its own, add a key field derived in a

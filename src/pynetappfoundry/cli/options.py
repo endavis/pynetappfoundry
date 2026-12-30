@@ -25,6 +25,10 @@ OUTPUT_HELP = "Write JSON or CSV to FILE instead of stdout. The format follows t
 ALL_HELP = "Query all cached clusters."
 CLUSTER_HELP = "Cluster name. Repeat to select several clusters."
 ALL_CONFIGURED_HELP = "Select every configured cluster."
+ALLOW_PARTIAL_HELP = (
+    "Exit 0 when some clusters or data could not be read. Gaps are still reported on "
+    "stderr; a run in which every cluster failed still fails."
+)
 
 
 def filter_option(param_name: str = "filter") -> Callable[[_FC], _FC]:
@@ -37,6 +41,18 @@ def filter_option(param_name: str = "filter") -> Callable[[_FC], _FC]:
         A decorator adding the option.
     """
     return click.option("--filter", "-f", param_name, help=FILTER_HELP)
+
+
+def allow_partial_option() -> Callable[[_FC], _FC]:
+    """Declare ``--allow-partial``, which accepts a known partial result.
+
+    The command function receives ``allow_partial: bool`` and passes it to
+    ``finish_run`` (ADR-0022).
+
+    Returns:
+        A decorator adding the flag.
+    """
+    return click.option("--allow-partial", "allow_partial", is_flag=True, help=ALLOW_PARTIAL_HELP)
 
 
 def all_option(

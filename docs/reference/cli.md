@@ -353,7 +353,7 @@ nf cache [OPTIONS] COMMAND [ARGS]...
 
 | Command | Description |
 |---------|-------------|
-| `refresh` | Refresh the metadata cache for the selected clusters (`-C`, `-f` or `-a`). Exits 1 when a cluster failed or a cache path is not known to be complete (see [Exit Codes](#exit-codes)); no cluster selected exits 2 |
+| `refresh` | Refresh the metadata cache for the selected clusters (`-C`, `-f` or `-a`). Exits 1 when a cluster failed or a cache path is not known to be complete, unless `--allow-partial` is given or the only gap is private CLI data refused to the role (see [Exit Codes](#exit-codes)); no cluster selected exits 2 |
 | `show` | Display cached metadata for a cluster; the section `collection_status` shows what each refresh recorded per cache path (see below) |
 | `status` | Show cache status for all clusters, with a `Completeness` column: `complete`, `incomplete` or `unknown` (`--format table\|json\|csv`, `--output`) |
 | `clear` | Clear the metadata cache for the selected clusters (`-C`, `-f` or `-a`; `-y, --force` skips the prompt) |
@@ -366,7 +366,7 @@ nf cache [OPTIONS] COMMAND [ARGS]...
 |---------|-------------|
 | `list` | List change history events (optionally filtered by cluster, limit, or date range) |
 | `show` | Show full details of a specific change by change ID |
-| `diff` | Show a human-readable formatted diff for a specific change (`--format table\|json`, `--output`). Changes an incomplete collection could not confirm are listed as `unconfirmed` and make it exit 1 |
+| `diff` | Show a human-readable formatted diff for a specific change (`--format table\|json`, `--output`). Changes an incomplete collection could not confirm are listed as `unconfirmed` and make it exit 1, unless `--allow-partial` is given |
 | `snapshot` | Get the cache state for a cluster at a specific date (optionally `--restore`) |
 | `prune` | Permanently delete old records (`--keep N`, `--before DATE`; at least one required; the newest record per cluster is kept) |
 
@@ -381,7 +381,7 @@ nf cache cluster history diff 5
 nf cache cluster history snapshot cluster1 -d 2024-06-01
 ```
 
-**Completeness (`collection_status`).** Every refresh records, for each cache path of each cluster (for example `storage.volumes`), whether the fetch read everything: `complete`, `incomplete` or, for a path with no recorded status, `unknown`. A cache written before this was recorded reads `unknown` for every path, never `complete`; run `nf cache cluster refresh` to find out. `nf cache cluster status` shows the worst state over a cluster's paths in its `Completeness` column (`-` for a cluster that is not cached). `nf cache cluster show CLUSTER collection_status` shows the stored statuses: per path the state, `truncated`, `rows_kept` and the problems (each holds the mapping, a reason, the request path, a parent name and the exception type and HTTP status; never a host, a response body or an exception message). A refresh whose optional fetch could not be read (the cloud metadata of a cluster in the cloud, the mediator, or a role that is refused a private CLI path) keeps the previous rows, marks the path `incomplete` and exits 1. In `history list` a diff summary shows `?N` for N unconfirmed changes.
+**Completeness (`collection_status`).** Every refresh records, for each cache path of each cluster (for example `storage.volumes`), whether the fetch read everything: `complete`, `incomplete` or, for a path with no recorded status, `unknown`. A cache written before this was recorded reads `unknown` for every path, never `complete`; run `nf cache cluster refresh` to find out. `nf cache cluster status` shows the worst state over a cluster's paths in its `Completeness` column (`-` for a cluster that is not cached). `nf cache cluster show CLUSTER collection_status` shows the stored statuses: per path the state, `truncated`, `rows_kept` and the problems (each holds the mapping, a reason, the request path, a parent name and the exception type and HTTP status; never a host, a response body or an exception message). A refresh whose optional fetch could not be read (the cloud metadata of a cluster in the cloud, the mediator, or a role that is refused a private CLI path) keeps the previous rows and marks the path `incomplete`; this exits 1, except that a path only a refused private CLI fetch left incomplete is named on stderr and does not change the exit code. In `history list` a diff summary shows `?N` for N unconfirmed changes.
 
 **`cache occm` sub-subcommands:**
 
@@ -868,6 +868,9 @@ nf cache cluster refresh --all
 # Refresh with verbose progress output
 nf cache cluster refresh --all -v
 
+# Exit 0 even if some clusters failed, for a scheduled job (see Exit Codes)
+nf cache cluster refresh --all --allow-partial
+
 # List all cached clusters
 nf cache cluster show
 
@@ -1115,9 +1118,36 @@ Other commands:
 
 - `nf licenses check` exits 1 when a selected cluster cannot be read or the notification email cannot be sent; `nf events get` exits 1 when a selected cluster cannot be read. Both still finish the other clusters (and write the events CSV) first. A real licensing issue alone still exits 0.
 - `nf licenses get` (which also exits 1 when the cached `license_packages` of a cluster are not known to be complete), `nf licenses savings`, `nf events save-azure`, `nf cifs sessions`, `nf reports locks`, `nf reports space-usage`, `nf reports inventory` and `nf reports html`: when a selected cluster cannot be read, the remaining clusters are still processed and their output is written, the failed clusters are named, and the command exits 1. `nf reports space-usage` adds a `Missing clusters` worksheet to the workbook and `nf reports html` a `Missing clusters` section after the tree. `nf reports inventory` and `nf reports html` also add an `Incomplete clusters` sheet or section, only when a cluster's cloud details or cached data are incomplete, and `nf reports inventory` a `Missing clusters` sheet only when a cluster could not be read. When no selected cluster can be read, these commands write no empty file (`nf reports locks` still writes its workbook, which holds an error sheet per cluster) and exit 1 with `... failed: could not read any cluster: <names>`.
-- `nf cache cluster refresh` exits 1 when a cluster failed to refresh, or refreshed with a path that is not known to be complete (it lists them per cluster); `nf cache occm refresh` and `nf cache aiqum refresh` exit 1 when an agent, mapping, organization or instance failed. `nf cache cluster clear` clears the cached clusters first and then exits 1 when a selected cluster had no cached data; cancelling the prompt exits 0 when every selected cluster was cached.
+- `nf cache cluster refresh` exits 1 when a cluster failed to refresh, or refreshed with a path that is not known to be complete (it lists them per cluster). A path that only the private CLI refused to this role (for example `storage.svm_web_services`) is named on stderr but does not make it exit 1, with or without `--allow-partial`; the cache still stores that path as `incomplete`. `storage.cloud_targets` refused to the role still exits 1; `nf cache occm refresh` and `nf cache aiqum refresh` exit 1 when an agent, mapping, organization or instance failed. `nf cache cluster clear` clears the cached clusters first and then exits 1 when a selected cluster had no cached data; cancelling the prompt exits 0 when every selected cluster was cached.
 - `nf cache cluster history diff` exits 1 only when it shows `unconfirmed` changes.
 - Listing commands (`cache cluster status`, `cache cluster history list`, `cache occm status|agents`, `cache aiqum status`) exit 0.
+
+### Accepting a partial result: `--allow-partial`
+
+A scheduled job often cannot fix one cluster that is down. Add `--allow-partial` to accept that:
+the run then exits by the normal rule (0, or 1 for `data find` and `data compliance` when they have
+matches or violations). Ten commands have the option: `cache cluster refresh`,
+`cache cluster history diff`, `cifs sessions`, `data query`, `data find`, `data compliance`,
+`licenses get`, `licenses savings`, `reports html` and `reports inventory`.
+
+```bash
+nf data query --all cluster.version.full --format json --allow-partial
+nf cache cluster refresh --all --allow-partial
+```
+
+With the option:
+
+- The failed clusters and the gaps are still named on stderr. A yellow line that starts with
+  `Accepted with --allow-partial` replaces the red error. What goes to stdout does not change.
+- A run in which every cluster failed still exits non-zero.
+- A run in which a cluster could not be written to the cache (a failed refresh write) still exits 1.
+- A broken compliance rule (it could not be loaded, merged or run) still exits 2. Only a rule that
+  ran on data that is not known to be complete is accepted.
+- Errors found before any data is read keep their codes: a bad option, no cluster selected,
+  `data query` with no results, and a bad `data find` expression.
+
+`cache cluster clear` and the commands not listed above do not have the option. See the follow-up
+issue [#1461](https://github.com/endavis/pynetappfoundry/issues/1461).
 
 Commands report an error by raising `CliError`, which prints the red message and exits with the code
 above (1 by default, 2 for usage errors and for find/compliance failures). The codes are the

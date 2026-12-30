@@ -14,7 +14,12 @@ import click
 from rich.console import Console
 lazy from rich.markup import escape
 
-from pynetappfoundry.cli.options import ALL_HELP, cluster_selector, output_options
+from pynetappfoundry.cli.options import (
+    ALL_HELP,
+    allow_partial_option,
+    cluster_selector,
+    output_options,
+)
 lazy from pynetappfoundry.cache import ClusterMetadataDB
 lazy from pynetappfoundry.cache._registry import model_registry
 lazy from pynetappfoundry.cache.completeness import paths_for_field
@@ -471,6 +476,7 @@ def _write_empty(output: OutputSpec, fields: tuple[str, ...]) -> None:
         "filter field in the query."
     ),
 )
+@allow_partial_option()
 @click.pass_context
 def query(
     ctx: click.Context,
@@ -482,6 +488,7 @@ def query(
     raw: bool,
     live: bool = False,
     identifier_key: str | None = None,
+    allow_partial: bool = False,
 ) -> None:
     """Query specific fields from cached cluster metadata.
 
@@ -499,6 +506,11 @@ def query(
     are still printed. 2 = usage error, or nothing selected (for example
     ``--all`` on an empty cache). JSON and CSV output is written even when there
     are no results; failures and gaps are named on stderr.
+
+    With --allow-partial, a run in which some clusters could not be read or are
+    incomplete exits 0; the gaps are still named on stderr and stdout is the
+    same. A run in which every cluster failed (including a field that exists in
+    none of them), no results, and usage errors still fail.
 
     \b
     Examples:
@@ -734,4 +746,5 @@ def query(
         failed=failed,
         incomplete=incomplete,
         total=len(target_names) + len(picked.uncached),
+        allow_partial=allow_partial,
     )

@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import click
 import pytest
 from click.testing import CliRunner
+from rich.markup import escape
 
 from pynetappfoundry.cache.completeness import CollectionGap, Completeness, FetchProblem
 from pynetappfoundry.cli.commands.cache.cluster.refresh import (
@@ -24,6 +25,7 @@ from pynetappfoundry.cli.errors import (
     finish_run,
     incomplete_error,
     nothing_selected_error,
+    raise_or_accept,
 )
 from pynetappfoundry.cli.main import nf
 
@@ -308,3 +310,103 @@ class TestFinishRun:
         assert err.message == "Report incomplete: could not read 1 cluster(s): a"
         assert err.exit_code == EXIT_FAILED
         assert err.stderr is True
+
+
+class TestFinishRunAllowPartial:
+    """``--allow-partial`` accepts a known partial result, never a total failure (#1418)."""
+
+    @staticmethod
+    def _exit_code(**kwargs: object) -> int:
+        return TestFinishRun._exit_code(allow_partial=True, **kwargs)
+
+    @pytest.mark.parametrize(
+        ("kwargs", "expected"),
+        [
+            ({"failed": ["a"], "total": 3}, EXIT_OK),
+            ({"incomplete": ["gap"]}, EXIT_OK),
+            ({"failed": ["a"], "incomplete": ["gap"], "total": 2}, EXIT_OK),
+            ({"failed": ["a", "b"], "total": 2}, EXIT_FAILED),
+            ({"failed": ["a"], "total": 1}, EXIT_FAILED),
+            ({"failed": ["a"]}, EXIT_FAILED),
+            ({"matched": 0, "failed": ["a", "b"], "total": 2}, EXIT_USAGE),
+            ({"matched": 0, "failed": ["a"]}, EXIT_USAGE),
+            ({"matched": 0, "failed": ["a"], "total": 2}, EXIT_OK),
+            ({"matched": 0, "incomplete": ["gap"]}, EXIT_OK),
+            ({"matched": 3, "incomplete": ["gap"]}, EXIT_FAILED),
+            ({"matched": 3, "failed": ["a"], "total": 2}, EXIT_FAILED),
+            ({"matched": 3}, EXIT_FAILED),
+            ({"matched": 0}, EXIT_OK),
+            ({}, EXIT_OK),
+        ],
+    )
+    def test_exit_code(self, kwargs: dict[str, object], expected: int) -> None:
+        assert self._exit_code(**kwargs) == expected
+
+    def test_complete_run_prints_no_note(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        _register(monkeypatch, "ap0", lambda: finish_run("Thing", allow_partial=True))
+        result = CliRunner().invoke(nf, ["ap0"])
+        assert result.exit_code == 0
+        assert result.stderr == ""
+        assert result.stdout == ""
+
+    def test_note_is_on_stderr_and_names_the_gaps(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        def run() -> None:
+            finish_run(
+                "Thing",
+                failed=["bad"],
+                incomplete=["c1: [/oops] gap"],
+                total=3,
+                allow_partial=True,
+            )
+
+        _register(monkeypatch, "ap1", run)
+        with caplog.at_level(logging.WARNING):
+            result = CliRunner().invoke(nf, ["ap1"])
+        assert result.exit_code == 0
+        assert result.stdout == ""
+        assert result.stderr.startswith("Accepted with --allow-partial: Thing incomplete")
+        assert "could not read 1 cluster(s):" in result.stderr
+        assert "bad" in result.stderr
+        assert "c1: [/oops] gap" in result.stderr
+        assert any(
+            r.levelno == logging.WARNING and "Accepted with --allow-partial" in r.getMessage()
+            for r in caplog.records
+        )
+        assert not any(r.levelno >= logging.ERROR for r in caplog.records)
+
+    def test_total_failure_still_raises_the_error_on_stderr(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def run() -> None:
+            finish_run("Thing", failed=["a", "b"], total=2, allow_partial=True)
+
+        _register(monkeypatch, "ap2", run)
+        result = CliRunner().invoke(nf, ["ap2"])
+        assert result.exit_code == 1
+        assert "Thing failed: could not read any cluster: a, b" in result.stderr
+        assert "Accepted" not in result.stderr
+
+
+class TestRaiseOrAccept:
+    """``raise_or_accept`` raises, or prints the same text as a note."""
+
+    def test_raises_without_accept(self) -> None:
+        with pytest.raises(CliError, match="boom"):
+            raise_or_accept(CliError("boom"), accept=False)
+
+    def test_accept_prints_message_and_hints(self, capsys: pytest.CaptureFixture[str]) -> None:
+        raise_or_accept(CliError("boom", hints=["detail line"], stderr=True), accept=True)
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "Accepted with --allow-partial: boom" in captured.err
+        assert "detail line" in captured.err
+
+    def test_accept_escapes_markup(self, capsys: pytest.CaptureFixture[str]) -> None:
+        error = CliError("m [/x]", hints=[escape("l [bold]")], stderr=True)
+        raise_or_accept(error, accept=True)
+        captured = capsys.readouterr()
+        assert "m [/x]" in captured.err
+        assert "l [bold]" in captured.err
+        assert captured.out == ""

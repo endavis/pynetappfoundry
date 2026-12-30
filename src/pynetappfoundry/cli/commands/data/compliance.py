@@ -29,7 +29,7 @@ from rich.console import Console
 lazy from rich.markup import escape
 lazy from rich.table import Table
 
-from pynetappfoundry.cli.options import cluster_selector, output_options
+from pynetappfoundry.cli.options import allow_partial_option, cluster_selector, output_options
 lazy from pynetappfoundry.cache import ClusterMetadataDB
 lazy from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
 lazy from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
@@ -95,17 +95,20 @@ def _effective_rules(
     return merge_rules(global_rules, overrides, errors=errors, cluster_name=name)
 
 
-def _report_rule_errors(errors: list[ComplianceRuleError]) -> None:
+def _report_rule_errors(errors: list[ComplianceRuleError], *, allow_partial: bool = False) -> None:
     """Print compliance rule errors to stderr, one line each.
 
     Args:
         errors: Rule errors to report.
+        allow_partial: Print ``completeness`` errors (data gaps) in yellow, since
+            ``--allow-partial`` accepts them. Other stages stay red.
     """
     for err in errors:
         where = f" (cluster {escape(err.cluster_name)})" if err.cluster_name else ""
+        style = "yellow" if allow_partial and err.stage == "completeness" else "red"
         err_console.print(
-            f"[red]Compliance rule '{escape(err.rule_name)}'{where} "
-            f"{escape(f'[{err.stage}]')}: {escape(err.message)}[/red]",
+            f"[{style}]Compliance rule '{escape(err.rule_name)}'{where} "
+            f"{escape(f'[{err.stage}]')}: {escape(err.message)}[/{style}]",
             soft_wrap=True,
             markup=True,
             highlight=False,
@@ -195,6 +198,7 @@ def _output_csv(results: list[ComplianceResult]) -> str:
     help="Minimum severity to report.",
 )
 @output_options("table", "json", "csv")
+@allow_partial_option()
 @click.pass_context
 def compliance(
     ctx: click.Context,
@@ -204,6 +208,7 @@ def compliance(
     check_name: str | None,
     min_severity: str | None,
     output: OutputSpec,
+    allow_partial: bool = False,
 ) -> None:
     """Run compliance checks against cached cluster metadata.
 
@@ -215,6 +220,12 @@ def compliance(
     invalid or failing rules, reported on stderr, a rule that ran on data not
     known to be complete, a selected cluster with no cached data, nothing
     selected, and an unknown -k rule).
+
+    With --allow-partial, a rule that ran on data not known to be complete, or a
+    selected cluster with no cached data, no longer exits 2: the exit code is 0,
+    or 1 when there are violations, and the gaps are still named on stderr.
+    Invalid or failing rules, no cached clusters, and a run in which every
+    cluster failed still exit 2.
 
     \b
     Examples:
@@ -252,7 +263,7 @@ def compliance(
     known_error_names = {e.rule_name for e in rule_errors}
     if check_name is not None:
         rule_errors = [e for e in rule_errors if e.rule_name == check_name]
-    _report_rule_errors(rule_errors)
+    _report_rule_errors(rule_errors, allow_partial=allow_partial)
 
     db = ClusterMetadataDB(config=config)
     cached_names = [str(c["cluster_name"]) for c in db.list_clusters()]
@@ -306,7 +317,7 @@ def compliance(
         results = run_compliance_checks(
             db, name, effective_by_cluster[name], check_filter=check_name, errors=query_errors
         )
-        _report_rule_errors(query_errors)
+        _report_rule_errors(query_errors, allow_partial=allow_partial)
         rule_errors.extend(query_errors)
         all_results.extend(results)
 
@@ -332,10 +343,19 @@ def compliance(
     # Violations are printed above; a rule error, a gap or an uncached cluster
     # takes precedence over them (finish_run: 2 wins over 1).  Rule errors are
     # already on stderr, so the exit message only names the clusters.
+    # A broken rule (any stage but "completeness") is never a known data gap.
+    hard_errors = any(e.stage != "completeness" for e in rule_errors)
+    if not rule_errors:
+        detail: list[str] = []
+    elif allow_partial and not hard_errors:
+        detail = ["data gaps reported above"]
+    else:
+        detail = ["rule errors reported above"]
     finish_run(
         "Compliance check",
         failed=list(picked.uncached),
-        incomplete=["rule errors reported above"] if rule_errors else [],
+        incomplete=detail,
         total=len(picked.names) + len(picked.uncached),
         matched=len(all_results),
+        allow_partial=allow_partial and not hard_errors,
     )

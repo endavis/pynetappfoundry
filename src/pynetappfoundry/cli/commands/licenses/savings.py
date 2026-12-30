@@ -9,7 +9,7 @@ lazy from rich.markup import escape
 lazy from rich.table import Table
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import cluster_selector, output_options
+from pynetappfoundry.cli.options import allow_partial_option, cluster_selector, output_options
 lazy from pynetappfoundry.cli.errors import finish_run, incomplete_error
 lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 lazy from pynetappfoundry.cli.utils import console, print_error, print_info
@@ -28,16 +28,22 @@ SavingsRow = tuple[str | None, str, Any, Any]
 @click.command()
 @cluster_selector()
 @output_options("table", "json", "csv")
+@allow_partial_option()
 @with_config("License savings calculation failed")
 def savings(
     config: Config,
     clusters: dict[str, dict[str, Any]],
     output: OutputSpec,
+    allow_partial: bool = False,
 ) -> None:
     """Calculate license savings information.
 
     Analyzes license usage across clusters to identify potential savings.
     Use --format json or csv for scripting, and --output FILE to write a file.
+
+    With --allow-partial, a run in which some clusters could not be read exits 0;
+    the failures are still named on stderr. A run in which every cluster failed
+    still exits 1.
     """
     merged: list[tuple[Any, ...]] = []
     failed: list[str] = []
@@ -62,7 +68,7 @@ def savings(
     elif output.format is OutputFormat.JSON:
         write_json(output, [dict(zip(SAVINGS_COLUMNS, r, strict=True)) for r in merged], indent=2)
 
-    finish_run("License savings", failed=failed, total=len(clusters))
+    finish_run("License savings", failed=failed, total=len(clusters), allow_partial=allow_partial)
 
 
 def _collect_cluster_savings(

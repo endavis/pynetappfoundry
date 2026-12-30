@@ -141,6 +141,29 @@ class TestCollector:
         with pytest.raises(requests.ReadTimeout):
             self._collector(requests.ReadTimeout("timed out"))._collect_storage_via_api()
 
+    @pytest.mark.parametrize("kind", ["401", "403", "6691623"])
+    def test_refusal_is_not_permitted_on_the_private_cli_path(self, kind: str) -> None:
+        """HTTP 401, 403 and ONTAP code 6691623 all store ``not_permitted`` (#1418)."""
+        from pynetappfoundry.cache.refresher import _refused_private_paths
+
+        response = requests.Response()
+        if kind == "6691623":
+            response.status_code = 400
+            response._content = b'{"error": {"code": "6691623", "message": "not authorized"}}'
+        else:
+            response.status_code = int(kind)
+        collector = self._collector(requests.HTTPError("refused", response=response))
+        collector._collect_storage_via_api()
+
+        status = collector._statuses["storage.svm_web_services"]
+        assert [(p.mapping, p.reason) for p in status.problems] == [
+            ("OntapSvmWebService", "not_permitted")
+        ]
+        metadata = CachedClusterMetadata(
+            cluster_name="c1", collection_status=list(collector._statuses.values())
+        )
+        assert _refused_private_paths(metadata) == ("storage.svm_web_services",)
+
 
 class TestDiff:
     def test_same_service_name_on_two_svms_does_not_collide(self) -> None:

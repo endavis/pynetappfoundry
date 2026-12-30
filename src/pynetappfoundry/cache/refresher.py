@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from pynetappfoundry.cache._base import is_schema_compatible
 from pynetappfoundry.cache._metadata import CachedClusterMetadata
+from pynetappfoundry.cache._registry import model_registry
 from pynetappfoundry.cache.collector import MetadataCollector, ProgressInfo
 from pynetappfoundry.cache.completeness import CollectionStatus, Completeness
 from pynetappfoundry.cache.diff import compute_diff
@@ -111,6 +112,7 @@ class ClusterRefreshResult:
     error: Exception | None = None
     warnings: tuple[str, ...] = ()
     incomplete: tuple[str, ...] = ()
+    refused_private: tuple[str, ...] = ()
 
     @property
     def failure(self) -> str | None:
@@ -144,6 +146,16 @@ class RefreshSummary:
     def incomplete(self) -> dict[str, tuple[str, ...]]:
         """Paths that are not known to be complete, per cluster that refreshed."""
         return {r.cluster_name: r.incomplete for r in self.results if r.incomplete}
+
+    @property
+    def refused_private(self) -> dict[str, tuple[str, ...]]:
+        """Paths a refused private CLI fetch left incomplete, per cluster (in ``incomplete``)."""
+        return {r.cluster_name: r.refused_private for r in self.results if r.refused_private}
+
+    @property
+    def persist_failed(self) -> int:
+        """Number of clusters that were collected but could not be written to the cache."""
+        return sum(1 for r in self.results if r.status is RefreshStatus.PERSIST_FAILED)
 
     @property
     def failures(self) -> dict[str, list[str]]:
@@ -201,6 +213,7 @@ class _CollectResult:
     no_clients: bool
     warnings: tuple[str, ...] = ()
     incomplete: tuple[str, ...] = ()
+    refused_private: tuple[str, ...] = ()
 
 
 def _keep_previous_rows(
@@ -275,6 +288,35 @@ def _incomplete_paths(metadata: CachedClusterMetadata) -> tuple[str, ...]:
         s.metadata_path
         for s in metadata.collection_status
         if s.completeness is not Completeness.COMPLETE
+    )
+
+
+_PRIVATE_CLI_PREFIX = "/private/cli/"
+
+
+def _is_private_cli_mapping(name: str) -> bool:
+    """True when the mapping *name* reads a ``/private/cli/`` endpoint."""
+    mapping = model_registry.get_mapping(name)
+    return mapping is not None and mapping.api_endpoint.startswith(_PRIVATE_CLI_PREFIX)
+
+
+def _refused_private_paths(metadata: CachedClusterMetadata) -> tuple[str, ...]:
+    """Return the incomplete paths that only a refused private CLI fetch left incomplete.
+
+    A path qualifies when it is incomplete and not truncated, has at least one
+    problem, and every problem is ``not_permitted`` on a mapping whose endpoint
+    is under ``/private/cli/``. The reason and the mapping decide, never the
+    message text. ``rows_kept`` is not looked at. The stored status is unchanged.
+    """
+    return tuple(
+        s.metadata_path
+        for s in metadata.collection_status
+        if s.completeness is Completeness.INCOMPLETE
+        and not s.truncated
+        and s.problems
+        and all(
+            p.reason == "not_permitted" and _is_private_cli_mapping(p.mapping) for p in s.problems
+        )
     )
 
 
@@ -377,6 +419,7 @@ def _collect_cluster(
         no_clients=False,
         warnings=warnings,
         incomplete=_incomplete_paths(metadata) if metadata is not None else (),
+        refused_private=_refused_private_paths(metadata) if metadata is not None else (),
     )
 
 
@@ -532,6 +575,7 @@ class CacheRefresher:
                     RefreshStatus.OK,
                     warnings=collected.warnings,
                     incomplete=collected.incomplete,
+                    refused_private=collected.refused_private,
                 )
             except Exception as e:
                 logger.exception("Persist failed for cluster %s", name)
