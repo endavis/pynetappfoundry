@@ -91,8 +91,8 @@ def _load_spec(path: str | Path) -> dict[str, Any]:
                 f, Loader=loader
             )
             return spec
-        spec = json.load(f)
-        return spec
+        json_spec: dict[str, Any] = json.load(f)
+        return json_spec
 
 
 def ontap_next_page_extractor(response: dict[str, Any]) -> str | None:

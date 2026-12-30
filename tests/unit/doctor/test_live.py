@@ -1447,7 +1447,7 @@ def test_ontap_runtime_error_is_logged_with_its_traceback(
 
     records = _live_records(caplog)
     assert _summaries(records) == [(LIVE_LOGGER, logging.DEBUG, "Live check failed")]
-    assert records[0].exc_info is not None
+    assert records[0].exc_info
     assert records[0].exc_info[1] is error
 
 
@@ -1615,7 +1615,7 @@ def test_ssh_disconnect_failure_is_logged(caplog: pytest.LogCaptureFixture) -> N
 
     records = _live_records(caplog)
     assert _summaries(records) == [(LIVE_LOGGER, logging.DEBUG, "SSH disconnect failed")]
-    assert records[0].exc_info is not None
+    assert records[0].exc_info
     assert records[0].exc_info[1] is error
 
 
@@ -1768,7 +1768,7 @@ def test_da_client_error_is_logged_with_its_traceback(
     assert _summaries(records) == [
         (LIVE_LOGGER, logging.DEBUG, "Digital Advisor live check failed")
     ]
-    assert records[0].exc_info is not None
+    assert records[0].exc_info
     assert records[0].exc_info[1] is err
 
 

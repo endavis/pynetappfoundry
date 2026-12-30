@@ -126,7 +126,7 @@ class TestCliErrorOutput:
         assert "Traceback" not in result.output
         records = [r for r in caplog.records if r.getMessage() == "outer"]
         assert records
-        assert records[0].exc_info is not None
+        assert records[0].exc_info
         assert records[0].exc_info[0] is ValueError
 
     def test_exc_with_debug_prints_traceback(self, monkeypatch: pytest.MonkeyPatch) -> None:
