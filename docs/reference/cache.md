@@ -209,7 +209,7 @@ the DB applies the following upgrades on open:
 | DB schema | Migration | What it does |
 |-----------|-----------|--------------|
 | `v1` → `v2` | `_upgrade_to_v2` | Drops the JSON column from the envelope table. The old `metadata_json` blob is not read (it failed to parse with the current models and v4 discarded the data); the per-model tables (ADR-0009) come from the v14 reconciliation. |
-| `v2` → `v3` | `_upgrade_to_v3` | Drops the unused `_uuid_index` table. UUID resolution moved to the in-memory `CachedClusterMetadata.uuid_index` property, now deprecated (#1351; ADR-0005 is superseded by ADR-0032). |
+| `v2` → `v3` | `_upgrade_to_v3` | Drops the unused `_uuid_index` table. UUID resolution moved to the in-memory `CachedClusterMetadata.uuid_index` property, which was removed in #1379 (ADR-0005 is superseded by ADR-0032). |
 | `v3` → `v4` | `_upgrade_to_v4` | Drops and recreates every per-model table to switch column names from the old flat naming (`ip_address`) to the new nested-model layout (`ip` stored as JSON), per ADR-0011. The envelope is cleared so callers detect a missing snapshot and trigger a fresh collection. |
 | `v4` → `v13` | `_upgrade_to_v5` to `_upgrade_to_v13` | One documented no-op (`_schema_derived_noop`); the names stay so the step chain is unbroken. Each once hand-wrote one change to a generated table (`vm_name`, `ontapsvmwebservice`, `ontapexportpolicy`, `clustertraits`, `ontapcluster`, and the removed `consoleinfo`); v14 derives all of them from the models. |
 | `v13` → `v14` | `_upgrade_to_v14` | Runs `_reconcile_schema()` (below). The `clusterinfo` backfill into `clustertraits` that v10 did is not preserved: the envelope is cleared and clusters are refetched. Introduced with #1355. |
@@ -295,7 +295,7 @@ before being cached.
 ### Materialisation
 
 Calling `_materialize()` forces all nine field groups to load and returns a
-real `CachedClusterMetadata`. The `to_flat_dict`, `uuid_index` (deprecated), `model_dump`,
+real `CachedClusterMetadata`. The `to_flat_dict`, `model_dump`,
 and `model_dump_json` methods on the proxy go through `_materialize()`, so
 using any of them triggers a full load.
 
@@ -481,39 +481,6 @@ class CachedClusterMetadata(CacheModel):
 `is_stale(ttl_days=30)` reports staleness from `cached_at`. `to_flat_dict()`
 returns a flat dictionary of commonly-merged fields used by report and
 template code paths.
-
-### UUID cross-reference index
-
-!!! warning "Deprecated"
-    `uuid_index` is deprecated (#1351) and emits a `DeprecationWarning`; removal
-    is tracked in #1379. Resolve clusters across caches with `ClusterResolver`
-    (see [Cross-cache resolution](#cross-cache-resolution) and
-    [ADR-0032](../decisions/0032-cross-cache-cluster-resolution-is-uuid-first-with-a-name-fallback-over-one-linking-table.md)).
-
-`CachedClusterMetadata.uuid_index` is a property that builds a flat
-`dict[str, HasUUID]` mapping UUID strings to their corresponding model
-objects across all UUID-bearing types in the snapshot. This enables O(1)
-resolution of foreign-key UUID references stored in cache objects.
-
-```python
-cached = cache_db.get("cluster-name")
-
-# Resolve any UUID to its object regardless of type
-obj = cached.uuid_index.get("53a08885-1d82-11ea-a91e-000d3aa4b171")
-
-# Cross-reference example: resolve a SnapMirror relationship's schedule
-for rel in cached.relationships.snapmirror_destinations:
-    schedule = cached.uuid_index.get(rel.transfer_schedule_uuid)
-    if schedule:
-        print(f"{rel.destination_path} uses schedule: {schedule.name}")
-```
-
-The index is built lazily on first access and cached for the lifetime of the
-object. UUID-bearing types are discovered automatically via introspection —
-walking model fields and nested `BaseModel` containers and indexing any list
-item that satisfies the `HasUUID` protocol. Objects with empty UUID strings
-are excluded. The index does not appear in `model_dump()` or
-`model_dump_json()` output. ADR-0005, which described it, is superseded by ADR-0032.
 
 ## History Tracking
 

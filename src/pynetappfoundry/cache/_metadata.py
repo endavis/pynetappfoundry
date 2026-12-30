@@ -6,17 +6,14 @@ CachedClusterMetadata is the root container.
 
 from __future__ import annotations
 
-import warnings
 from datetime import datetime
-from functools import cached_property
 from typing import ClassVar
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from pynetappfoundry.cache._base import (
     METADATA_SCHEMA_VERSION,
     CacheModel,
-    HasUUID,
     _utcnow,
 )
 from pynetappfoundry.cache.completeness import CollectionStatus
@@ -142,57 +139,3 @@ class CachedClusterMetadata(CacheModel):
             "_cached_at": self.cached_at.isoformat(),
             "_cache_version": self.cache_version,
         }
-
-    @property
-    def uuid_index(self) -> dict[str, HasUUID]:
-        """Return the flat UUID -> object index.
-
-        .. deprecated::
-            Removal is tracked in #1379. Resolve cross-cache clusters with
-            ``ClusterResolver`` (``cache/cluster_resolver.py``; ADR-0032,
-            LINK_RULES linking table) instead.
-
-        Returns:
-            Dictionary mapping UUID strings to their corresponding model objects.
-        """
-        warnings.warn(
-            "CachedClusterMetadata.uuid_index is deprecated and will be removed "
-            "(tracked in #1379); resolve cross-cache clusters with ClusterResolver "
-            "(ADR-0032, LINK_RULES linking table)",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self._uuid_index
-
-    @cached_property
-    def _uuid_index(self) -> dict[str, HasUUID]:
-        """Build a flat UUID -> object index across all cached object types.
-
-        Discovers UUID-bearing objects via introspection: walks all model fields
-        on this instance and nested BaseModel containers, indexing any list item
-        that satisfies the HasUUID protocol.
-
-        Built lazily on first access and cached for the lifetime of this object.
-        Objects with empty uuid strings are excluded.
-
-        Returns:
-            Dictionary mapping UUID strings to their corresponding model objects.
-        """
-        index: dict[str, HasUUID] = {}
-        for field_name in type(self).model_fields:
-            value = getattr(self, field_name)
-            if isinstance(value, list):
-                self._index_list(value, index)
-            elif isinstance(value, BaseModel):
-                for nested_name in type(value).model_fields:
-                    nested_value = getattr(value, nested_name)
-                    if isinstance(nested_value, list):
-                        self._index_list(nested_value, index)
-        return index
-
-    @staticmethod
-    def _index_list(items: list[object], index: dict[str, HasUUID]) -> None:
-        """Add HasUUID items from a list to the index."""
-        for item in items:
-            if isinstance(item, HasUUID) and item.uuid:
-                index[item.uuid] = item

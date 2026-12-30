@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-import warnings
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -282,60 +281,21 @@ class TestMaterialize:
         m2 = lazy._materialize()
         assert m1 is m2
 
-    def test_uuid_index_triggers_full_load(
+    def test_uuid_index_removed(
         self,
         populated_db: ClusterMetadataDB,
-    ) -> None:
-        """uuid_index property triggers materialization."""
-        lazy = populated_db.get_lazy("test-cluster")
-        assert lazy is not None
-        with pytest.warns(DeprecationWarning, match="uuid_index is deprecated"):
-            index = lazy.uuid_index
-        # Volume has a UUID, so it should appear in the index
-        assert "11111111-1111-1111-1111-111111111111" in index
-
-    def test_lazy_uuid_index_warns_once_at_caller(
-        self,
-        populated_db: ClusterMetadataDB,
-    ) -> None:
-        """Lazy accessor emits exactly one DeprecationWarning attributed to the caller."""
-        lazy = populated_db.get_lazy("test-cluster")
-        assert lazy is not None
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            lazy.uuid_index  # noqa: B018  # attribute access is the behaviour under test
-        deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
-        assert len(deprecations) == 1
-        assert deprecations[0].filename == __file__
-        assert "#1379" in str(deprecations[0].message)
-
-    def test_lazy_uuid_index_repeated_access_same_object(
-        self,
-        populated_db: ClusterMetadataDB,
-    ) -> None:
-        """The index is built once; repeated access returns the identical object."""
-        lazy = populated_db.get_lazy("test-cluster")
-        assert lazy is not None
-        with pytest.warns(DeprecationWarning):
-            first = lazy.uuid_index
-        with pytest.warns(DeprecationWarning):
-            second = lazy.uuid_index
-        assert first is second
-
-    def test_metadata_uuid_index_warns_at_caller_and_is_cached(
-        self,
         sample_metadata: CachedClusterMetadata,
     ) -> None:
-        """CachedClusterMetadata.uuid_index warns at the caller and is built once."""
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            first = sample_metadata.uuid_index
-            second = sample_metadata.uuid_index
-        deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
-        assert len(deprecations) == 2
-        assert all(w.filename == __file__ for w in deprecations)
-        assert first is second
-        assert "11111111-1111-1111-1111-111111111111" in first
+        """The deprecated uuid_index property is gone from both classes (#1379)."""
+        lazy = populated_db.get_lazy("test-cluster")
+        assert lazy is not None
+        name = "uuid_index"
+        assert not hasattr(LazyClusterMetadata, name)
+        assert not hasattr(type(sample_metadata), name)
+        with pytest.raises(AttributeError):
+            getattr(lazy, name)
+        with pytest.raises(AttributeError):
+            getattr(sample_metadata, name)
 
 
 class TestIsStaleDelegation:

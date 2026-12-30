@@ -12,7 +12,7 @@ tags:
 
 ## Status
 
-Accepted. Supersedes [ADR-0005](0005-uuid-index-for-cache-cross-references.md); `CachedClusterMetadata.uuid_index` is deprecated (#1351).
+Accepted. Supersedes [ADR-0005](0005-uuid-index-for-cache-cross-references.md); `CachedClusterMetadata.uuid_index` was deprecated in #1351 and removed in #1379.
 
 ## Context
 
@@ -59,6 +59,7 @@ Field paths and always, sometimes or never answers only; no counts, identifiers,
 ## Related Issues
 
 - Issue #1351: retire `uuid_index`, supersedes ADR-0005
+- Issue #1379: remove the deprecated `uuid_index` properties
 - Issue #1097: feat: resolve one cluster across the ONTAP, AIQUM and OCCM caches
 - Issue #1083: resolve Console agents by name and owning account
 - Issue #1086: reports read cloud provider details from the OCCM cache

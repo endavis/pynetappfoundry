@@ -17,7 +17,6 @@ via ``model_validate()``.
 
 from __future__ import annotations
 
-import warnings
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -348,24 +347,6 @@ class LazyClusterMetadata:
     def to_flat_dict(self) -> dict[str, str | int | bool | None]:
         """Delegate to materialized metadata."""
         return self._materialize().to_flat_dict()
-
-    @property
-    def uuid_index(self) -> dict[str, Any]:
-        """Delegate to materialized metadata (triggers full load).
-
-        .. deprecated::
-            Removal is tracked in #1379. Resolve cross-cache clusters with
-            ``ClusterResolver`` (``cache/cluster_resolver.py``; ADR-0032,
-            LINK_RULES linking table) instead.
-        """
-        warnings.warn(
-            "CachedClusterMetadata.uuid_index is deprecated and will be removed "
-            "(tracked in #1379); resolve cross-cache clusters with ClusterResolver "
-            "(ADR-0032, LINK_RULES linking table)",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self._materialize()._uuid_index
 
     def model_dump(self, **kwargs: Any) -> dict[str, Any]:
         """Delegate to materialized metadata."""
