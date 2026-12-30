@@ -315,6 +315,24 @@ def _modules_pytest_loads(selected: list[Path]) -> list[Path]:
     return sorted(modules)
 
 
+def _process_spawners(source: str) -> set[str]:
+    """Return what *source* uses to start a worker process other than ``subprocess`` (#1451)."""
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found.update(a.name for a in node.names if a.name.split(".")[0] == "multiprocessing")
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            if node.module.split(".")[0] == "multiprocessing":
+                found.add(node.module)
+            elif node.module == "concurrent.futures" and any(
+                a.name == "ProcessPoolExecutor" for a in node.names
+            ):
+                found.add("concurrent.futures.ProcessPoolExecutor")
+        elif isinstance(node, ast.Attribute) and node.attr == "ProcessPoolExecutor":
+            found.add("ProcessPoolExecutor")
+    return found
+
+
 def test_no_deprecated_or_unread_keys() -> None:
     stale = sorted(set(_mutmut_config()) & (set(REPLACED) | UNREAD))
 
@@ -353,6 +371,50 @@ def test_selected_tests_import_nothing_mutmut_leaves_behind() -> None:
         "these selected tests import modules that mutmut does not copy into mutants/, "
         f"so its stats run stops before any mutant is checked (#873): {offenders}"
     )
+
+
+def test_selected_tests_start_no_process_but_through_subprocess() -> None:
+    """A selected test must not use ``multiprocessing`` or ``ProcessPoolExecutor`` (#1451)."""
+    config = _mutmut_config()
+    offenders = {
+        path.relative_to(REPO_ROOT).as_posix(): sorted(used)
+        for path in _modules_pytest_loads(_selected_paths(config))
+        if (used := _process_spawners(path.read_text(encoding="utf-8")))
+    }
+
+    assert not offenders, (
+        "these selected tests start worker processes with multiprocessing or "
+        "ProcessPoolExecutor. Under mutmut a spawned process imports mutmut again and fails, "
+        "and a process pool replaces the dead worker forever, so the run hangs (#1451). "
+        f"Start a fresh interpreter with subprocess.Popen instead: {offenders}"
+    )
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import multiprocessing\n",
+        "from multiprocessing import Pool\n",
+        "import multiprocessing.pool\n",
+        "from concurrent.futures import ProcessPoolExecutor\n",
+        "import concurrent.futures\nconcurrent.futures.ProcessPoolExecutor(2)\n",
+        "def test_x():\n    import multiprocessing\n",
+    ],
+)
+def test_the_process_scanner_catches_multiprocessing_and_process_pools(source: str) -> None:
+    assert _process_spawners(source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import subprocess\nsubprocess.Popen(['x'])\n",
+        "from concurrent.futures import ThreadPoolExecutor\n",
+        "import concurrent.futures\nconcurrent.futures.ThreadPoolExecutor(2)\n",
+    ],
+)
+def test_the_process_scanner_accepts_subprocess_and_thread_pools(source: str) -> None:
+    assert not _process_spawners(source)
 
 
 def test_selected_tests_read_no_file_mutmut_leaves_behind() -> None:

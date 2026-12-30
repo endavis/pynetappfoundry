@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import json
-import multiprocessing
 import os
 import socket
 import ssl
 import stat
+import subprocess
 import sys
+import textwrap
 import threading
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -388,31 +389,115 @@ _POSIX_ONLY = pytest.mark.skipif(
 )
 
 
-def _det_fetcher(host: str, port: int) -> bytes:
-    """Deterministic certificate bytes per host (module level so spawn can import it)."""
-    return f"der-{host}:{port}".encode()
+_CHILD_LIMIT = 60.0
+_WRITER_COUNT = 6
 
-
-def _record_ssh_worker(args: tuple[str, int]) -> int:
-    path, worker = args
-    store = KnownHostsStore(Path(path))
+_SSH_WRITER = textwrap.dedent(
+    """
+    import sys
+    from pathlib import Path
+    import paramiko
+    from pynetappfoundry.clients.trust import KnownHostsStore
+    path, worker = Path(sys.argv[1]), sys.argv[2]
+    store = KnownHostsStore(path)
+    print("ready", flush=True)
+    sys.stdin.readline()
     for i in range(4):
         store.record(f"w{worker}h{i}", paramiko.ECDSAKey.generate())
-    return worker
+    """
+)
 
-
-def _record_tls_worker(args: tuple[str, int]) -> int:
-    path, worker = args
-    store = TlsFingerprintStore(Path(path), _det_fetcher)
+_TLS_WRITER = textwrap.dedent(
+    """
+    import sys
+    from pathlib import Path
+    from pynetappfoundry.clients.trust import TlsFingerprintStore
+    def fetcher(host, port):
+        return f"der-{host}:{port}".encode()
+    path, worker = Path(sys.argv[1]), sys.argv[2]
+    store = TlsFingerprintStore(path, fetcher)
+    print("ready", flush=True)
+    sys.stdin.readline()
     for i in range(4):
         store.get_fingerprint(f"w{worker}h{i}", 443)
-    return worker
+    """
+)
+
+_LOCK_HOLDER = textwrap.dedent(
+    """
+    import sys
+    from pathlib import Path
+    from pynetappfoundry.clients.trust import _locked
+    with _locked(Path(sys.argv[1])):
+        print("held", flush=True)
+        sys.stdin.readline()
+    """
+)
 
 
-def _hold_lock_worker(path: str, ready: Any, release: Any) -> None:
-    with _locked(Path(path)):
-        ready.set()
-        release.wait(30)
+@contextmanager
+def _child(script: str, *args: str) -> Iterator[subprocess.Popen[str]]:
+    """Run *script* in a fresh interpreter; a watchdog kills it after ``_CHILD_LIMIT`` seconds.
+
+    A killed child closes its stdout, so a ``readline`` on it returns instead of blocking. The
+    child is always killed, reaped and its pipes closed on exit. It is a subprocess, not a
+    ``multiprocessing`` process: mutmut runs these tests, and a spawned process imports mutmut
+    again (#1451).
+    """
+    proc = subprocess.Popen(
+        [sys.executable, "-c", script, *args],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    watchdog = threading.Timer(_CHILD_LIMIT, proc.kill)
+    watchdog.daemon = True
+    watchdog.start()
+    try:
+        yield proc
+    finally:
+        watchdog.cancel()
+        proc.kill()
+        proc.wait(timeout=_CHILD_LIMIT)
+        for pipe in (proc.stdin, proc.stdout, proc.stderr):
+            if pipe is not None:
+                pipe.close()
+
+
+def _expect_line(proc: subprocess.Popen[str], expected: str) -> None:
+    assert proc.stdout is not None
+    line = proc.stdout.readline().strip()
+    assert line == expected, f"child printed {line!r}, expected {expected!r}"
+
+
+def _release(proc: subprocess.Popen[str]) -> None:
+    """Send the line the child waits for."""
+    assert proc.stdin is not None
+    if proc.stdin.closed:
+        return
+    try:
+        proc.stdin.write("\n")
+        proc.stdin.flush()
+        proc.stdin.close()
+    except OSError:
+        pass  # the child already exited; its exit code is checked by the caller
+
+
+def _run_writers(script: str, path: Path) -> None:
+    """Start the writers, release them once all are ready, and require every exit code 0."""
+    with ExitStack() as stack:
+        procs = [
+            stack.enter_context(_child(script, str(path), str(w))) for w in range(_WRITER_COUNT)
+        ]
+        for proc in procs:
+            _expect_line(proc, "ready")
+        for proc in procs:
+            _release(proc)
+        for w, proc in enumerate(procs):
+            code = proc.wait(timeout=_CHILD_LIMIT)
+            assert proc.stderr is not None
+            assert code == 0, f"writer {w} exited {code}: {proc.stderr.read()}"
 
 
 class TestInterProcessLocking:
@@ -420,65 +505,51 @@ class TestInterProcessLocking:
 
     def test_ssh_records_from_many_processes_are_all_kept(self, tmp_path: Path) -> None:
         path = tmp_path / ".trust" / "known_hosts"
-        ctx = multiprocessing.get_context("spawn")
-        with ctx.Pool(6) as pool:
-            pool.map(_record_ssh_worker, [(str(path), w) for w in range(6)])
+        _run_writers(_SSH_WRITER, path)
         hosts = paramiko.HostKeys(str(path))
-        for w in range(6):
+        for w in range(_WRITER_COUNT):
             for i in range(4):
                 assert hosts.lookup(f"w{w}h{i}") is not None
 
     def test_tls_fingerprints_from_many_processes_are_all_kept(self, tmp_path: Path) -> None:
         path = tmp_path / ".trust" / "tls.json"
-        ctx = multiprocessing.get_context("spawn")
-        with ctx.Pool(6) as pool:
-            pool.map(_record_tls_worker, [(str(path), w) for w in range(6)])
+        _run_writers(_TLS_WRITER, path)
         hosts = json.loads(path.read_text())["hosts"]
         assert len(hosts) == 24
-        expected = hashlib.sha256(_det_fetcher("w3h2", 443)).hexdigest()
+        expected = hashlib.sha256(b"der-w3h2:443").hexdigest()
         assert hosts["w3h2:443"]["sha256"] == expected
 
     def test_locked_blocks_until_released(self, tmp_path: Path) -> None:
         path = tmp_path / "f"
-        ctx = multiprocessing.get_context("spawn")
-        ready, release = ctx.Event(), ctx.Event()
-        proc = ctx.Process(target=_hold_lock_worker, args=(str(path), ready, release))
-        proc.start()
-        try:
-            assert ready.wait(20)
+        with _child(_LOCK_HOLDER, str(path)) as proc:
+            _expect_line(proc, "held")
             acquired = threading.Event()
 
             def contender() -> None:
                 with _locked(path):
                     acquired.set()
 
-            thread = threading.Thread(target=contender)
+            thread = threading.Thread(target=contender, daemon=True)
             thread.start()
-            assert not acquired.wait(0.5)
-            release.set()
-            assert acquired.wait(10)
-            thread.join()
-        finally:
-            release.set()
-            proc.join(10)
+            try:
+                assert not acquired.wait(0.5)
+                _release(proc)
+                assert acquired.wait(10)
+            finally:
+                _release(proc)
+                thread.join(10)
+            assert not thread.is_alive()
 
     def test_locked_times_out_instead_of_proceeding(self, tmp_path: Path) -> None:
         path = tmp_path / "f"
-        ctx = multiprocessing.get_context("spawn")
-        ready, release = ctx.Event(), ctx.Event()
-        proc = ctx.Process(target=_hold_lock_worker, args=(str(path), ready, release))
-        proc.start()
-        try:
-            assert ready.wait(20)
+        with _child(_LOCK_HOLDER, str(path)) as proc:
+            _expect_line(proc, "held")
             with (
                 patch.object(trust_module, "_LOCK_TIMEOUT_SECONDS", 0.2),
                 pytest.raises(TimeoutError, match=r"f\.lock"),
                 _locked(path),
             ):
                 raise AssertionError("must not run unlocked")
-        finally:
-            release.set()
-            proc.join(10)
 
     def test_locked_creates_private_lock_file(self, tmp_path: Path) -> None:
         path = tmp_path / ".trust" / "f"
