@@ -988,9 +988,11 @@ class TestPartialFailureAllowPartial:
         ]
 
     @staticmethod
-    def _stable(text: str) -> str:
+    def _stable(text: str, out_dir: Path) -> str:
         import re
 
+        # The console wraps a long path, so join the lines before looking for it.
+        text = text.replace("\n", "").replace(str(out_dir), "D")
         return re.sub(r"space_usage_[0-9_-]+\.xlsx", "space_usage_TS.xlsx", text)
 
     def test_partial_exits_zero_with_same_stdout(
@@ -1003,8 +1005,8 @@ class TestPartialFailureAllowPartial:
         )
         assert without[0].exit_code == 1
         assert with_flag[0].exit_code == 0, with_flag[0].output
-        assert self._stable(without[0].stdout.replace(str(tmp_path / "a"), "D")) == self._stable(
-            with_flag[0].stdout.replace(str(tmp_path / "b"), "D")
+        assert self._stable(without[0].stdout, tmp_path / "a") == self._stable(
+            with_flag[0].stdout, tmp_path / "b"
         )
         assert "Accepted with --allow-partial" in with_flag[0].stderr
         assert "aw1" in with_flag[0].stderr

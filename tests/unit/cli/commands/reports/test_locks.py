@@ -446,7 +446,8 @@ class TestLocksAllowPartial:
     def _stable(text: str, out_dir: Path) -> str:
         import re
 
-        text = text.replace(str(out_dir), "D")
+        # The console wraps a long path, so join the lines before looking for it.
+        text = text.replace("\n", "").replace(str(out_dir), "D")
         return re.sub(r"locks_[0-9_-]+\.xlsx", "locks_TS.xlsx", text)
 
     def test_partial_failure_is_accepted_with_same_stdout(self, tmp_path: Path) -> None:
