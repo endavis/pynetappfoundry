@@ -5,6 +5,214 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.4.0 (2026-12-30)
+
+### BREAKING CHANGE
+
+- a set NF_<OBJECT>_USER or NF_<OBJECT>_PASSWORD that fits
+more than one configured object now raises ConfigurationError. Unset it and
+store the credentials in the configuration files, or rename an object.
+- ONTAPCLI.run_command_python_api raises ValueError without a
+trust_store unless tls_verify is True or a CA bundle path. SSH agent and key
+lookup are off by default.
+- a next-page link or redirect to a different scheme, host or
+port than base_url now raises CrossOriginError instead of being followed.
+- [SMTP] gains tls ("starttls" default, "ssl", "none") and
+timeout. Servers without STARTTLS need tls = "none" and no credentials.
+- --password on set-credential is deprecated (still works,
+now warns). Migrate to the hidden prompt or --password-stdin, for example
+`echo "$SECRET" | nf config set-credential --setting X --password-stdin`.
+set-credential (plain text declined) and init-sops (unreadable key) now
+exit non-zero where they exited 0 before.
+- a user name and a password are no longer combined from
+different sources. An entry or scope users.toml with only one of user and
+enc, and a lone NF_<OBJECT>_USER or NF_<OBJECT>_PASSWORD, now raise
+ConfigurationError. Set both keys (or both variables) in one place.
+- SENSITIVE_KEYS is removed from
+pynetappfoundry.cli.commands.config.show. Use is_sensitive_key from
+pynetappfoundry.core.masking to test a key name.
+- exit codes changed. A run that could not read a cluster
+or mapping now exits 1 (2 for data find and data compliance), nothing
+selected exits 2 instead of 0, and the first open after upgrading clears
+the cluster cache entries. Run nf cache cluster refresh --all once.
+- `nf licenses savings` License Type values changed from
+"Standard" to "ONTAP BYOL" and from "Cloud Capacity" to "ONTAP Cloud Capacity".
+Scripts that match the old values in the table, CSV or JSON output must use the
+new ones.
+- `nf cache cluster show --section console` is removed and
+exits 2 as an invalid choice; the section was always empty. Drop the option
+from scripts. The cache database upgrades itself to schema 13 on open, which
+drops the empty consoleinfo table and clears cached clusters; run `nf cache
+cluster refresh --all` to repopulate.
+- the commands above exit 1 instead of 0 when a selected
+cluster cannot be read; scripts that relied on exit 0 must handle it.
+- `doit models_generate` without --api no longer generates occm;
+use `doit models_generate --api=occm` (output now under tmp/codegen/occm).
+- source="cache" on a never-collected OCCM agent or AIQUM
+instance raises ValueError instead of returning an empty list, and
+"nf cache occm refresh" exits 1 when a mapping or organization failed.
+- doit spec_fetch no longer accepts --password/-p and
+fetches OCCM over https by default. Set NF_SPEC_FETCH_PASSWORD or type
+the password at the prompt; pass --insecure-http for plain-http OCCM.
+- doit spec_fetch no longer accepts --api-key/-k. Set
+NF_SPEC_FETCH_API_KEY or type the key at the prompt.
+- get_all_pages raises PaginationLimitError instead of
+returning a possibly incomplete list when a service ignores offset or a
+limit-only endpoint returns a result that looks cut off.
+- the inventory Type column reads Unknown, ONTAP Select or
+On-prem FAS/AFF/ASA instead of "OnTap Select" for non-cloud clusters; the
+space-usage Volumes "% Used" column and the table totals use new formulas.
+- `--section licenses` and `--section ha` are rejected (use
+`license_packages`, or `cluster_traits` for HA). `history list` of an unknown
+cluster and `aiqum clear` of an unknown instance exit 2 instead of 0.
+`--all --live` queries configured clusters instead of cached ones.
+- azevents.db moves to schema version 3 and cannot be opened
+by older versions. upsert_event raises ValueError for unknown columns or a
+missing event_id.
+- two settings files with the same name at one level (root or one scope) now stop the load instead of being merged. Merge them into one file. An invalid [licensing] section is an error instead of a skipped notification.
+- a PATCH, PUT or DELETE through APIWrapper that fails with a 5xx,
+a read timeout or a connection reset is no longer retried; the error surfaces on
+the first attempt. Pass RetryConfig(retry_ambiguous_writes=True) to restore it.
+- nf doctor exits 1 for a missing API spec (was 0) and
+exits 2 when -f/-C select no cluster (was 0).
+- nf doctor exits 1 for --ssh on a cluster with no ip
+(was 0).
+- CSV rows for several wildcard/filter fields are now one per
+item identity, and clusters with no matches appear in JSON and CSV output.
+- nf reports locks now exits 1 when any lock row is dropped,
+and the workbook gains Offset and Length columns after IP Address.
+- console_models_check, console_client_check and
+console_openapi_check now fail, changing nothing, when their generated paths
+have uncommitted changes. Commit or discard them first.
+- Mutation.update/delete raise ValueError for an empty,
+"." or ".." id; pinned_parent_ids returns unencoded values; the encode
+argument of fetch_per_parent is removed.
+- a command whose Digital Advisor token write-back fails now
+exits 1 (it exited 0); scripts that ignored the failure will see it.
+- a transient error (timeout, 5xx, validation) on the cloud
+target or SVM web service fetch now fails the cluster's refresh instead of
+being cached as an empty list.
+- ONTAPCLI.run_command, run_command_and_parse and
+run_a_show_command_and_parse_seperator no longer accept respondto or response.
+Remove those arguments from callers; a command that needs confirmation must
+carry its own non-interactive option, such as "-confirmations off".
+- nf metrics dump exits 1 when anything failed, and new
+tables use the m_<svm>_s<vol> names. Scripts reading the old {svm}-{vol}
+tables must use the new names for newly written data.
+- an uncached or unknown -C cluster, an unknown -k rule and an
+unknown --fields name now exit non-zero (2, or 1 for data query and cache
+cluster clear); scripts relying on exit 0 must refresh the cache or fix the
+name. Empty JSON/CSV results are now printed and --output is rewritten.
+- 30 DII models (for example DiiAssetsStoragesCount,
+DiiAssetsHostsDatacenter) now return one record where they returned an
+empty list.
+- a refresh whose child request fails (other than a 404) now
+fails for that cluster instead of storing partial rows, and live child
+queries and counts raise instead of returning short results.
+- nf cache cluster history snapshot --restore with
+--format json (or another machine format) now exits 2 instead of
+printing the snapshot and restoring nothing.
+- a fetch that reaches the page cap with more data available
+raises PaginationLimitError (CollectionError in the AIQUM collector) instead
+of returning a truncated list. Pass a larger PaginationConfig(max_pages=...).
+- `!=` and `not in` filters, including compliance rules
+and `nf data find --where`, now also match rows whose field is missing
+or null, so existing rules may report more violations. Add
+`and field != null` semantics via a separate rule if the old behaviour
+is needed.
+- --filter that matches no cluster, and --filter '{}', now
+exit 2 with an error instead of exiting 0. Scripts that relied on exit 0 for
+an empty match must handle the error.
+
+### Feat
+
+- carry completeness with fetched data and use one CLI exit policy (merges PR #1417, addresses #1353)
+- carry completeness with fetched data and use one CLI exit policy (addresses #1353)
+- check mapping identifiers against specs and add recorded-response fixtures (merges PR #1406, addresses #1354)
+- list and download node files through a cluster's SPI web service (merges PR #1266, addresses #1260)
+- honour NF_OUTPUT_DIR and NF_DEBUG on the nf group (merges PR #1259, addresses #946)
+
+### Fix
+
+- write NA for a missing node 2 serial number in the inventory report (merges PR #1456, addresses #1289)
+- log the first retry of an API request (merges PR #1455, addresses #1287)
+- keep the mutation run from hanging on spawned processes (merges PR #1452, addresses #1451)
+- show cached fields that share a realtime field name (merges PR #1443, addresses #1440)
+- recognise ONTAP Select by its node model in the inventory report (merges PR #1442, addresses #1441)
+- require a credential variable to name one configured object (merges PR #1438, addresses #1437)
+- require a trust store for ONTAPCLI python API and stop offering local SSH keys (merges PR #1436, addresses #1435)
+- follow next-page links and redirects only within the base URL origin (merges PR #1434, addresses #1433)
+- require TLS for SMTP before authenticating (merges PR #1432, addresses #1431)
+- keep credentials and response bodies out of the log file (merges PR #1430, addresses #1429)
+- read secrets from stdin and exit non-zero when nothing is stored (merges PR #1428, addresses #1427)
+- resolve a user name and password from the same credential source (merges PR #1426, addresses #1425)
+- validate decrypted SOPS values and report sops failures without its output (merges PR #1424, addresses #1423)
+- mask secret-bearing config values structurally in config show (merges PR #1422, addresses #1421)
+- remove the never-populated console section of the cluster cache (merges PR #1413, addresses #1387)
+- exit non-zero when a report or listing is missing clusters (merges PR #1409, addresses #1320)
+- make a bare models_generate cover only the committed APIs (merges PR #1405, addresses #1384)
+- report an uncollected agent or instance instead of an empty cache result (merges PR #1403, addresses #1331)
+- lock the trust store across processes and fail closed without the pin (merges PR #1397, addresses #1344)
+- create the output tree only when a command writes to it (merges PR #1396, addresses #1343)
+- keep nf working when the pydantic internals patch cannot apply (merges PR #1395, addresses #1342)
+- advance DII paging by the records received (merges PR #1394, addresses #1325)
+- advance DII paging by records received and stop on an empty page
+- correct dropped and mislabelled values in the inventory, space and savings reports (merges PR #1393, addresses #1340)
+- quote table names and sanitize sheet names in sqlite-to-excel (merges PR #1392, addresses #1341)
+- correct section, format and selection handling in the cache cluster commands (merges PR #1391, addresses #1339)
+- count stored paths in history snapshot summary and bound history size (merges PR #1390, addresses #1338)
+- store Azure events per cluster and make their migration repeatable (merges PR #1389, addresses #1337)
+- load config files in a fixed order and reject duplicate stems (merges PR #1388, addresses #1336)
+- accept null values in generated ONTAP and DII models (merges PR #1385, addresses #1311)
+- do not repeat writes after an ambiguous failure (merges PR #1383, addresses #1335)
+- report skipped work in nf doctor (merges PR #1382, addresses #1334)
+- match every requested event name in nf events get and save-azure (merges PR #1381, addresses #1333)
+- join wildcard columns by item in nf data query CSV output (merges PR #1380, addresses #1317)
+- join wildcard CSV columns by item identity, keep zero-match clusters
+- fill renamed fields inside list items of generated models (merges PR #1378, addresses #1316)
+- include byte-range and delegation locks in the locks report (merges PR #1377, addresses #1329)
+- write every lock type in the locks report and fail on dropped rows
+- detect all expensive properties documented in the ONTAP spec (merges PR #1376, addresses #1328)
+- make the Console drift checks reliable and safe to run (merges PR #1375, addresses #1327)
+- validate and encode identifiers used in request paths (merges PR #1374, addresses #1324)
+- validate and percent-encode identifiers used in request paths
+- handle a failed Digital Advisor token write-back and lock the refresh (merges PR #1373, addresses #1326)
+- handle a failed Digital Advisor token write-back and lock the refresh (addresses #1326)
+- fall back to live only when the cluster has no cache entry (merges PR #1372, addresses #1323)
+- only treat an unavailable endpoint as an optional empty fetch (merges PR #1371, addresses #1322)
+- only treat an unavailable endpoint as an optional empty fetch (addresses #1322)
+- detect failed commands in the ONTAP SSH client (merges PR #1370, addresses #1321)
+- keep all metric values and report failures in nf metrics dump (merges PR #1369, addresses #1319)
+- describe missing licenses correctly in the license notification (merges PR #1368, addresses #1318)
+- report uncached clusters, unknown rules and unknown fields (merges PR #1367, addresses #1313)
+- report uncached clusters, unknown rules and unknown fields instead of empty success
+- return DII single-object responses instead of an empty list (merges PR #1363, addresses #1310)
+- key cache history diffs on fields that are unique (merges PR #1364, addresses #1315)
+- stop swallowing failed per-parent child requests (merges PR #1365, addresses #1302)
+- fail the mapping when a per-parent child request fails (addresses #1302)
+- include the given day in cache history --date and --until (merges PR #1362, addresses #1314)
+- include the given day in cache history --until and snapshot --date
+- raise when pagination hits the page cap with more data available (merges PR #1358, addresses #1303)
+- include rows with a missing value in != and not in filters (merges PR #1361, addresses #1312)
+- make SQLiteDB schema creation and upgrades atomic (merges PR #1359, addresses #1301)
+- reject a cluster filter that matches nothing or is empty (merges PR #1357, addresses #1300)
+- replace double-brace path placeholders before single-brace ones (merges PR #1299, addresses #1286)
+- skip the base-path warning when the spec supplies basePath (merges PR #1298, addresses #1285)
+- skip the base-path warning when the spec supplies basePath (addresses #1285)
+- reject parent_id_field mappings without exactly one placeholder (merges PR #1297, addresses #1291)
+- label an HTTP error with no response readably in nf doctor (merges PR #1296, addresses #1295)
+- give every test an empty click context so mutmut's stats pass does not fail (merges PR #1273, addresses #1272)
+- make the nf doctor Digital Advisor probe a query the service accepts (merges PR #1258, addresses #1257)
+
+### Refactor
+
+- derive cache migrations for generated tables from the schema (merges PR #1416, addresses #1355)
+- derive cache migrations for generated tables from the schema (addresses #1355)
+- move report data-building into pynetappfoundry.reports with one cluster platform answer (merges PR #1414, addresses #945)
+- resolve models by mapping instead of class name (merges PR #1410, addresses #1345)
+- split core/config.py into loader and resolver modules (merges PR #1408, addresses #1356)
+- deprecate uuid_index and supersede ADR-0005 (merges PR #1401, addresses #1351)
+
 ## v0.3.0 (2026-12-10)
 
 ### BREAKING CHANGE
