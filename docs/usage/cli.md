@@ -193,6 +193,11 @@ To add a command to an existing group:
    stdout still parse. Collect the gaps with `QueryBuilder.problems` or
    `DataSource.problems_for(cluster)`, or `db.collection_gaps(cluster, paths)`;
    do not log a skipped item and return less without reporting it.
+   If a user may accept a known partial result, add `@allow_partial_option()`
+   (from `pynetappfoundry.cli.options`, below `@cluster_selector()`), take an
+   `allow_partial: bool` parameter and pass `finish_run(..., allow_partial=allow_partial)`.
+   `finish_run` still fails when every cluster failed, and your command must not
+   accept errors of its own (a write failure, a broken rule) this way.
    The `print_*` helpers escape Rich markup in the message. When you call
    `console.print` or `Table.add_row` directly with remote data or exception
    text, wrap it in `rich.markup.escape` or pass `markup=False`; otherwise text

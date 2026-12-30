@@ -236,7 +236,7 @@ warning,prod-cluster2,node_down,1,All nodes must be up
 |------|---------|
 | `0`  | No violations matched (after severity filtering). |
 | `1`  | One or more violations found. |
-| `2`  | Error: bad config, query engine failure, any invalid or failing rule (reported on stderr), a rule that ran on data not known to be complete (see below), an unknown `-k` rule, a `-C` name that is neither cached nor configured, a selected cluster that is configured but not cached, or nothing to check (`--all` on an empty cache). Violations from the other clusters are still printed. 2 wins over 1: violations found on incomplete data exit `2`. |
+| `2`  | Error (with `--allow-partial`, data that is not known to be complete or a cluster that is not cached no longer counts; see below): bad config, query engine failure, any invalid or failing rule (reported on stderr), a rule that ran on data not known to be complete (see below), an unknown `-k` rule, a `-C` name that is neither cached nor configured, a selected cluster that is configured but not cached, or nothing to check (`--all` on an empty cache). Violations from the other clusters are still printed. 2 wins over 1: violations found on incomplete data exit `2`. |
 
 A `-C` name that is neither cached nor configured exits `2` before any
 output. A cluster that is configured but has no cached data is named in a
@@ -253,6 +253,14 @@ completeness was recorded), is reported on stderr as a rule error at stage `comp
 run exits `2`. The violations the rule found are still printed. A gap in a model that no rule reads
 does not change the exit code. Run `nf cache cluster refresh -C NAME`, then check again; see
 [Cache System: Completeness](../reference/cache.md#completeness).
+
+To accept this known gap, add `--allow-partial`. The `completeness` lines stay on stderr, in yellow,
+and the exit code is `0`, or `1` when violations were found. A broken rule (a rule that could not be
+loaded, merged or run) still exits `2`, and so does a run where no cluster could be read:
+
+```bash
+nf data compliance --all --allow-partial
+```
 
 With `--format json` or `--format csv` the output is written even when there
 are no violations (`[]`, or the CSV header), and `--output FILE` is rewritten.

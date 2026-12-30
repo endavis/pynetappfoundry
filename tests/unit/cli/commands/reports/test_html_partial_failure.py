@@ -22,7 +22,7 @@ def _gather(bad: set[str]) -> Any:
     return fake
 
 
-def _run(tmp_path: Path, names: list[str], bad: set[str]) -> Any:
+def _run(tmp_path: Path, names: list[str], bad: set[str], *args: str) -> Any:
     cfg = MagicMock()
     cfg.get_clusters.return_value = {n: {"ip": "1.1.1.1"} for n in names}
     cfg.output_dir = tmp_path
@@ -32,7 +32,7 @@ def _run(tmp_path: Path, names: list[str], bad: set[str]) -> Any:
         patch(f"{MODULE}.ReportCloudSource"),
         patch.object(ClusterData, "_gather_data", _gather(bad)),
     ):
-        return CliRunner().invoke(html, ["--all"], obj={})
+        return CliRunner().invoke(html, ["--all", *args], obj={})
 
 
 class TestHtmlPartialFailure:
@@ -80,3 +80,17 @@ def test_builder_skips_failed_cluster_in_tree_and_counts() -> None:
         builder = HTMLReportBuilder("T", {"good": {"ip": "1"}, "bad": {"ip": "2"}}, cfg)
     assert builder.failed_clusters == ["bad"]
     assert list(builder.clusterdata) == ["good"]
+
+
+class TestHtmlAllowPartial:
+    def test_one_failed_cluster_exits_zero_and_writes_the_rest(self, tmp_path: Path) -> None:
+        assert _run(tmp_path, ["good", "bad"], {"bad"}).exit_code == 1
+        result = _run(tmp_path, ["good", "bad"], {"bad"}, "--allow-partial")
+        assert result.exit_code == 0, result.output
+        assert "Accepted with --allow-partial: HTML report incomplete" in result.output
+        assert len(list(tmp_path.glob("report_*.html"))) >= 1
+
+    def test_all_failed_still_exits_one_and_writes_nothing(self, tmp_path: Path) -> None:
+        result = _run(tmp_path, ["a", "b"], {"a", "b"}, "--allow-partial")
+        assert result.exit_code == 1, result.output
+        assert list(tmp_path.glob("report_*.html")) == []

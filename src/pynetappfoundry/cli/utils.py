@@ -97,13 +97,14 @@ def print_error(message: str, *, stderr: bool | None = None) -> None:
     logger.error(message)
 
 
-def print_warning(message: str) -> None:
+def print_warning(message: str, *, stderr: bool | None = None) -> None:
     """Print a warning message to console and log to file.
 
     Args:
         message: Message to print.
+        stderr: Force stderr or stdout; ``None`` follows machine-mode state.
     """
-    message_console().print(f"[yellow]{escape(message)}[/yellow]")
+    message_console(stderr).print(f"[yellow]{escape(message)}[/yellow]")
     logger.warning(message)
 
 

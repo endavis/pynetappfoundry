@@ -35,7 +35,12 @@ lazy from pydantic import BaseModel
 lazy from rich.markup import escape
 lazy from rich.table import Table
 
-from pynetappfoundry.cli.options import ALL_HELP, cluster_selector, output_options
+from pynetappfoundry.cli.options import (
+    ALL_HELP,
+    allow_partial_option,
+    cluster_selector,
+    output_options,
+)
 lazy from pynetappfoundry.cache import ClusterMetadataDB
 lazy from pynetappfoundry.cache.db_schema import _unwrap_annotation
 lazy from pynetappfoundry.cache.query_engine import parse_filter
@@ -357,6 +362,7 @@ def _format_display(value: Any) -> str:
         "Bypass the cache and fetch data live from each cluster. Cannot be combined with --where."
     ),
 )
+@allow_partial_option()
 @click.pass_context
 def find(
     ctx: click.Context,
@@ -369,6 +375,7 @@ def find(
     output: OutputSpec,
     output_count: bool,
     live: bool = False,
+    allow_partial: bool = False,
 ) -> None:
     """Query cached model data with filtering.
 
@@ -377,6 +384,9 @@ def find(
 
     Exit codes follow grep conventions: 0 = no matches, 1 = matches found,
     2 = error, nothing selected, or a result that is not known to be complete.
+    With --allow-partial, a result that is not known to be complete no longer
+    exits 2: it exits 0, or 1 when there are matches. The gaps are still named on
+    stderr. A run in which every cluster failed, and errors, still exit 2.
 
     \b
     Examples:
@@ -536,6 +546,7 @@ def find(
             incomplete=incomplete,
             total=len(target_names) + len(picked.uncached),
             matched=total_matches,
+            allow_partial=allow_partial,
         )
 
     if output_count:

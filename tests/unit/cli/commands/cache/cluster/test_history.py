@@ -227,3 +227,29 @@ class TestShowDiffUnconfirmed:
             [{"type": "added"}, {"type": "unconfirmed"}, {"type": "unconfirmed"}]
         )
         assert brief == "+1 ?2"
+
+
+class TestShowDiffAllowPartial:
+    """``--allow-partial`` accepts unconfirmed changes; the output does not change (#1418)."""
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
+    def test_json_is_the_same_and_exit_goes_from_1_to_0(
+        self, mock_db_class: MagicMock, tmp_path: Path
+    ) -> None:
+        invoke = TestShowDiffUnconfirmed._invoke
+        (tmp_path / "a").mkdir()
+        (tmp_path / "b").mkdir()
+        plain = invoke(tmp_path / "a", mock_db_class, "--format", "json")
+        accepted = invoke(tmp_path / "b", mock_db_class, "--format", "json", "--allow-partial")
+        assert (plain.exit_code, accepted.exit_code) == (1, 0)
+        assert accepted.stdout == plain.stdout
+        assert "Accepted with --allow-partial" in accepted.stderr
+        assert "was removed" in accepted.stderr
+
+    @patch("pynetappfoundry.cli.commands.cache.cluster.history.CacheHistoryDB")
+    def test_table_lists_unconfirmed_and_exits_0(
+        self, mock_db_class: MagicMock, tmp_path: Path
+    ) -> None:
+        result = TestShowDiffUnconfirmed._invoke(tmp_path, mock_db_class, "--allow-partial")
+        assert result.exit_code == 0
+        assert "Unconfirmed (1)" in result.output

@@ -28,7 +28,7 @@ def _config(tmp_path: Path, names: list[str]) -> MagicMock:
     return cfg
 
 
-def _run_html(tmp_path: Path, problems: dict[str, list[str]]) -> Any:
+def _run_html(tmp_path: Path, problems: dict[str, list[str]], *args: str) -> Any:
     def read(_config: Any, name: str, ip: str, **_kw: Any) -> HtmlClusterRecord:
         return HtmlClusterRecord(management_ip=ip, problems=problems.get(name, []))
 
@@ -38,7 +38,7 @@ def _run_html(tmp_path: Path, problems: dict[str, list[str]]) -> Any:
         patch(f"{HTML}.read_html_cluster", side_effect=read),
         patch(f"{HTML}.html_cloud_info", return_value=None),
     ):
-        return CliRunner().invoke(html, ["--all"], obj={})
+        return CliRunner().invoke(html, ["--all", *args], obj={})
 
 
 class TestHtmlIncomplete:
@@ -58,7 +58,9 @@ class TestHtmlIncomplete:
         assert "Incomplete clusters" not in path.read_text(encoding="utf-8")
 
 
-def _run_inventory(tmp_path: Path, bad: set[str], problems: dict[str, list[str]]) -> Any:
+def _run_inventory(
+    tmp_path: Path, bad: set[str], problems: dict[str, list[str]], *args: str
+) -> Any:
     class _Result(list[Any]):
         def first(self) -> Any:
             return None
@@ -82,7 +84,7 @@ def _run_inventory(tmp_path: Path, bad: set[str], problems: dict[str, list[str]]
         source_cls.from_config.return_value.__enter__.return_value.details.return_value = (
             CloudDetails("none", [], None)
         )
-        return CliRunner().invoke(inventory, ["--all"], obj={})
+        return CliRunner().invoke(inventory, ["--all", *args], obj={})
 
 
 class TestInventoryIncomplete:
@@ -106,3 +108,34 @@ class TestInventoryIncomplete:
         assert result.exit_code == 0, result.output
         (path,) = tmp_path.glob("inventory_*.xlsx")
         assert openpyxl.load_workbook(path).sheetnames == ["NetApps"]
+
+
+class TestReportsAllowPartial:
+    """``--allow-partial`` accepts incomplete clusters; the report is written either way."""
+
+    def test_html_incomplete_only(self, tmp_path: Path) -> None:
+        problems = {"b": ["svms: skipped_parent"]}
+        assert _run_html(tmp_path, problems).exit_code == 1
+        result = _run_html(tmp_path, problems, "--allow-partial")
+        assert result.exit_code == 0, result.output
+        assert "Accepted with --allow-partial: HTML report incomplete" in result.output
+        assert len(list(tmp_path.glob("report_*.html"))) >= 1
+
+    def test_inventory_incomplete_only(self, tmp_path: Path) -> None:
+        problems = {"partial": ["svms: skipped_parent"]}
+        assert _run_inventory(tmp_path, set(), problems).exit_code == 1
+        result = _run_inventory(tmp_path, set(), problems, "--allow-partial")
+        assert result.exit_code == 0, result.output
+        assert "partial: svms: skipped_parent" in result.output
+        assert len(list(tmp_path.glob("inventory_*.xlsx"))) >= 1
+
+    def test_inventory_one_failed_cluster(self, tmp_path: Path) -> None:
+        result = _run_inventory(tmp_path, {"bad"}, {}, "--allow-partial")
+        assert result.exit_code == 0, result.output
+        assert "Accepted with --allow-partial" in result.output
+        assert len(list(tmp_path.glob("inventory_*.xlsx"))) == 1
+
+    def test_inventory_every_cluster_failed(self, tmp_path: Path) -> None:
+        result = _run_inventory(tmp_path, {"good", "bad", "partial"}, {}, "--allow-partial")
+        assert result.exit_code == 1, result.output
+        assert list(tmp_path.glob("inventory_*.xlsx")) == []

@@ -160,6 +160,59 @@ enc = "cGFzc3dvcmQ="
         assert result.exit_code == 0
         mock_collector.collect_all.assert_called()
 
+    @patch("pynetappfoundry.cache.refresher.ONTAPAPIClient")
+    @patch("pynetappfoundry.cache.refresher.ONTAPCLI")
+    @patch("pynetappfoundry.cache.refresher.MetadataCollector")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.CacheHistoryDB")
+    @patch("pynetappfoundry.cli.commands.cache.cluster.refresh.ClusterMetadataDB")
+    def test_refused_private_cli_does_not_fail_the_refresh(
+        self,
+        mock_db_class: MagicMock,
+        mock_history_db_class: MagicMock,
+        mock_collector_class: MagicMock,
+        mock_cli_class: MagicMock,
+        mock_api_class: MagicMock,
+        runner: CliRunner,
+        mock_config_dir: Path,
+    ) -> None:
+        """A path only the private CLI refused is named on stderr, exit stays 0 (#1418)."""
+        from pynetappfoundry.cache import CachedClusterMetadata
+        from pynetappfoundry.cache.completeness import (
+            CollectionProblem,
+            CollectionStatus,
+            Completeness,
+        )
+
+        mock_history_db_class.return_value.get_latest_snapshot.return_value = None
+        metadata = CachedClusterMetadata(
+            cluster_name="test-cluster",
+            collection_status=[
+                CollectionStatus(
+                    metadata_path="storage.svm_web_services",
+                    state=Completeness.INCOMPLETE.value,
+                    problems=[
+                        CollectionProblem(mapping="OntapSvmWebService", reason="not_permitted")
+                    ],
+                )
+            ],
+        )
+        mock_collector_class.return_value.collect_all.return_value = metadata
+
+        result = runner.invoke(
+            nf,
+            ["-c", str(mock_config_dir), "cache", "cluster", "refresh", "-C", "test-cluster"],
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "private CLI data is not permitted for this role" in result.stderr
+        assert "test-cluster: storage.svm_web_services" in result.stderr
+        assert "is not known to be complete" not in result.stderr
+
+    def test_help_lists_allow_partial(self, runner: CliRunner) -> None:
+        result = runner.invoke(nf, ["cache", "cluster", "refresh", "--help"])
+        assert result.exit_code == 0
+        assert "--allow-partial" in result.output
+
     def test_refresh_config_not_found(self, runner: CliRunner, tmp_path: Path) -> None:
         """Test refresh with missing config directory."""
         result = runner.invoke(

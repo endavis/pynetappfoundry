@@ -16,7 +16,7 @@ lazy from rich.markup import escape
 lazy from rich.table import Table
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import cluster_selector, output_options
+from pynetappfoundry.cli.options import allow_partial_option, cluster_selector, output_options
 lazy from pynetappfoundry.cli.errors import finish_run
 lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 lazy from pynetappfoundry.cli.utils import (
@@ -301,6 +301,7 @@ def _render_table(rows: list[SessionRow], title: str) -> None:
     help="Match the ``--user`` pattern case-sensitively.",
 )
 @output_options("table", "json", "csv")
+@allow_partial_option()
 @with_config("Get CIFS sessions failed")
 def sessions(
     config: Config,
@@ -309,6 +310,7 @@ def sessions(
     ip: str | None,
     case_sensitive: bool,
     output: OutputSpec,
+    allow_partial: bool = False,
 ) -> None:
     """List active CIFS/SMB sessions across in-scope clusters.
 
@@ -327,6 +329,10 @@ def sessions(
 
     With --format json or csv, or --output FILE, only the data is written;
     messages go to stderr.
+
+    With --allow-partial, a run in which some clusters could not be read exits 0;
+    the gaps are still named on stderr. A run in which every cluster failed
+    still exits 1.
     """
     if ip is not None:
         _validate_ip_pattern(ip)
@@ -370,4 +376,10 @@ def sessions(
         _render_table(all_rows, f"CIFS Sessions ({desc})")
         print_info(f"Total matching sessions: {len(all_rows)}")
 
-    finish_run("CIFS sessions", failed=failed_clusters, incomplete=incomplete, total=len(clusters))
+    finish_run(
+        "CIFS sessions",
+        failed=failed_clusters,
+        incomplete=incomplete,
+        total=len(clusters),
+        allow_partial=allow_partial,
+    )

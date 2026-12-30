@@ -18,7 +18,7 @@ import click
 lazy from yattag import Doc, indent
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import cluster_selector
+from pynetappfoundry.cli.options import allow_partial_option, cluster_selector
 lazy from pynetappfoundry.cli.errors import finish_run, incomplete_error
 lazy from pynetappfoundry.cli.utils import print_debug, print_error, print_info, print_success
 lazy from pynetappfoundry.core.cluster_platform import ClusterPlatform, cluster_platform
@@ -1381,10 +1381,12 @@ class ClusterData:
 
 @click.command()
 @cluster_selector()
+@allow_partial_option()
 @with_config("HTML report generation failed")
 def html(
     config: Config,
     clusters: dict[str, dict[str, Any]],
+    allow_partial: bool = False,
 ) -> None:
     """Generate HTML reports with hierarchical tree view.
 
@@ -1398,6 +1400,10 @@ def html(
     - Links to cluster management interfaces
     - Azure portal links for cloud deployments
     - Cluster, node, and SVM configuration details
+
+    With --allow-partial, a run in which some clusters could not be read exits 0;
+    the gaps are still named on stderr. A run in which every cluster failed
+    still exits 1 and writes no report.
     """
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     filename = config.output_dir / f"report_{timestamp}.html"
@@ -1424,4 +1430,5 @@ def html(
         failed=builder.failed_clusters,
         incomplete=[f"{n}: {'; '.join(r)}" for n, r in builder.incomplete_clusters.items()],
         total=len(clusters),
+        allow_partial=allow_partial,
     )

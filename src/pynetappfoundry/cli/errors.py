@@ -17,6 +17,7 @@ lazy from pynetappfoundry.cli.utils import (
     messages_to_stderr,
     print_error,
     print_exception,
+    print_warning,
 )
 
 if TYPE_CHECKING:
@@ -86,6 +87,19 @@ def _incomplete_message(what: str, failed: Sequence[str], total: int | None) -> 
     return f"{what} incomplete: could not read {len(failed)} cluster(s): {names}"
 
 
+def raise_or_accept(error: CliError, *, accept: bool) -> None:
+    """Raise *error*, or with *accept* print it as a partial-result note instead.
+
+    The note goes to stderr in yellow and is logged at WARNING. It keeps the message
+    and the hint lines (already Rich markup), so the gaps stay visible.
+    """
+    if not accept:
+        raise error
+    print_warning(f"Accepted with --allow-partial: {error.message}", stderr=True)
+    for hint in error.hints:
+        message_console(True).print(f"[yellow]{hint}[/yellow]")
+
+
 def nothing_selected_error(message: str, *, hints: Sequence[str] = ()) -> CliError:
     """Build the error for a run that was given nothing to run on (exit 2, stderr)."""
     return CliError(message, exit_code=EXIT_USAGE, hints=hints, stderr=True)
@@ -98,6 +112,7 @@ def finish_run(
     incomplete: Sequence[str | FetchProblem | CollectionGap] = (),
     total: int | None = None,
     matched: int | bool | None = None,
+    allow_partial: bool = False,
 ) -> None:
     """End a command with the one exit rule (ADR-0022, #1353).
 
@@ -119,6 +134,10 @@ def finish_run(
         total: Number of clusters attempted; when every one failed the message
             says so instead of "incomplete".
         matched: Count (or flag) of matches for a grep-style command, or ``None``.
+        allow_partial: Accept a partial result (``--allow-partial``): the gaps are
+            still named on stderr, but the exit code follows the complete-run rule.
+            A run in which every cluster failed (or *failed* is given without
+            *total*) is never accepted.
     """
     lines = [i if isinstance(i, str) else i.describe() for i in incomplete]
     if failed or lines:
@@ -127,12 +146,14 @@ def finish_run(
         else:
             message = f"{what} incomplete: not known to be complete"
         code = EXIT_USAGE if matched is not None else EXIT_FAILED
-        raise CliError(
+        error = CliError(
             message,
             exit_code=code,
             hints=[escape(line) for line in lines],
             stderr=True,
         )
+        total_failure = bool(failed) and (total is None or len(failed) >= total)
+        raise_or_accept(error, accept=allow_partial and not total_failure)
     if matched:
         raise click.exceptions.Exit(EXIT_FAILED)
 

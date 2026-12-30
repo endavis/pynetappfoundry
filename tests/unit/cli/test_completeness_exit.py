@@ -23,6 +23,8 @@ from pynetappfoundry.cache.completeness import (
     Completeness,
     complete_statuses,
 )
+from pynetappfoundry.cache.refresher import ClusterRefreshResult, RefreshStatus, RefreshSummary
+from pynetappfoundry.cli.commands.cache.cluster.refresh import _report_summary
 from pynetappfoundry.cli.main import nf
 from pynetappfoundry.core.config import Config
 from pynetappfoundry.models.ontap.cluster.nodes.model import OntapNodeResponse
@@ -239,3 +241,178 @@ class TestRefreshNothingSelected:
         (tmp_path / "cfg").mkdir()
         result = CliRunner().invoke(nf, ["-c", "cfg", "cache", "cluster", "refresh", "--all"])
         assert result.exit_code == 2
+
+
+class TestAllowPartialQuery:
+    @pytest.mark.parametrize("name", ["gapnodes", "unknown"])
+    def test_gap_exits_1_without_the_flag_and_0_with_it(self, populated: Config, name: str) -> None:
+        args = ("data", "query", "-C", name, "nodes[0].name", "--format", "json")
+        plain = _run(*args)
+        accepted = _run(*args, "--allow-partial")
+        assert plain.exit_code == 1
+        assert accepted.exit_code == 0, accepted.output
+        assert accepted.stdout == plain.stdout
+        assert json.loads(accepted.stdout) == {name: {"nodes[0].name": "node-01"}}
+        assert f"{name}: nodes is" in accepted.stderr
+        assert "Accepted with --allow-partial" in accepted.stderr
+        assert "Accepted" not in plain.stderr
+
+    def test_one_cached_and_one_uncached_cluster_is_accepted(self, populated: Config) -> None:
+        (Path("cfg") / "nocache.toml").write_text(CLUSTER_TOML.format(name="nocache"))
+        args = ("data", "query", "-C", "ok", "-C", "nocache", "nodes[0].name", "--format", "json")
+        assert _run(*args).exit_code == 1
+        accepted = _run(*args, "--allow-partial")
+        assert accepted.exit_code == 0, accepted.output
+        assert "nocache" in accepted.stderr
+        assert json.loads(accepted.stdout) == {"ok": {"nodes[0].name": "node-01"}}
+
+    def test_only_an_uncached_cluster_stays_non_zero(self, populated: Config) -> None:
+        (Path("cfg") / "nocache.toml").write_text(CLUSTER_TOML.format(name="nocache"))
+        result = _run("data", "query", "-C", "nocache", "nodes[0].name", "--allow-partial")
+        assert result.exit_code != 0
+
+    def test_all_on_an_empty_cache_exits_2(self, cfg: Config) -> None:
+        result = _run(
+            "data", "query", "--all", "nodes[0].name", "--format", "json", "--allow-partial"
+        )
+        assert result.exit_code == 2
+        assert json.loads(result.stdout) == {}
+
+    def test_a_field_that_does_not_exist_stays_non_zero(self, populated: Config) -> None:
+        result = _run("data", "query", "-C", "ok", "nope.nothing", "--allow-partial")
+        assert result.exit_code != 0
+
+
+class TestAllowPartialFind:
+    def test_gap_without_match_goes_from_2_to_0(self, populated: Config) -> None:
+        args = (
+            "data",
+            "find",
+            "-C",
+            "gapnodes",
+            "nodes",
+            "-w",
+            "state != 'up'",
+            "--format",
+            "json",
+        )
+        plain = _run(*args)
+        accepted = _run(*args, "--allow-partial")
+        assert (plain.exit_code, accepted.exit_code) == (2, 0)
+        assert accepted.stdout == plain.stdout
+        assert "gapnodes: nodes is incomplete" in accepted.stderr
+
+    def test_gap_with_match_goes_from_2_to_1(self, populated: Config) -> None:
+        args = ("data", "find", "-C", "okdown", "-C", "gapnodes", "nodes", "--format", "json")
+        plain = _run(*args)
+        accepted = _run(*args, "--allow-partial")
+        assert (plain.exit_code, accepted.exit_code) == (2, 1)
+        assert accepted.stdout == plain.stdout
+
+
+class TestAllowPartialCompliance:
+    def test_gap_without_violation_goes_from_2_to_0(self, populated: Config) -> None:
+        args = ("data", "compliance", "-C", "gapnodes", "--format", "json")
+        plain = _run(*args)
+        accepted = _run(*args, "--allow-partial")
+        assert (plain.exit_code, accepted.exit_code) == (2, 0)
+        assert accepted.stdout == plain.stdout
+        assert "[completeness]" in accepted.stderr
+        assert "data gaps reported above" in accepted.stderr
+        assert "rule errors reported above" not in accepted.stderr
+        assert "rule errors reported above" in plain.stderr
+
+    def test_gap_with_violation_goes_from_2_to_1(self, populated: Config) -> None:
+        args = ("data", "compliance", "-C", "okdown", "-C", "gapnodes", "--format", "json")
+        plain = _run(*args)
+        accepted = _run(*args, "--allow-partial")
+        assert (plain.exit_code, accepted.exit_code) == (2, 1)
+        assert accepted.stdout == plain.stdout
+
+    def test_a_broken_rule_is_never_accepted(self, populated: Config) -> None:
+        (Path("cfg") / "compliance.toml").write_text(
+            RULE + '[broken]\nmodel = "nodes"\nwhere = "((("\n'
+        )
+        result = _run("data", "compliance", "-C", "gapnodes", "--format", "json", "--allow-partial")
+        assert result.exit_code == 2
+        assert "rule errors reported above" in result.stderr
+        assert "Accepted" not in result.stderr
+
+
+class TestAllowPartialRefreshSummary:
+    """Real ``RefreshSummary`` objects through ``_report_summary``."""
+
+    @staticmethod
+    def _run_summary(summary: RefreshSummary, *, allow_partial: bool) -> Result:
+        def run() -> None:
+            _report_summary(summary, allow_partial=allow_partial)
+
+        nf.commands["rsum"] = click.Command("rsum", callback=run)
+        try:
+            return CliRunner().invoke(nf, ["rsum"])
+        finally:
+            del nf.commands["rsum"]
+
+    @staticmethod
+    def _ok(
+        name: str, incomplete: tuple[str, ...] = (), refused: tuple[str, ...] = ()
+    ) -> ClusterRefreshResult:
+        return ClusterRefreshResult(
+            name, RefreshStatus.OK, incomplete=incomplete, refused_private=refused
+        )
+
+    @staticmethod
+    def _bad(
+        name: str, status: RefreshStatus = RefreshStatus.COLLECT_FAILED
+    ) -> ClusterRefreshResult:
+        return ClusterRefreshResult(name, status, RuntimeError("boom"))
+
+    def test_private_gap_alone_exits_0_and_is_named(self) -> None:
+        summary = RefreshSummary(
+            [self._ok("c1", ("storage.svm_web_services",), ("storage.svm_web_services",))]
+        )
+        result = self._run_summary(summary, allow_partial=False)
+        assert result.exit_code == 0
+        assert "private CLI data is not permitted for this role" in result.stderr
+        assert "c1: storage.svm_web_services" in result.stderr
+        assert "not known to be complete" not in result.stderr
+
+    def test_private_gap_plus_ordinary_gap(self) -> None:
+        summary = RefreshSummary([self._ok("c1", ("a", "b"), ("a",))])
+        plain = self._run_summary(summary, allow_partial=False)
+        accepted = self._run_summary(summary, allow_partial=True)
+        assert (plain.exit_code, accepted.exit_code) == (1, 0)
+        assert "c1: b is not known to be complete" in plain.stderr
+        assert "c1: b is not known to be complete" in accepted.stderr
+        assert "c1: a" in accepted.stderr
+
+    def test_private_gap_on_one_cluster_and_another_failed(self) -> None:
+        summary = RefreshSummary([self._ok("c1", ("a",), ("a",)), self._bad("c2")])
+        assert self._run_summary(summary, allow_partial=False).exit_code == 1
+        accepted = self._run_summary(summary, allow_partial=True)
+        assert accepted.exit_code == 0
+        assert "Accepted with --allow-partial: Failed to refresh 1 cluster(s)" in accepted.stderr
+
+    def test_ordinary_refusal_exits_1(self) -> None:
+        summary = RefreshSummary([self._ok("c1", ("storage.cloud_targets",))])
+        assert self._run_summary(summary, allow_partial=False).exit_code == 1
+
+    def test_every_cluster_failed_stays_1_with_the_flag(self) -> None:
+        summary = RefreshSummary([self._bad("c1"), self._bad("c2")])
+        assert self._run_summary(summary, allow_partial=True).exit_code == 1
+
+    def test_single_failed_cluster_stays_1_with_the_flag(self) -> None:
+        summary = RefreshSummary([self._bad("c1")])
+        assert self._run_summary(summary, allow_partial=True).exit_code == 1
+
+    def test_persist_failure_stays_1_with_the_flag(self) -> None:
+        summary = RefreshSummary([self._ok("c1"), self._bad("c2", RefreshStatus.PERSIST_FAILED)])
+        assert self._run_summary(summary, allow_partial=True).exit_code == 1
+
+    def test_accepted_refresh_leaves_the_stored_status_incomplete(self, populated: Config) -> None:
+        """The cache keeps the gap, so a read still reports it."""
+        summary = RefreshSummary([self._ok("gapnodes", ("nodes",), ("nodes",))])
+        assert self._run_summary(summary, allow_partial=False).exit_code == 0
+        result = _run("data", "query", "-C", "gapnodes", "nodes[0].name", "--format", "json")
+        assert result.exit_code == 1
+        assert "gapnodes: nodes is incomplete" in result.stderr

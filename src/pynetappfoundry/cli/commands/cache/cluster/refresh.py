@@ -20,7 +20,7 @@ from rich.console import Console
 lazy from rich.markup import escape
 lazy from rich.progress import Progress, SpinnerColumn, TaskID, TextColumn
 
-from pynetappfoundry.cli.options import cluster_selector
+from pynetappfoundry.cli.options import allow_partial_option, cluster_selector
 lazy from pynetappfoundry.cache import (
     CacheHistoryDB,
     ClusterMetadataDB,
@@ -28,7 +28,12 @@ lazy from pynetappfoundry.cache import (
     ProgressInfo,
 )
 lazy from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
-lazy from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
+lazy from pynetappfoundry.cli.errors import (
+    CliError,
+    finish_run,
+    nothing_selected_error,
+    raise_or_accept,
+)
 lazy from pynetappfoundry.cli.utils import (
     print_error,
     print_exception,
@@ -143,6 +148,7 @@ class VerboseProgressDisplay:
         "Use 1 to disable parallelism and preserve strictly sequential behaviour."
     ),
 )
+@allow_partial_option()
 @click.pass_context
 def refresh(
     ctx: click.Context,
@@ -151,6 +157,7 @@ def refresh(
     select_all: bool,
     verbose: bool,
     parallel_clusters: int,
+    allow_partial: bool = False,
 ) -> None:
     """Refresh the metadata cache for cluster(s).
 
@@ -164,6 +171,13 @@ def refresh(
         nf cache cluster refresh --all -v      # Refresh all with detailed progress
         nf cache cluster refresh -f '{"env": "Prod"}'  # Refresh only Prod clusters
         nf cache cluster refresh --all --parallel-clusters 8  # More concurrency
+        nf cache cluster refresh --all --allow-partial  # Exit 0 if some clusters failed
+
+    Exit codes: 0 = every cluster refreshed, 1 = a cluster failed or a path is not
+    known to be complete. A path that only the private CLI refused to this role is
+    named on stderr but never changes the exit code. With --allow-partial, failed
+    clusters and other gaps are accepted too (still named on stderr), unless every
+    cluster failed or a cluster could not be written to the cache.
     """
     selection = ClusterSelection.from_params(cluster_names, filter_str, select_all)
 
@@ -223,7 +237,7 @@ def refresh(
             refresher = CacheRefresher(config, db, history_db)
             with reporter:
                 summary = refresher.run(clusters_to_refresh, workers=workers, observer=reporter)
-            _report_summary(summary)
+            _report_summary(summary, allow_partial=allow_partial)
         finally:
             history_db.close()
     finally:
@@ -418,11 +432,13 @@ class _VerboseReporter:
 
 def _failure_summary_lines(
     failures: dict[str, list[str]],
+    style: str = "bold red",
 ) -> list[str]:
     """Build the per-cluster failure summary as Rich-markup lines.
 
     Args:
         failures: Dict mapping cluster name to list of failure descriptions.
+        style: Rich style of the heading; yellow when ``--allow-partial`` accepts the run.
 
     Returns:
         Lines to print, or an empty list when there are no failures.
@@ -430,31 +446,57 @@ def _failure_summary_lines(
     if not failures:
         return []
 
-    lines = ["\n[bold red]Failure Summary:[/bold red]"]
+    lines = [f"\n[{style}]Failure Summary:[/{style}]"]
     for cluster_name, messages in failures.items():
         lines.append(f"  {escape(cluster_name)}:")
         lines.extend(f"    {escape(msg)}" for msg in messages)
     return lines
 
 
-def _report_summary(summary: RefreshSummary) -> None:
-    """Print the final counts and exit 1 when a cluster failed or a path is incomplete."""
+def _report_summary(summary: RefreshSummary, *, allow_partial: bool = False) -> None:
+    """Print the final counts and exit 1 when a cluster failed or a path is incomplete.
+
+    A path that only a refused private CLI fetch left incomplete is named on stderr
+    but never changes the exit code. With *allow_partial*, failed clusters and other
+    gaps are accepted too, unless every cluster failed or a cluster could not be written.
+    """
     success_count = summary.succeeded
     error_count = summary.failed
     console.print()
     if success_count > 0:
         print_success(f"Successfully refreshed {success_count} cluster(s)")
+    refused = summary.refused_private
+    private_lines = [f"{cluster}: {path}" for cluster, paths in refused.items() for path in paths]
+    if private_lines:
+        print_warning(
+            "Cache refresh: private CLI data is not permitted for this role "
+            "(does not change the exit code)",
+            stderr=True,
+        )
+        for line in private_lines:
+            print_warning(f"  {line}", stderr=True)
     incomplete = [
         f"{cluster}: {path} is not known to be complete"
         for cluster, paths in summary.incomplete.items()
         for path in paths
+        if path not in refused.get(cluster, ())
     ]
     if error_count > 0:
-        raise CliError(
-            f"Failed to refresh {error_count} cluster(s)",
-            hints=[*_failure_summary_lines(summary.failures), *(escape(i) for i in incomplete)],
-            stderr=True,
+        accept = allow_partial and success_count > 0 and not summary.persist_failed
+        raise_or_accept(
+            CliError(
+                f"Failed to refresh {error_count} cluster(s)",
+                hints=[
+                    *_failure_summary_lines(
+                        summary.failures, "bold yellow" if accept else "bold red"
+                    ),
+                    *(escape(i) for i in incomplete),
+                ],
+                stderr=True,
+            ),
+            accept=accept,
         )
-    finish_run("Cache refresh", incomplete=incomplete)
+    else:
+        finish_run("Cache refresh", incomplete=incomplete, allow_partial=allow_partial)
 
     logger.info("Cache refresh completed: %d success, %d failed", success_count, error_count)

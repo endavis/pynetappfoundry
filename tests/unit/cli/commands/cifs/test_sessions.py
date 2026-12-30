@@ -447,3 +447,40 @@ class TestCommandName:
 
         assert result.exit_code == 2
         assert "No such command 'session'" in result.output
+
+
+class TestAllowPartial:
+    @staticmethod
+    def _invoke(tmp_path: Path, names: dict[str, bool], *args: str) -> Any:
+        """Run ``sessions --all``; clusters mapped to False raise on read."""
+        cfg = MagicMock()
+        cfg.get_clusters.return_value = {n: {"ip": "1.1.1.1"} for n in names}
+        cfg.output_dir = tmp_path
+        good_qb = _make_qb([_make_session(user="jdoe")])
+
+        def query(*_a: Any, **kwargs: Any) -> Any:
+            if not names[kwargs["cluster"]]:
+                raise RuntimeError("boom")
+            return good_qb
+
+        with (
+            patch("pynetappfoundry.cli.commands.cifs.sessions.DataSource") as ds_cls,
+            patch("pynetappfoundry.cli.decorators.Config", return_value=cfg),
+            patch("pynetappfoundry.cli.commands.cifs.sessions._render_table") as render,
+        ):
+            ds_cls.return_value.query.side_effect = query
+            result = CliRunner().invoke(sessions, ["--all", *args], obj={})
+        result.render = render  # type: ignore[attr-defined]
+        return result
+
+    def test_one_failed_cluster_goes_from_1_to_0(self, tmp_path: Path) -> None:
+        names = {"broken": False, "ok": True}
+        assert self._invoke(tmp_path, names).exit_code == 1
+        result = self._invoke(tmp_path, names, "--allow-partial")
+        assert result.exit_code == 0, result.output
+        assert "Accepted with --allow-partial: CIFS sessions incomplete" in result.output
+        result.render.assert_called_once()
+
+    def test_every_cluster_failed_stays_1(self, tmp_path: Path) -> None:
+        result = self._invoke(tmp_path, {"a": False, "b": False}, "--allow-partial")
+        assert result.exit_code == 1, result.output

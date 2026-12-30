@@ -15,7 +15,7 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import cluster_selector
+from pynetappfoundry.cli.options import allow_partial_option, cluster_selector
 lazy from pynetappfoundry.cli.errors import finish_run, incomplete_error
 lazy from pynetappfoundry.cli.utils import print_info, print_success
 lazy from pynetappfoundry.core.config import Config
@@ -169,16 +169,22 @@ class InventoryReport:
 
 @click.command()
 @cluster_selector()
+@allow_partial_option()
 @with_config("Inventory report generation failed")
 def inventory(
     config: Config,
     clusters: dict[str, Any],
+    allow_partial: bool = False,
 ) -> None:
     """Generate inventory spreadsheet of all NetApp clusters.
 
     Creates an Excel workbook (NetApps sheet) with one row per cluster
     containing identity, network, cloud, node, and licensing columns.
     Matches the Storage Devices inventory spreadsheet layout.
+
+    With --allow-partial, a run in which some clusters could not be read exits 0;
+    the gaps are still named on stderr. A run in which every cluster failed
+    still exits 1 and writes no report.
     """
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     filename = config.output_dir / f"inventory_{timestamp}.xlsx"
@@ -200,4 +206,5 @@ def inventory(
             f"{n}: {'; '.join(r)}" for n, r in report.problems.items() if n not in report.failed
         ],
         total=len(clusters),
+        allow_partial=allow_partial,
     )

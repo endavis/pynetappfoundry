@@ -330,3 +330,24 @@ class TestPartialFailure:
         assert result.exit_code == 1, result.output
         assert "could not read any cluster: a, b" in result.output
         assert not target.exists()
+
+
+class TestAllowPartial:
+    """``--allow-partial`` accepts a failed cluster, never every cluster failing (#1418)."""
+
+    def test_partial_failure_exits_zero_and_writes_the_rest(self, tmp_path: Path) -> None:
+        target = tmp_path / "s.json"
+        rows: dict[str, list[Any] | None] = {"good": [("nfs", "ONTAP BYOL", 1, 2)], "bad": None}
+        assert TestPartialFailure._invoke(rows, "--output", str(target)).exit_code == 1
+        result = TestPartialFailure._invoke(rows, "--allow-partial", "--output", str(target))
+        assert result.exit_code == 0, result.output
+        assert "Accepted with --allow-partial: License savings incomplete" in result.output
+        assert "good" in target.read_text(encoding="utf-8")
+
+    def test_all_failed_still_exits_one_and_writes_no_file(self, tmp_path: Path) -> None:
+        target = tmp_path / "s.csv"
+        result = TestPartialFailure._invoke(
+            {"a": None, "b": None}, "--allow-partial", "--output", str(target)
+        )
+        assert result.exit_code == 1, result.output
+        assert not target.exists()

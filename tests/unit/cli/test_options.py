@@ -16,11 +16,13 @@ from pynetappfoundry.cli.main import nf
 from pynetappfoundry.cli.options import (
     ALL_CONFIGURED_HELP,
     ALL_HELP,
+    ALLOW_PARTIAL_HELP,
     CLUSTER_HELP,
     FILTER_HELP,
     FORMAT_HELP,
     OUTPUT_HELP,
     all_option,
+    allow_partial_option,
     cluster_option,
     cluster_selector,
     filter_option,
@@ -29,7 +31,7 @@ from pynetappfoundry.cli.options import (
 from pynetappfoundry.cli.output import OutputSpec
 
 CLI_DIR = Path(pynetappfoundry.cli.__file__).parent
-SHARED_FLAGS = {"--filter", "--format", "--output", "--all", "--cluster"}
+SHARED_FLAGS = {"--filter", "--format", "--output", "--all", "--cluster", "--allow-partial"}
 # Whatever this click version reports for an option declared without a default.
 _UNSET_DEFAULT = click.Option(["--x"]).default
 ALLOWED_LOCAL = {
@@ -85,6 +87,15 @@ class TestFactories:
     def test_all_short_flag(self) -> None:
         opt = _option(all_option(param_name="clear_all", help_text="H", short_flag=True))
         assert (opt.opts, opt.name, opt.help) == (["--all", "-a"], "clear_all", "H")
+
+    def test_allow_partial_declaration(self) -> None:
+        opt = _option(allow_partial_option())
+        assert (opt.opts, opt.name, opt.is_flag, opt.help) == (
+            ["--allow-partial"],
+            "allow_partial",
+            True,
+            ALLOW_PARTIAL_HELP,
+        )
 
 
 class TestParsing:
@@ -394,3 +405,44 @@ def test_guard_detects_hand_written_options(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert _shared_flag_hits(tmp_path) == {("sample.py", "--format"), ("sample.py", "--all")}
+
+
+#: The commands that end through ``finish_run`` and accept a known partial result (#1418).
+ALLOW_PARTIAL_COMMANDS = {
+    "nf cache cluster refresh",
+    "nf cache cluster history diff",
+    "nf cifs sessions",
+    "nf data query",
+    "nf data find",
+    "nf data compliance",
+    "nf licenses get",
+    "nf licenses savings",
+    "nf reports html",
+    "nf reports inventory",
+}
+
+
+def _walk_commands(cmd: click.Command, path: str) -> list[tuple[str, click.Command]]:
+    found = [(path, cmd)]
+    if isinstance(cmd, click.Group):
+        for name, sub in cmd.commands.items():
+            found.extend(_walk_commands(sub, f"{path} {name}"))
+    return found
+
+
+class TestAllowPartial:
+    """Tests for which commands declare ``--allow-partial``."""
+
+    def test_option_works_on_a_throwaway_command(self) -> None:
+        cmd = _make_cmd(allow_partial_option())
+        assert "('allow_partial', True)" in CliRunner().invoke(cmd, ["--allow-partial"]).output
+        assert "('allow_partial', False)" in CliRunner().invoke(cmd, []).output
+
+    def test_exactly_the_ten_commands_declare_it(self) -> None:
+        declared = {
+            path
+            for path, cmd in _walk_commands(nf, "nf")
+            if any("--allow-partial" in getattr(p, "opts", []) for p in cmd.params)
+        }
+        assert declared == ALLOW_PARTIAL_COMMANDS
+        assert "nf cache cluster clear" not in declared
