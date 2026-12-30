@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "pynetappfoundry"
 description = "ONTAP administration library and CLI tools"
 readme = { file = "README.md", content-type = "text/markdown" }
-requires-python = ">=3.13"
+requires-python = ">=3.15"
 dynamic = ["version"]
 authors = [
     { name = "Eric Davis", email = "endavis@gmail.com" },
@@ -16,8 +16,7 @@ keywords = ["netapp", "ontap", "storage", "cli", "administration"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.13",
-    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "License :: OSI Approved :: MIT License",
     "Intended Audience :: System Administrators",
     "Topic :: System :: Systems Administration",
@@ -134,9 +133,19 @@ version-file = "src/pynetappfoundry/_version.py"
 
 [tool.ruff]
 line-length = 100
-target-version = "py313"
+target-version = "py315"
 extend-exclude = ["**/_version.py", "examples"]
 force-exclude = true
+
+# Scripts a host starts with the machine's own `python3` (hook commands in .claude/settings.json,
+# .codex/config.toml and .agents/hooks.json, the pre-commit commit-message check, the template
+# manager and the doc index script) can run on an older interpreter than the project's venv. Keep
+# them on 3.13 syntax: the formatter would otherwise write `except A, B:` (3.14+), a SyntaxError
+# there, which would crash the command-blocking hook (#1453).
+[tool.ruff.per-file-target-version]
+"tools/hooks/**/*.py" = "py313"
+"tools/pyproject_template/**/*.py" = "py313"
+"tools/generate_doc_toc.py" = "py313"
 
 [tool.ruff.lint]
 # Enable preview mode but require rules to be listed by exact code so we
@@ -200,7 +209,7 @@ indent-style = "space"
 line-ending = "lf"
 
 [tool.mypy]
-python_version = "3.13"
+python_version = "3.15"
 disallow_untyped_defs = true
 warn_return_any = true
 warn_unused_configs = true
@@ -377,7 +386,7 @@ exclude = [
 ]
 venvPath = "."
 venv = ".venv"
-pythonVersion = "3.13"
+pythonVersion = "3.15"
 typeCheckingMode = "basic"
 useLibraryCodeForTypes = true
 reportMissingImports = true

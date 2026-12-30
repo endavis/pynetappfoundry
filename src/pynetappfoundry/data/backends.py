@@ -300,7 +300,7 @@ class OntapBackend(Backend):
             for item in results:
                 if isinstance(item, ClusterTraits):
                     return item.is_cloud
-        except (ValueError, Exception):
+        except ValueError, Exception:
             logger.debug(
                 "OntapBackend: cannot determine is_cloud for %s, defaulting to False",
                 cluster,

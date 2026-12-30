@@ -188,7 +188,7 @@ def _get_display_name(entity: Any, display_field: str) -> str:
         try:
             fmt_dict = _flatten_model_attrs(entity)
             return display_field.format(**fmt_dict)
-        except (KeyError, AttributeError):
+        except KeyError, AttributeError:
             return str(entity)
     value = getattr(entity, display_field, None)
     if value is None or value == "":

@@ -467,7 +467,7 @@ def _coerce_cli_value(value: str, default: Any) -> Any:
         cleaned = value.rstrip("%")
         try:
             return int(cleaned)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return default
     return value
 

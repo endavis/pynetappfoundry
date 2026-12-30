@@ -171,7 +171,7 @@ def _serve(directory: Path, name: str, key: Any, cert: x509.Certificate) -> Iter
                 with context.wrap_socket(raw, server_side=True) as tls:
                     tls.recv(65536)
                     tls.sendall(RESPONSE)
-            except (OSError, ssl.SSLError):
+            except OSError, ssl.SSLError:
                 # A client that refuses the certificate must not kill the server thread.
                 raw.close()
 

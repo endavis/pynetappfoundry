@@ -15,8 +15,10 @@ tags:
 
 ## Requirements
 
-- Python 3.13 or higher
+- Python 3.15 or higher
 - pip or uv
+
+Python 3.13 and 3.14 users: 0.4.0 is the last release that supports them (`pip install "pynetappfoundry==0.4.0"`). Later releases need Python 3.15. `uv` can install it for you (`uv python install 3.15`).
 
 ## Install from PyPI
 
@@ -116,7 +118,7 @@ pip uninstall pynetappfoundry
 
 ### Python Version Issues
 
-Ensure you're using Python 3.13 or higher:
+Ensure you're using Python 3.15 or higher (on 3.13 or 3.14, install 0.4.0, the last release that supports them, or let `uv` fetch 3.15 with `uv python install 3.15`):
 
 ```bash
 python --version
@@ -125,7 +127,7 @@ python --version
 If you have multiple Python versions:
 
 ```bash
-python3.13 -m pip install pynetappfoundry
+python3.15 -m pip install pynetappfoundry
 ```
 
 ### Virtual Environment Issues

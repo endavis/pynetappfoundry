@@ -156,7 +156,7 @@ def scan_file(path: Path) -> list[LegacyMatch]:
     """
     try:
         text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         return []
 
     lines = text.splitlines()
