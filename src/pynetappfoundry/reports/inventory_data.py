@@ -311,7 +311,7 @@ def build_row(
     n1_serial = n1.serial_number if n1 else "NA"
     n2_name = n2.name if n2 else "NA"
     n2_ip = node_mgmt_ip(n2) if n2 else "NA"
-    n2_serial = n2.serial_number if n2 else "N/A"
+    n2_serial = n2.serial_number if n2 else "NA"
 
     vm_names_parts: list[str] = []
     for node in nodes:

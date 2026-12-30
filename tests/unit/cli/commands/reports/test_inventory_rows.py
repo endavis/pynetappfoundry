@@ -132,7 +132,7 @@ class TestSparseRow:
             "NA",
             "NA",
             "NA",
-            "N/A",
+            "NA",
             "",
             "",
             "",
@@ -144,10 +144,7 @@ class TestSparseRow:
             "",
             "",
         ]
-        # "Node 2 Serial" is not asserted: its N/A fallback is a bug, see #1289.
-        skip = HEADERS.index("Node 2 Serial")
-        actual = _row({})
-        assert actual[:skip] + actual[skip + 1 :] == expected[:skip] + expected[skip + 1 :]
+        assert _row({}) == expected
 
     def test_search_terms_default_to_empty_strings(self) -> None:
         config = _config()
