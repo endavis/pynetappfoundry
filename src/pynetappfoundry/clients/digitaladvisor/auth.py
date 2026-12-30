@@ -100,7 +100,7 @@ def jwt_expiry(token: str) -> float | None:
     try:
         raw = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))
         claims = json.loads(raw)
-    except (binascii.Error, ValueError):
+    except binascii.Error, ValueError:
         return None
     if not isinstance(claims, dict):
         return None

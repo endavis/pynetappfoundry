@@ -135,7 +135,7 @@ def _is_permission_error(error: Exception) -> bool:
         return False
     try:
         code = str(error.response.json()["error"]["code"])
-    except (ValueError, KeyError, TypeError):
+    except ValueError, KeyError, TypeError:
         return False
     return code in _PERMISSION_ERROR_CODES
 

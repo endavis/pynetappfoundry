@@ -96,7 +96,7 @@ class NfGroup(click.Group):
     def _invoke_handled(self, ctx: click.Context) -> Any:
         try:
             return super().invoke(ctx)
-        except (click.ClickException, click.exceptions.Abort, click.exceptions.Exit, EOFError):
+        except click.ClickException, click.exceptions.Abort, click.exceptions.Exit, EOFError:
             raise
         except SchemaUpgradeError as e:
             hints = [escape(e.hint)] if e.hint else []

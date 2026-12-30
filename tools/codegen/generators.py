@@ -13,14 +13,10 @@ becomes ``iface.ip.address`` on the Pydantic model, not
 from __future__ import annotations
 
 import re
+import tomllib
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
-
-try:
-    import tomllib
-except ModuleNotFoundError:  # pragma: no cover - Python < 3.11
-    import tomli as tomllib  # type: ignore[import-not-found,no-redef,unused-ignore]
 
 import tomli_w
 
@@ -945,7 +941,7 @@ def _load_toml_field_overrides(
     try:
         with open(existing_toml_path, "rb") as f:
             data = tomllib.load(f)
-    except (tomllib.TOMLDecodeError, OSError):
+    except tomllib.TOMLDecodeError, OSError:
         # Malformed TOML or filesystem error: fall back to defaults.
         return {}
     fields_table = data.get("fields")

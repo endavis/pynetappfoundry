@@ -39,25 +39,26 @@ doit code_coverage
 
 ### Active Support
 
-Only the **last 3 major Python versions** are actively supported. This means:
-- Bug fixes and new features are tested against these versions
-- CI runs these versions on every PR (using bookend strategy - oldest + newest)
-- Documentation and examples target these versions
+Only the **current Python version** is actively supported. This means:
+- Bug fixes and new features are tested against that version
+- CI runs it on every PR (the bookends, oldest and newest, are the same version)
+- Documentation and examples target it
 
-**Current active versions:** Python 3.13, 3.14
+**Current active version:** Python 3.15. The last release that supports Python 3.13 and 3.14 is
+0.4.0.
 
 ### Passive Compatibility
 
 Older Python versions may continue to work but are not actively maintained:
 - We continue testing previous versions in CI via the `full-matrix` label
 - Once a version fails CI tests, it is removed from the matrix and marked incompatible
-- Users on older Python versions can use version-tagged releases (e.g., `v1.2.3-py310-final`)
+- Users on older Python versions stay on the last release that supports them (for 3.13 and 3.14, that is 0.4.0); a version-tagged release (e.g., `v1.2.3-py310-final`) can mark it
 
 ### Version Lifecycle
 
 | Stage | Description | CI Testing |
 |-------|-------------|------------|
-| **Active** | Last 3 major versions | Every PR (bookend strategy) |
+| **Active** | The current version only | Every PR (bookend strategy) |
 | **Passive** | Older versions still passing | On-demand (`full-matrix` label) |
 | **Deprecated** | Fails CI tests | Removed from matrix |
 
@@ -67,10 +68,10 @@ To balance test coverage with CI efficiency:
 
 | Run | Python Versions Tested | Operating systems | Jobs |
 |-----|----------------------|-------------------|------|
-| Pull request (default) | Bookends (oldest + newest) | Linux on both; Windows on the newest only | 3 |
+| Pull request (default) | Bookends (oldest + newest, both 3.15) | Linux and Windows | 2 |
 | `full-matrix` label | Every version, oldest through newest | all 3 (`all_os: true`) | 3 per version |
-| Release and TestPyPI | Bookends | all 3 (`all_os: true`) | 6 |
-| Nightly (`nightly-matrix.yml`, on `main`) | Bookends | all 3 (`all_os: true`) | 6 |
+| Release and TestPyPI | Bookends | all 3 (`all_os: true`) | 3 |
+| Nightly (`nightly-matrix.yml`, on `main`) | Bookends | all 3 (`all_os: true`) | 3 |
 
 `ci.yml` takes an `all_os` boolean input (default `false`) beside `full_matrix`. A pull request leaves it off, so macOS and the older-Python Windows runs happen nightly and at release, not on every push. A nightly failure opens or updates an `automated` issue titled "Nightly OS matrix failed on main". A manual dispatch with `full_matrix` but not `all_os` tests only the middle versions, and its setup job fails when there are none (#1377).
 
@@ -85,8 +86,8 @@ Python versions are configured in `.github/python-versions.json`:
 
 ```json
 {
-  "oldest": "3.13",
-  "newest": "3.14"
+  "oldest": "3.15",
+  "newest": "3.15"
 }
 ```
 
@@ -102,8 +103,8 @@ When a Python version starts failing CI:
 
 1. **Assess**: Determine if the failure is fixable without significant effort
 2. **Decide**: Fix compatibility or deprecate the version
-3. **Tag**: If deprecating, tag the last compatible release (e.g., `v1.2.3-py310-final`)
-4. **Update**: Remove version from CI matrix and update `pyproject.toml` classifiers
+3. **Release**: If deprecating, make sure the last compatible release exists and name it in the docs (e.g., 0.4.0 for Python 3.13 and 3.14). Tag it (e.g., `v1.2.3-py310-final`) only when the maintainer asks
+4. **Update**: Raise `requires-python` and the other six version settings together (see the `python-version-bump` skill), remove the version from the CI matrix and update the `pyproject.toml` classifiers
 5. **Document**: Update this documentation and release notes
 
 ## Pipeline Details (GitHub Actions)
@@ -617,7 +618,7 @@ Using `tox`:
 ```ini
 # tox.ini
 [tox]
-envlist = py313,py314
+envlist = py315
 
 [testenv]
 deps =
@@ -631,7 +632,7 @@ commands = pytest {posargs}
 tox
 
 # Run on specific environment
-tox -e py314
+tox -e py315
 ```
 
 ## Merge Gate Workflow

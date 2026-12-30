@@ -122,7 +122,7 @@ jobs:
     env:
       HYPOTHESIS_PROFILE: ci
       # setup-python installs the matrix Python, but uv sync builds .venv from
-      # .python-version (3.13) unless told otherwise, and a later uv run rebuilds
+      # .python-version (3.15) unless told otherwise, and a later uv run rebuilds
       # it there. UV_PYTHON reaches every uv call in the job (#1068).
       UV_PYTHON: ${{ matrix.python-version }}
 

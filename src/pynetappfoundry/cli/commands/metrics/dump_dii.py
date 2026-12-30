@@ -298,7 +298,7 @@ def _parse_timeseries(
         return result
     try:
         timeseries = response[0]["timeseries"]
-    except (IndexError, KeyError, TypeError):
+    except IndexError, KeyError, TypeError:
         logger.debug("Unexpected response shape for metric %s: %r", metric_name, response)
         return result
     for data in timeseries:

@@ -106,7 +106,7 @@ def ontap_next_page_extractor(response: dict[str, Any]) -> str | None:
     """
     try:
         href: str = response["_links"]["next"]["href"]
-    except (KeyError, TypeError):
+    except KeyError, TypeError:
         return None
     return href
 

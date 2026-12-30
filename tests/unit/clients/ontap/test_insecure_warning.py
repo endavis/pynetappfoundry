@@ -101,7 +101,7 @@ def tls_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TlsServer]:
                 with context.wrap_socket(raw, server_side=True) as tls:
                     tls.recv(65536)
                     tls.sendall(RESPONSE)
-            except (OSError, ssl.SSLError):
+            except OSError, ssl.SSLError:
                 # A client that drops mid-handshake must not kill the server thread.
                 raw.close()
 

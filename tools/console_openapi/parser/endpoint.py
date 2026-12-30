@@ -360,5 +360,5 @@ def _extract_example(text: str) -> tuple[Any, str | None]:
     raw = m.group("json").strip()
     try:
         return json.loads(raw), None
-    except (ValueError, json.JSONDecodeError):
+    except ValueError, json.JSONDecodeError:
         return None, raw
