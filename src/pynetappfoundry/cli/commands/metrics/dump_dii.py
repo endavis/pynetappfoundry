@@ -18,6 +18,8 @@ untouched; they are never read, merged, renamed or dropped.
 
 Exit codes follow ADR-0022: a client or window error, or any cluster or volume
 that could not be dumped, exits 1 (after every cluster has been processed).
+With ``--allow-partial`` a run that stored the rows of at least one volume and had
+no database write fail exits 0; the failures are still named on stderr.
 
 The aggregation interval and total window length are configurable via
 ``--interval`` (default ``60s``) and ``--window-days`` (default ``3``,
@@ -27,14 +29,17 @@ centered on ``--date``).
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import cluster_selector
-lazy from pynetappfoundry.cli.errors import EXIT_FAILED, CliError
+from pynetappfoundry.cli.options import allow_partial_option, cluster_selector
+lazy from pynetappfoundry.cli.errors import EXIT_FAILED, CliError, raise_or_accept
 lazy from pynetappfoundry.cli.utils import (
     print_debug,
     print_error,
@@ -101,6 +106,7 @@ _DEFAULT_WINDOW_DAYS = 3
         "Default 3 yields (date - 1 day) through (date + 2 days)."
     ),
 )
+@allow_partial_option()
 @with_config("Dump DII metrics failed")
 def dump(
     config: Config,
@@ -109,6 +115,7 @@ def dump(
     date: str,
     interval: str,
     window_days: int,
+    allow_partial: bool = False,
 ) -> None:
     """Dump per-volume metrics from Data Infrastructure Insights.
 
@@ -119,6 +126,11 @@ def dump(
     Every selected cluster is processed. Exits 1 when the DII client cannot be
     created, the window is invalid, or any cluster or volume failed; the
     message names each failure and how many clusters/volumes succeeded.
+
+    With --allow-partial, a run in which some clusters or volumes failed exits 0
+    when the rows of at least one volume were stored; the failures are still named
+    on stderr. A run in which nothing was stored, or in which a database write
+    failed, still exits 1.
     """
     try:
         dii_client = DIIAPIClient(config)
@@ -134,9 +146,10 @@ def dump(
 
     failures: list[str] = []
     ok_clusters = 0
+    tally = _DumpTally()
     for name, details in clusters.items():
         cluster_failures = _dump_cluster(
-            config, name, details, dii_client, date, from_ms, to_ms, interval
+            config, name, details, dii_client, date, from_ms, to_ms, interval, tally=tally
         )
         if not cluster_failures:
             ok_clusters += 1
@@ -148,13 +161,14 @@ def dump(
 
     if ok_clusters:
         print_success(f"Metrics saved for {ok_clusters} of {len(clusters)} cluster(s)")
-    raise CliError(
+    error = CliError(
         f"Metrics dump had {len(failures)} failure(s); "
         f"{ok_clusters} of {len(clusters)} cluster(s) fully succeeded. Failed: "
         + ", ".join(failures),
         exit_code=EXIT_FAILED,
         stderr=True,
     )
+    raise_or_accept(error, accept=allow_partial and tally.stored > 0 and not tally.write_failed)
 
 
 # ---------------------------------------------------------------------------
@@ -352,6 +366,23 @@ def _validate_and_clean(
     return rows
 
 
+@dataclass
+class _DumpTally:
+    """What a run stored and whether a database write failed (``--allow-partial``)."""
+
+    stored: int = 0
+    write_failed: bool = False
+
+    @contextmanager
+    def writing(self) -> Iterator[None]:
+        """Mark the run as having a failed write when the block raises, then re-raise."""
+        try:
+            yield
+        except Exception:
+            self.write_failed = True
+            raise
+
+
 def _dump_volume(
     cluster: str,
     vol_name: str,
@@ -361,6 +392,7 @@ def _dump_volume(
     from_ms: int,
     to_ms: int,
     interval: str = _DEFAULT_INTERVAL,
+    tally: _DumpTally | None = None,
 ) -> bool:
     """Fetch and store metrics for a single volume.
 
@@ -388,11 +420,13 @@ def _dump_volume(
         from_ms: Start of window in epoch milliseconds.
         to_ms: End of window in epoch milliseconds.
         interval: Aggregation interval forwarded to :func:`_build_body`.
+        tally: Counts the volumes stored and notes a failed database write.
 
     Returns:
         True when the data was stored or there was legitimately none; False
         when the volume was skipped (invalid table name) or failed.
     """
+    tally = tally or _DumpTally()
     table_name = _table_name(svm_name, vol_name)
     if not _TABLE_NAME_PATTERN.match(table_name):
         print_error(f"Skipping {cluster}:{svm_name}:{vol_name} — invalid table name {table_name!r}")
@@ -415,8 +449,10 @@ def _dump_volume(
             logger.info("No data for %s:%s:%s", cluster, svm_name, vol_name)
             return True
 
-        db.create_table(table_name)
-        db.upsert_many(table_name, rows)
+        with tally.writing():
+            db.create_table(table_name)
+            db.upsert_many(table_name, rows)
+        tally.stored += 1
         return True
 
     except CliError:
@@ -435,6 +471,7 @@ def _dump_cluster(
     from_ms: int,
     to_ms: int,
     interval: str,
+    tally: _DumpTally | None = None,
 ) -> list[str]:
     """Dump per-volume metrics for a single cluster.
 
@@ -452,6 +489,7 @@ def _dump_cluster(
         from_ms: Start of window in epoch milliseconds.
         to_ms: End of window in epoch milliseconds.
         interval: Aggregation interval forwarded to :func:`_dump_volume`.
+        tally: Counts the volumes stored and notes a failed database write.
 
     Returns:
         Failures: ``[name]`` when the cluster itself failed, otherwise one
@@ -460,6 +498,7 @@ def _dump_cluster(
     """
     from pynetappfoundry.models.ontap.storage.volumes.model import OntapVolume
 
+    tally = tally or _DumpTally()
     print_info(f"Getting metrics for {name}...")
     try:
         cluster_config = ClusterConfig(**details)
@@ -473,7 +512,8 @@ def _dump_cluster(
             print_warning(f"No volumes found for {name}")
             return []
 
-        db = MetricDB(config, db_name=f"{name}_{date_str}_metrics.db")
+        with tally.writing():
+            db = MetricDB(config, db_name=f"{name}_{date_str}_metrics.db")
         dii_query = Query(dii_client, "/lake/query/timeseries")
 
         failures: list[str] = []
@@ -487,6 +527,7 @@ def _dump_cluster(
                 from_ms,
                 to_ms,
                 interval,
+                tally=tally,
             )
             if not ok:
                 failures.append(f"{name}:{volume.svm.name}:{volume.name}")

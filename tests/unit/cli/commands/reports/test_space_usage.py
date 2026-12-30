@@ -932,3 +932,112 @@ class TestPartialFailure:
         assert "could not read any cluster" in result.output
         assert files == []
         assert "Report saved" not in result.output
+
+
+class TestPartialFailureAllowPartial:
+    """``--allow-partial`` on ``reports space-usage`` (#1461)."""
+
+    @staticmethod
+    def _run(
+        tmp_path: Path,
+        clusters: dict[str, dict[str, Any]],
+        effects: list[Any],
+        args: list[str],
+        close_error: Exception | None = None,
+    ) -> tuple[Any, list[Path]]:
+        from click.testing import CliRunner
+
+        from pynetappfoundry.cli.commands.reports.space_usage import space_usage
+
+        config = MagicMock()
+        config.get_clusters.return_value = clusters
+        config.output_dir = tmp_path
+        it = iter(effects)
+
+        def side_effect(*a: Any, **kw: Any) -> MagicMock:
+            data = next(it)
+            if isinstance(data, Exception):
+                raise data
+            qs = MagicMock()
+            qs.all.return_value = data
+            qs.filter.return_value.all.return_value = data
+            return qs
+
+        with (
+            patch("pynetappfoundry.cli.decorators.Config", return_value=config),
+            patch(f"{_MOD}.ONTAPAPIClient"),
+            patch(f"{_MOD}.QuerySet", side_effect=side_effect),
+        ):
+            if close_error is not None:
+                with (
+                    patch.object(SpaceUsageReport, "build_missing_clusters_sheet"),
+                    patch("xlsxwriter.workbook.Workbook.close", side_effect=close_error),
+                ):
+                    result = CliRunner().invoke(space_usage, args, obj={})
+            else:
+                result = CliRunner().invoke(space_usage, args, obj={})
+        return result, sorted(tmp_path.glob("space_usage_*.xlsx"))
+
+    @staticmethod
+    def _partial_effects() -> list[Any]:
+        return [
+            [_make_node(name="n1")],
+            [_make_volume(name="az_vol")],
+            [_make_node(name="n3")],
+            RuntimeError("volumes down"),
+        ]
+
+    @staticmethod
+    def _stable(text: str) -> str:
+        import re
+
+        return re.sub(r"space_usage_[0-9_-]+\.xlsx", "space_usage_TS.xlsx", text)
+
+    def test_partial_exits_zero_with_same_stdout(
+        self, tmp_path: Path, two_clusters: dict[str, dict[str, Any]]
+    ) -> None:
+        without = self._run(tmp_path / "a", two_clusters, self._partial_effects(), ["--all"])
+        (tmp_path / "b").mkdir(exist_ok=True)
+        with_flag = self._run(
+            tmp_path / "b", two_clusters, self._partial_effects(), ["--all", "--allow-partial"]
+        )
+        assert without[0].exit_code == 1
+        assert with_flag[0].exit_code == 0, with_flag[0].output
+        assert self._stable(without[0].stdout.replace(str(tmp_path / "a"), "D")) == self._stable(
+            with_flag[0].stdout.replace(str(tmp_path / "b"), "D")
+        )
+        assert "Accepted with --allow-partial" in with_flag[0].stderr
+        assert "aw1" in with_flag[0].stderr
+        (path,) = with_flag[1]
+        assert "Missing clusters" in openpyxl.load_workbook(path).sheetnames
+
+    def test_all_failed_still_exits_one(
+        self, tmp_path: Path, two_clusters: dict[str, dict[str, Any]]
+    ) -> None:
+        effects: list[Any] = [RuntimeError("down"), RuntimeError("down")]
+        result, files = self._run(tmp_path, two_clusters, effects, ["--all", "--allow-partial"])
+        assert result.exit_code == 1, result.output
+        assert "Accepted" not in result.output
+        assert files == []
+
+    def test_failed_cluster_plus_cluster_without_volumes_exits_one(
+        self, tmp_path: Path, two_clusters: dict[str, dict[str, Any]]
+    ) -> None:
+        effects: list[Any] = [[_make_node(name="n1")], [], RuntimeError("down")]
+        result, files = self._run(tmp_path, two_clusters, effects, ["--all", "--allow-partial"])
+        assert result.exit_code == 1, result.output
+        assert "Accepted" not in result.output
+        assert files == []
+
+    def test_failed_workbook_close_exits_one(
+        self, tmp_path: Path, two_clusters: dict[str, dict[str, Any]]
+    ) -> None:
+        result, _ = self._run(
+            tmp_path,
+            two_clusters,
+            self._partial_effects(),
+            ["--all", "--allow-partial"],
+            close_error=OSError("disk full"),
+        )
+        assert result.exit_code == 1, result.output
+        assert "Accepted" not in result.output

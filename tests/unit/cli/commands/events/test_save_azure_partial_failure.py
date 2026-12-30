@@ -66,3 +66,60 @@ def test_no_azure_clusters_selected() -> None:
     assert processed == []
     assert "No Azure clusters selected." in result.output
     assert "saved" not in result.output
+
+
+def _run_flag(
+    clusters: dict[str, dict[str, Any]],
+    bad: set[str],
+    args: list[str],
+    process_error: Exception | None = None,
+) -> Any:
+    cfg = MagicMock()
+    cfg.get_clusters.return_value = clusters
+
+    def fake_gather(self: ClusterData) -> None:
+        if self.name in bad:
+            self.failed = True
+
+    def fake_process(self: ClusterData) -> None:
+        if process_error is not None:
+            raise process_error
+
+    with (
+        patch("pynetappfoundry.cli.decorators.Config", return_value=cfg),
+        patch(f"{MODULE}.AzEventsDB"),
+        patch.object(ClusterData, "gather_data", fake_gather),
+        patch.object(ClusterData, "process_data", fake_process),
+    ):
+        return CliRunner().invoke(save_azure, args, obj={})
+
+
+class TestAllowPartial:
+    """``--allow-partial`` on ``events save-azure`` (#1461)."""
+
+    def test_partial_failure_is_accepted_with_same_stdout(self) -> None:
+        clusters = {"good": AZ, "bad": AZ}
+        without = _run_flag(clusters, {"bad"}, ["--all"])
+        with_flag = _run_flag(clusters, {"bad"}, ["--all", "--allow-partial"])
+        assert without.exit_code == 1
+        assert with_flag.exit_code == 0, with_flag.output
+        assert without.stdout == with_flag.stdout
+        assert "saved for 1 of 2" in with_flag.stdout
+        assert "saved to database" not in with_flag.stdout
+        assert "Accepted with --allow-partial" in with_flag.stderr
+        assert "bad" in with_flag.stderr
+
+    def test_all_failed_still_exits_one(self) -> None:
+        result = _run_flag({"a": AZ, "b": AZ}, {"a", "b"}, ["--all", "--allow-partial"])
+        assert result.exit_code == 1, result.output
+        assert "Accepted" not in result.output
+
+    def test_process_data_error_exits_one(self) -> None:
+        result = _run_flag(
+            {"a": AZ, "b": AZ},
+            {"b"},
+            ["--all", "--allow-partial"],
+            process_error=RuntimeError("database is locked"),
+        )
+        assert result.exit_code == 1, result.output
+        assert "Accepted" not in result.output

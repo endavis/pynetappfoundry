@@ -91,12 +91,12 @@ It exits 0 when there are no errors. A missing age key or a SOPS value that does
 | Exit code | Meaning |
 | :--- | :--- |
 | 0 | Success |
-| 1 | An error. `nf cache cluster refresh --all` exits 1 when any cluster failed (or a path is not known to be complete), unless you add `--allow-partial`. For `nf data find` and `nf data compliance`, 1 means matches or violations were found. `nf data query` and `nf cache cluster clear` exit 1 when a selected cluster is configured but not cached |
+| 1 | An error. `nf cache cluster refresh --all` exits 1 when any cluster failed (or a path is not known to be complete), unless you add `--allow-partial` (most commands that read data have it; see [CLI Reference](../reference/cli.md#accepting-a-partial-result)). For `nf data find` and `nf data compliance`, 1 means matches or violations were found. `nf data query` and `nf cache cluster clear` exit 1 when a selected cluster is configured but not cached |
 | 2 | A usage error, such as a bad option or no cluster selector (`-C`, `-f` or `--all`). For `nf data find` and `nf data compliance`, 2 means an error occurred, including a selected cluster that is configured but not cached or a name that is neither cached nor configured |
 
 Have the scheduler alert on a non-zero exit. See [CLI Reference: Exit Codes](../reference/cli.md#exit-codes).
 
-If one cluster is often down and you do not want the whole job to fail, add `--allow-partial`. The job then exits 0 when some clusters failed, and still names them on stderr. It exits 1 when every cluster failed or a cluster could not be written to the cache:
+If one cluster is often down and you do not want the whole job to fail, add `--allow-partial`. Most commands that read data have this option; the [CLI Reference](../reference/cli.md#accepting-a-partial-result) lists them. The job then exits 0 when some clusters failed, and still names them on stderr. It exits 1 when every cluster failed or when a cluster, workbook, file or database could not be written:
 
 ```bash
 nf cache cluster refresh --all --allow-partial

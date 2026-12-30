@@ -9,8 +9,8 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import cluster_selector, output_options
-lazy from pynetappfoundry.cli.errors import EXIT_FAILED, CliError
+from pynetappfoundry.cli.options import allow_partial_option, cluster_selector, output_options
+lazy from pynetappfoundry.cli.errors import EXIT_FAILED, CliError, all_failed, raise_or_accept
 lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 lazy from pynetappfoundry.cli.utils import print_error, print_info, print_warning
 lazy from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
@@ -73,18 +73,24 @@ def _issue_row(issue: dict[str, Any]) -> tuple[Any, ...]:
     default=True,
     help="Send email notification (default: True).",
 )
+@allow_partial_option()
 @with_config("License check failed")
 def check(
     config: Config,
     clusters: dict[str, dict[str, Any]],
     output: OutputSpec,
     send_email_flag: bool = True,
+    allow_partial: bool = False,
 ) -> None:
     """Check clusters for licensing issues.
 
     Examines all clusters for license expiration and missing licenses,
     optionally sending email notifications. Use --format json or csv to print
     the issues for scripting (messages go to stderr, and email is unchanged).
+
+    With --allow-partial, a run in which some clusters could not be read exits 0;
+    the gaps are still named on stderr. A run in which every cluster failed, or in
+    which the notification email was not sent, still exits 1.
     """
     license_issues: list[dict[str, Any]] = []
     unreadable: list[str] = []
@@ -127,11 +133,17 @@ def check(
     if email_error is not None:
         problems.append("the notification email was not sent")
     if problems:
-        raise CliError(
+        error = CliError(
             f"License check incomplete: {'; '.join(problems)}",
             exit_code=EXIT_FAILED,
             exc=email_error,
             stderr=True,
+        )
+        raise_or_accept(
+            error,
+            accept=allow_partial
+            and email_error is None
+            and not all_failed(unreadable, len(clusters)),
         )
 
 

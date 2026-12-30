@@ -105,6 +105,22 @@ def nothing_selected_error(message: str, *, hints: Sequence[str] = ()) -> CliErr
     return CliError(message, exit_code=EXIT_USAGE, hints=hints, stderr=True)
 
 
+def all_failed(failed: Sequence[str], total: int | None) -> bool:
+    """Return whether every cluster that was attempted failed.
+
+    ``--allow-partial`` never accepts such a run.  Without a *total* any failure
+    counts as a total one.
+
+    Args:
+        failed: Names of the clusters that could not be read.
+        total: Number of clusters attempted, or ``None`` when it is not known.
+
+    Returns:
+        ``True`` when *failed* is not empty and covers every attempted cluster.
+    """
+    return bool(failed) and (total is None or len(failed) >= total)
+
+
 def finish_run(
     what: str,
     *,
@@ -152,8 +168,7 @@ def finish_run(
             hints=[escape(line) for line in lines],
             stderr=True,
         )
-        total_failure = bool(failed) and (total is None or len(failed) >= total)
-        raise_or_accept(error, accept=allow_partial and not total_failure)
+        raise_or_accept(error, accept=allow_partial and not all_failed(failed, total))
     if matched:
         raise click.exceptions.Exit(EXIT_FAILED)
 

@@ -403,3 +403,89 @@ class TestLocksPartialFailureWorkbook:
         wb = openpyxl.load_workbook(path)
         assert wb["good"].cell(row=2, column=5).value == "read"
         assert "bad" in wb.sheetnames
+
+
+class TestLocksAllowPartial:
+    """``--allow-partial`` on ``reports locks`` (#1461)."""
+
+    @staticmethod
+    def _run(
+        out_dir: Path,
+        clusters: dict[str, dict[str, Any]],
+        bad: set[str],
+        args: list[str],
+        lock_list: list[OntapClientLock] | None = None,
+        close_error: Exception | None = None,
+    ) -> Any:
+        from click.testing import CliRunner
+
+        from pynetappfoundry.cli.commands.reports.locks import locks
+
+        out_dir.mkdir(exist_ok=True)
+        cfg = MagicMock()
+        cfg.get_clusters.return_value = clusters
+        cfg.output_dir = out_dir
+
+        def client(*, cluster: Any, config: Any) -> MagicMock:
+            if cluster.ip in bad:
+                raise RuntimeError("down")
+            return MagicMock()
+
+        with (
+            patch("pynetappfoundry.cli.decorators.Config", return_value=cfg),
+            patch("pynetappfoundry.cli.commands.reports.locks.ONTAPAPIClient", side_effect=client),
+            patch("pynetappfoundry.cli.commands.reports.locks.QuerySet") as qs,
+        ):
+            qs.return_value.all.return_value = [_make_lock()] if lock_list is None else lock_list
+            if close_error is not None:
+                with patch.object(ExcelWorkbook, "close", side_effect=close_error):
+                    return CliRunner().invoke(locks, args, obj={})
+            return CliRunner().invoke(locks, args, obj={})
+
+    @staticmethod
+    def _stable(text: str, out_dir: Path) -> str:
+        import re
+
+        text = text.replace(str(out_dir), "D")
+        return re.sub(r"locks_[0-9_-]+\.xlsx", "locks_TS.xlsx", text)
+
+    def test_partial_failure_is_accepted_with_same_stdout(self, tmp_path: Path) -> None:
+        clusters = {"good": {"ip": "1.1.1.1"}, "bad": {"ip": "2.2.2.2"}}
+        a, b = tmp_path / "a", tmp_path / "b"
+        without = self._run(a, clusters, {"2.2.2.2"}, ["--all"])
+        with_flag = self._run(b, clusters, {"2.2.2.2"}, ["--all", "--allow-partial"])
+        assert without.exit_code == 1
+        assert with_flag.exit_code == 0, with_flag.output
+        assert self._stable(without.stdout, a) == self._stable(with_flag.stdout, b)
+        assert "Accepted with --allow-partial" in with_flag.stderr
+        assert "bad" in with_flag.stderr
+
+    def test_all_failed_still_exits_one(self, tmp_path: Path) -> None:
+        clusters = {"a": {"ip": "1.1.1.1"}, "b": {"ip": "2.2.2.2"}}
+        result = self._run(tmp_path, clusters, {"1.1.1.1", "2.2.2.2"}, ["--all", "--allow-partial"])
+        assert_cli_exit(result, 1, "could not read any cluster")
+        assert "Accepted" not in result.output
+
+    def test_dropped_row_on_single_readable_cluster_is_accepted(self, tmp_path: Path) -> None:
+        result = self._run(
+            tmp_path,
+            {"c1": {"ip": "1.1.1.1"}},
+            set(),
+            ["--all", "--allow-partial"],
+            lock_list=[_make_lock(), _make_lock(type_="mystery")],
+        )
+        assert result.exit_code == 0, result.output
+        assert "Accepted with --allow-partial" in result.stderr
+        assert "1 lock row(s)" in result.stderr
+
+    def test_failed_workbook_close_exits_one(self, tmp_path: Path) -> None:
+        clusters = {"good": {"ip": "1.1.1.1"}, "bad": {"ip": "2.2.2.2"}}
+        result = self._run(
+            tmp_path,
+            clusters,
+            {"2.2.2.2"},
+            ["--all", "--allow-partial"],
+            close_error=OSError("disk full"),
+        )
+        assert result.exit_code == 1, result.output
+        assert "Accepted" not in result.output

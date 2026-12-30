@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -116,6 +117,62 @@ class TestRefresh:
         assert result.exit_code == 2
         mock.assert_not_called()
         assert "No AIQUM instances" in result.output
+
+
+class TestRefreshAllowPartial:
+    """``--allow-partial`` on ``cache aiqum refresh`` (#1461)."""
+
+    @staticmethod
+    def _fake(config: Any, name: str, db: Any) -> AiqumSnapshot:
+        if name == "aiq1":
+            raise CollectionError("down")
+        return _snap(name)
+
+    def test_partial_failure_is_accepted_with_same_stdout(
+        self, runner: CliRunner, config_dir: Path
+    ) -> None:
+        with patch(f"{_MOD}.refresh_aiqum_cache", side_effect=self._fake):
+            without = _run(runner, config_dir, "refresh", "--all")
+        with patch(f"{_MOD}.refresh_aiqum_cache", side_effect=self._fake):
+            with_flag = _run(runner, config_dir, "refresh", "--all", "--allow-partial")
+        assert without.exit_code == 1
+        assert with_flag.exit_code == 0, with_flag.output
+        assert without.stdout == with_flag.stdout
+        assert "Refreshed AIQUM 'aiq2'" in with_flag.stdout
+        assert "Accepted with --allow-partial" in with_flag.stderr
+        assert "Refresh failed for: aiq1" in with_flag.stderr
+
+    def test_all_failed_still_exits_one(self, runner: CliRunner, config_dir: Path) -> None:
+        with patch(f"{_MOD}.refresh_aiqum_cache", side_effect=CollectionError("down")):
+            result = _run(runner, config_dir, "refresh", "--all", "--allow-partial")
+        assert result.exit_code == 1, result.output
+        assert "Accepted" not in result.output
+
+    def test_one_named_failing_instance_exits_one(
+        self, runner: CliRunner, config_dir: Path
+    ) -> None:
+        with patch(f"{_MOD}.refresh_aiqum_cache", side_effect=CollectionError("down")):
+            result = _run(runner, config_dir, "refresh", "aiq1", "--allow-partial")
+        assert result.exit_code == 1, result.output
+        assert "Accepted" not in result.output
+
+    def test_database_error_exits_one(self, runner: CliRunner, config_dir: Path) -> None:
+        def fake(config: Any, name: str, db: Any) -> AiqumSnapshot:
+            if name == "aiq1":
+                raise CollectionError("down")
+            raise sqlite3.OperationalError("database is locked")
+
+        with patch(f"{_MOD}.refresh_aiqum_cache", side_effect=fake):
+            result = _run(runner, config_dir, "refresh", "--all", "--allow-partial")
+        assert result.exit_code == 1, result.output
+        assert "Accepted" not in result.output
+
+    def test_all_without_inventory_still_exits_two(
+        self, runner: CliRunner, config_dir: Path
+    ) -> None:
+        (config_dir / "data" / "aiqums.toml").unlink()
+        result = _run(runner, config_dir, "refresh", "--all", "--allow-partial")
+        assert result.exit_code == 2, result.output
 
 
 class TestStatus:

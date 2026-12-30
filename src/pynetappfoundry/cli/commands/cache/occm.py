@@ -12,9 +12,9 @@ from rich.console import Console
 lazy from rich.markup import escape
 lazy from rich.table import Table
 
-from pynetappfoundry.cli.options import all_option, output_options
+from pynetappfoundry.cli.options import all_option, allow_partial_option, output_options
 lazy from pynetappfoundry.cache import OccmCacheDB, refresh_occm_cache
-lazy from pynetappfoundry.cli.errors import CliError
+lazy from pynetappfoundry.cli.errors import CliError, raise_or_accept
 lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 lazy from pynetappfoundry.cli.utils import message_console, print_success, print_warning
 lazy from pynetappfoundry.core.config import Config, ConfigurationError
@@ -98,9 +98,17 @@ def occm() -> None:
     "-s",
     help="Refresh only this configured Console account scope (default: every account).",
 )
+@allow_partial_option(
+    "Exit 0 when some agents, mappings or organizations could not be read. Failures are "
+    "still reported on stderr; a run in which no agent was collected still fails."
+)
 @click.pass_context
-def refresh(ctx: click.Context, scope: str | None) -> None:
+def refresh(ctx: click.Context, scope: str | None, allow_partial: bool = False) -> None:
     """Discover the Console agents and refresh the OCCM cache.
+
+    With --allow-partial, a run in which some agents, mappings or organizations
+    failed exits 0; the problems are still named on stderr. A run in which no agent
+    was collected, or in which discovery or the cache failed, still exits 1.
 
     Examples:
 
@@ -178,11 +186,13 @@ def refresh(ctx: click.Context, scope: str | None) -> None:
         org_names = ", ".join(org_id for _, org_id, _ in snapshot.failed_organizations)
         problems.append(f"{len(snapshot.failed_organizations)} failed organization(s): {org_names}")
     if problems:
-        raise CliError(
+        error = CliError(
             f"OCCM refresh finished with {'; '.join(problems)}; "
             "earlier cached rows of the failed parts were kept.",
             stderr=True,
         )
+        raise_or_accept(error, accept=allow_partial and bool(snapshot.agents))
+        return
     print_success(f"Refreshed {len(snapshot.agents)} agent(s).")
 
 

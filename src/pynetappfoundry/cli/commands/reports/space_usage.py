@@ -17,8 +17,8 @@ lazy import xlsxwriter
 lazy import xlsxwriter.utility
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import cluster_selector
-lazy from pynetappfoundry.cli.errors import CliError, incomplete_error, raise_if_incomplete
+from pynetappfoundry.cli.options import allow_partial_option, cluster_selector
+lazy from pynetappfoundry.cli.errors import CliError, finish_run, incomplete_error
 lazy from pynetappfoundry.cli.utils import print_error, print_info, print_success
 lazy from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
 lazy from pynetappfoundry.core.config import Config
@@ -392,8 +392,13 @@ class SpaceUsageReport:
             )
             row += 2  # a blank spacer row between blocks
 
-    def generate(self) -> None:
-        """Generate the complete report."""
+    def generate(self, *, allow_partial: bool = False) -> None:
+        """Generate the complete report.
+
+        Args:
+            allow_partial: Accept a report in which some clusters could not be read
+                (``--allow-partial``); a report with no clusters read is never accepted.
+        """
         self.gather_data()
 
         if not self.volume_data:
@@ -413,8 +418,11 @@ class SpaceUsageReport:
 
         self.workbook.close()
         print_success(f"Report saved to {self.filename}")
-        raise_if_incomplete(
-            "Space usage report", list(self.failed), total=len(self.cluster_details)
+        finish_run(
+            "Space usage report",
+            failed=list(self.failed),
+            total=len(self.cluster_details),
+            allow_partial=allow_partial,
         )
 
     def build_missing_clusters_sheet(self) -> None:
@@ -433,10 +441,12 @@ class SpaceUsageReport:
 
 @click.command("space-usage")
 @cluster_selector()
+@allow_partial_option()
 @with_config("Space usage report failed")
 def space_usage(
     config: Config,
     clusters: dict[str, dict[str, Any]],
+    allow_partial: bool = False,
 ) -> None:
     """Generate space usage reports.
 
@@ -444,6 +454,10 @@ def space_usage(
     - Totals: Summary by cloud provider, cluster type, and data type
     - Usage Breakdown: Hierarchical breakdown with SUMIFS formulas
     - Volumes: Per-volume data with state, tags, and conditional formatting
+
+    With --allow-partial, a report in which some clusters could not be read exits 0;
+    the missing clusters are still named on stderr. A run in which no cluster could
+    be read, or in which the workbook could not be written, still exits 1.
     """
     report = SpaceUsageReport(config, clusters)
-    report.generate()
+    report.generate(allow_partial=allow_partial)

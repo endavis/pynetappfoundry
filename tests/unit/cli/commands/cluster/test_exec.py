@@ -213,3 +213,19 @@ class TestClusterGroup:
 
         assert result.exit_code == 0, result.output
         mock_setup.assert_called_once_with("cluster_exec")
+
+
+class TestClusterExecHasNoAllowPartial:
+    """``cluster exec`` may change a cluster, so it never accepts a partial result (#1461)."""
+
+    @patch("pynetappfoundry.cli.commands.cluster.exec.ONTAPCLI")
+    @patch("pynetappfoundry.cli.decorators.Config")
+    def test_option_is_rejected_and_nothing_runs(
+        self, mock_config_cls: MagicMock, cli_cls: MagicMock
+    ) -> None:
+        mock_config_cls.return_value = _cfg()
+
+        result = CliRunner().invoke(exec_command, ["--all", "--allow-partial", "vol show"], obj={})
+
+        assert_cli_exit(result, 2, "No such option")
+        cli_cls.return_value.run_command_with_stderr.assert_not_called()

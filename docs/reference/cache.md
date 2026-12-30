@@ -255,7 +255,7 @@ clears the envelope. Every cached cluster then reads as not cached until it is r
 shows the stored rows, and `nf cache cluster history diff` marks changes an incomplete collection
 could not confirm (see [Diff summary format](#diff-summary-format)).
 
-The stored status never changes to suit an exit code. Ten commands can accept a known partial result
+The stored status never changes to suit an exit code. Many commands can accept a known partial result
 with `--allow-partial` (see [CLI Reference: Exit Codes](cli.md#exit-codes)), and `nf cache cluster refresh`
 does not fail when the only gap is a private CLI path that the role is refused (the path is still stored as
 `incomplete`). The refresher tells this case from the reason `not_permitted` and the mapping's

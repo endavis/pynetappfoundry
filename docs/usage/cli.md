@@ -195,9 +195,11 @@ To add a command to an existing group:
    do not log a skipped item and return less without reporting it.
    If a user may accept a known partial result, add `@allow_partial_option()`
    (from `pynetappfoundry.cli.options`, below `@cluster_selector()`), take an
-   `allow_partial: bool` parameter and pass `finish_run(..., allow_partial=allow_partial)`.
-   `finish_run` still fails when every cluster failed, and your command must not
-   accept errors of its own (a write failure, a broken rule) this way.
+   `allow_partial: bool = False` parameter and pass `finish_run(..., allow_partial=allow_partial)`.
+   A command with its own message ends through `raise_or_accept(error, accept=allow_partial and
+   not all_failed(failed, total))` instead. Both still fail when every cluster failed, and your
+   command must not accept errors of its own (a write failure, an unsent email, a broken rule)
+   this way.
    The `print_*` helpers escape Rich markup in the message. When you call
    `console.print` or `Table.add_row` directly with remote data or exception
    text, wrap it in `rich.markup.escape` or pass `markup=False`; otherwise text
