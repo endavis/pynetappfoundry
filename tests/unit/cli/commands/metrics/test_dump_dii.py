@@ -7,6 +7,7 @@ Click option surface of ``nf metrics dump``.
 from __future__ import annotations
 
 import logging
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -814,3 +815,143 @@ class TestCaseAndLengthTables:
         assert _dump_volume("c", vol, svm, _query(1.0), db, from_ms, to_ms) is True
 
         assert len(db.conn.execute(f'SELECT * FROM "{name}"').fetchall()) == 1
+
+
+def _volume(name: str) -> MagicMock:
+    volume = MagicMock()
+    volume.name = name
+    volume.svm.name = "svm"
+    return volume
+
+
+class TestDumpAllowPartial:
+    """``--allow-partial`` on ``nf metrics dump`` with a real MetricDB (#1461).
+
+    DII and ONTAP are mocked. A volume named ``bad`` fails its read and one named
+    ``empty`` has no data.
+    """
+
+    @staticmethod
+    def _invoke(
+        tmp_path: Path,
+        volumes_per_cluster: list[list[str]],
+        flag: bool,
+        *,
+        upsert_error_for: str | None = None,
+        open_error_for: str | None = None,
+    ) -> Any:
+        from pynetappfoundry.db.metrics import MetricDB
+
+        clusters = {f"c{i + 1}": {"name": f"c{i + 1}"} for i in range(len(volumes_per_cluster))}
+        queryset_lists = iter([[_volume(n) for n in names] for names in volumes_per_cluster])
+
+        def queryset(*args: Any, **kwargs: Any) -> MagicMock:
+            qs = MagicMock()
+            qs.filter.return_value.all.return_value = next(queryset_lists)
+            return qs
+
+        def invoke(*, body: dict[str, Any]) -> list[dict[str, Any]]:
+            if 'volume_name = "bad"' in body["filter"]:
+                raise RuntimeError("DII down")
+            if 'volume_name = "empty"' in body["filter"]:
+                return [{"timeseries": []}]
+            return [{"timeseries": [{"time": 1_744_502_400_000, "value": 1.0}]}]
+
+        query = MagicMock()
+        query.invoke.side_effect = invoke
+
+        def open_db(config: Any, db_name: str) -> Any:
+            if open_error_for is not None and db_name.startswith(open_error_for):
+                raise sqlite3.OperationalError("unable to open database file")
+            return MetricDB(config, db_name=db_name)
+
+        real_upsert = MetricDB.upsert_many
+
+        def upsert(self: Any, table: str, rows: Any) -> Any:
+            if upsert_error_for is not None and upsert_error_for in table:
+                raise sqlite3.OperationalError("database is locked")
+            return real_upsert(self, table, rows)
+
+        args = [*_DUMP_ARGS, "--allow-partial"] if flag else list(_DUMP_ARGS)
+        with (
+            patch(f"{_DECORATORS}.Config") as config_cls,
+            patch(f"{_DECORATORS}.setup_logger"),
+            patch(f"{_DECORATORS}.resolve_clusters", return_value=clusters),
+            patch(f"{_DUMP_DII_MODULE}.DIIAPIClient"),
+            patch(f"{_DUMP_DII_MODULE}.ClusterConfig"),
+            patch(f"{_DUMP_DII_MODULE}.ONTAPAPIClient"),
+            patch(f"{_DUMP_DII_MODULE}.QuerySet", side_effect=queryset),
+            patch(f"{_DUMP_DII_MODULE}.Query", return_value=query),
+            patch(f"{_DUMP_DII_MODULE}.MetricDB", side_effect=open_db),
+            patch.object(MetricDB, "upsert_many", upsert),
+        ):
+            config_cls.return_value.db_dir = tmp_path
+            return CliRunner().invoke(nf, args)
+
+    def test_one_volume_stored_and_one_failed_read_is_accepted(self, tmp_path: Path) -> None:
+        without = self._invoke(tmp_path, [["good", "bad"]], False)
+        with_flag = self._invoke(tmp_path, [["good", "bad"]], True)
+        assert without.exit_code == 1, without.output
+        assert with_flag.exit_code == 0, with_flag.output
+        assert without.stdout == with_flag.stdout
+        assert "Accepted with --allow-partial" in with_flag.stderr
+        assert "c1:svm:bad" in with_flag.stderr
+
+    def test_one_cluster_stored_and_one_failed_is_accepted(self, tmp_path: Path) -> None:
+        without = self._invoke(tmp_path, [["good"], ["bad"]], False)
+        with_flag = self._invoke(tmp_path, [["good"], ["bad"]], True)
+        assert without.exit_code == 1, without.output
+        assert with_flag.exit_code == 0, with_flag.output
+        assert without.stdout == with_flag.stdout
+        assert "Metrics saved for 1 of 2 cluster(s)" in with_flag.stdout
+        assert "Accepted with --allow-partial" in with_flag.stderr
+
+    def test_nothing_stored_exits_one(self, tmp_path: Path) -> None:
+        result = self._invoke(tmp_path, [["bad"], ["bad"]], True)
+        assert_cli_exit(result, 1)
+        assert "Accepted" not in result.output
+
+    def test_no_data_volume_beside_a_failure_exits_one(self, tmp_path: Path) -> None:
+        result = self._invoke(tmp_path, [["empty", "bad"]], True)
+        assert_cli_exit(result, 1)
+        assert "Accepted" not in result.output
+
+    def test_empty_cluster_plus_failed_cluster_exits_one(self, tmp_path: Path) -> None:
+        result = self._invoke(tmp_path, [[], ["bad"]], True)
+        assert_cli_exit(result, 1)
+        assert "Accepted" not in result.output
+
+    def test_failed_upsert_exits_one_even_when_another_volume_is_stored(
+        self, tmp_path: Path
+    ) -> None:
+        result = self._invoke(tmp_path, [["good", "locked"]], True, upsert_error_for="locked")
+        assert_cli_exit(result, 1)
+        assert "Accepted" not in result.output
+        assert "c1:svm:locked" in result.output
+
+    def test_failed_database_open_exits_one_even_when_another_cluster_is_stored(
+        self, tmp_path: Path
+    ) -> None:
+        result = self._invoke(tmp_path, [["good"], ["good"]], True, open_error_for="c2")
+        assert_cli_exit(result, 1)
+        assert "Accepted" not in result.output
+
+    def test_client_error_and_invalid_window_exit_one(self) -> None:
+        with (
+            patch(f"{_DECORATORS}.Config"),
+            patch(f"{_DECORATORS}.setup_logger"),
+            patch(f"{_DECORATORS}.resolve_clusters", return_value={"c1": {"name": "c1"}}),
+            patch(f"{_DUMP_DII_MODULE}.DIIAPIClient", side_effect=RuntimeError("no token")),
+        ):
+            client_error = CliRunner().invoke(nf, [*_DUMP_ARGS, "--allow-partial"])
+        assert_cli_exit(client_error, 1, "no token")
+        with (
+            patch(f"{_DECORATORS}.Config"),
+            patch(f"{_DECORATORS}.setup_logger"),
+            patch(f"{_DECORATORS}.resolve_clusters", return_value={"c1": {"name": "c1"}}),
+            patch(f"{_DUMP_DII_MODULE}.DIIAPIClient"),
+        ):
+            bad_window = CliRunner().invoke(
+                nf, [*_DUMP_ARGS, "--allow-partial", "--window-days", "0"]
+            )
+        assert_cli_exit(bad_window, 1, "Invalid window")

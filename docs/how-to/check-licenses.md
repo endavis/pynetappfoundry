@@ -147,7 +147,7 @@ It ends with `No licensing issues found.`, or lists what to fix.
 | An empty `Cluster Licenses` table | No license has an owner other than `none`, or the cluster has no cached license data | Run `nf cache cluster refresh -C cluster1`, then retry, or add `--live`. |
 | `Could not retrieve licenses for cluster1: ...` | The cluster is unreachable, or has no credentials | Run `nf doctor`. See [Add an ONTAP cluster and validate it](add-ontap-cluster.md). |
 | `Could not find user for type='clusters', object='cluster1'` | No credentials for the cluster | [Add an ONTAP cluster and validate it](add-ontap-cluster.md), step 2. |
-| `License check incomplete: could not read 1 cluster(s): cluster1`, exit 1 | The check could not read the cluster. The cause is the `Could not retrieve licenses` line above it. The cluster is not counted as a licensing issue, and no "No licensing issues" email is sent | Fix that error. |
+| `License check incomplete: could not read 1 cluster(s): cluster1`, exit 1 | The check could not read the cluster. The cause is the `Could not retrieve licenses` line above it. The cluster is not counted as a licensing issue, and no "No licensing issues" email is sent. With `--allow-partial` the run exits 0 when at least one cluster was read and the email was sent | Fix that error. |
 | `Email settings not configured, skipping notification` | No `[licensing]` table in `settings.toml` | Add it, or pass `--no-send-email`. |
 | `Missing configuration key 'settings.SMTP'` | `[licensing]` is set but `[SMTP]` is not | Add the `[SMTP]` table. |
 | `Could not send the notification email: ...`, exit 1 | The SMTP server refused or could not be reached | Check the `[SMTP]` table. The error is also in the log file under `data/licenses_check/logs/`. |

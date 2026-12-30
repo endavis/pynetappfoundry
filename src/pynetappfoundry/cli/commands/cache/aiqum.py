@@ -9,10 +9,15 @@ from rich.console import Console
 lazy from rich.markup import escape
 lazy from rich.table import Table
 
-from pynetappfoundry.cli.options import all_option, output_options
+from pynetappfoundry.cli.options import all_option, allow_partial_option, output_options
 lazy from pynetappfoundry.cache import AiqumCacheDB, refresh_aiqum_cache
 lazy from pynetappfoundry.cli.cluster_selection import USAGE_EXIT_CODE
-lazy from pynetappfoundry.cli.errors import CliError, nothing_selected_error
+lazy from pynetappfoundry.cli.errors import (
+    CliError,
+    all_failed,
+    nothing_selected_error,
+    raise_or_accept,
+)
 lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 lazy from pynetappfoundry.cli.utils import print_error, print_success, print_warning
 lazy from pynetappfoundry.core.config import Config, ConfigurationError
@@ -60,9 +65,22 @@ def aiqum() -> None:
 @all_option(
     param_name="refresh_all", help_text="Refresh every configured AIQUM instance.", short_flag=True
 )
+@allow_partial_option(
+    "Exit 0 when some instances could not be read. Failures are still reported on "
+    "stderr; a run in which every instance failed still fails."
+)
 @click.pass_context
-def refresh(ctx: click.Context, instance: str | None, refresh_all: bool) -> None:
+def refresh(
+    ctx: click.Context,
+    instance: str | None,
+    refresh_all: bool,
+    allow_partial: bool = False,
+) -> None:
     """Collect AIQUM instances and replace their cached snapshots.
+
+    With --allow-partial, a run in which some instances failed exits 0; the failures
+    are still named on stderr. A run in which every instance failed, or in which the
+    cache could not be written, still exits 1.
 
     Examples:
 
@@ -94,7 +112,8 @@ def refresh(ctx: click.Context, instance: str | None, refresh_all: bool) -> None
             print_success(f"Refreshed AIQUM '{escape(name)}' ({escape(counts)}).")
 
     if failed:
-        raise CliError(f"Refresh failed for: {', '.join(failed)}", stderr=True)
+        error = CliError(f"Refresh failed for: {', '.join(failed)}", stderr=True)
+        raise_or_accept(error, accept=allow_partial and not all_failed(failed, len(targets)))
 
 
 @aiqum.command()

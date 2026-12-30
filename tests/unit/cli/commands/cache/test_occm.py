@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+import pytest
 from click.testing import CliRunner, Result
 from rich.console import Console
 
@@ -159,6 +160,78 @@ class TestRefresh:
         )
         assert result.exit_code == 1
         assert "Configuration directory not found" in result.output
+
+
+class TestRefreshAllowPartial:
+    """``--allow-partial`` on ``cache occm refresh`` (#1461)."""
+
+    @staticmethod
+    def _skipped_org_snapshot() -> OccmSnapshot:
+        inventory = ConsoleInventory(
+            accounts=[AccountInventory(scope=None, skipped_items={"org-1": ["item x"]})]
+        )
+        return OccmSnapshot(
+            cached_at=datetime.now(UTC), inventory=inventory, agents=(_agent("a1", []),)
+        )
+
+    @staticmethod
+    def _partial_snapshots() -> dict[str, OccmSnapshot]:
+        key = ("a1", "OccmAwsWorkingEnvironment")
+        return {
+            "failed agent": _snapshot(agents=(_agent("a1", []),), failed_agents=("bad",)),
+            "failed mapping": _snapshot(
+                agents=(_agent("a1", []),),
+                failed_mappings=(key,),
+                mapping_errors={key: "ValidationError: isHA"},
+            ),
+            "failed organization": _snapshot(
+                agents=(_agent("a1", []),),
+                failed_organizations=((None, "org-bad", "ConnectionError"),),
+            ),
+            "skipped organization": TestRefreshAllowPartial._skipped_org_snapshot(),
+        }
+
+    @pytest.mark.parametrize(
+        "case", ["failed agent", "failed mapping", "failed organization", "skipped organization"]
+    )
+    def test_problem_with_an_agent_collected_is_accepted(self, tmp_path: Path, case: str) -> None:
+        snap = self._partial_snapshots()[case]
+        with patch(_REFRESH, return_value=snap):
+            without = _run(tmp_path, "refresh")
+        with patch(_REFRESH, return_value=snap):
+            with_flag = _run(tmp_path, "refresh", "--allow-partial")
+        assert without.exit_code == 1, without.output
+        assert with_flag.exit_code == 0, with_flag.output
+        assert without.stdout == with_flag.stdout
+        assert "Refreshed" not in with_flag.stdout
+        assert "Accepted with --allow-partial" in with_flag.stderr
+
+    @pytest.mark.parametrize(
+        "snap",
+        [
+            _snapshot(failed_agents=("bad",)),
+            _snapshot(failed_organizations=((None, "org-bad", "ConnectionError"),)),
+            _snapshot(skipped_agents=("a2",), failed_agents=("bad",)),
+        ],
+        ids=["failed agent", "failed organization", "skipped and failed"],
+    )
+    def test_no_agent_collected_exits_one(self, tmp_path: Path, snap: OccmSnapshot) -> None:
+        with patch(_REFRESH, return_value=snap):
+            result = _run(tmp_path, "refresh", "--allow-partial")
+        assert result.exit_code == 1, result.output
+        assert "Accepted" not in result.output
+
+    def test_discovery_error_exits_one(self, tmp_path: Path) -> None:
+        with patch(_REFRESH, side_effect=RuntimeError("boom")):
+            result = _run(tmp_path, "refresh", "--allow-partial")
+        assert result.exit_code == 1, result.output
+        assert "OCCM discovery failed: boom" in result.output
+
+    def test_clean_run_prints_refreshed(self, tmp_path: Path) -> None:
+        with patch(_REFRESH, return_value=_snapshot(agents=(_agent("a1", []),))):
+            result = _run(tmp_path, "refresh", "--allow-partial")
+        assert result.exit_code == 0, result.output
+        assert "Refreshed 1 agent(s)." in result.stdout
 
 
 class TestStatus:

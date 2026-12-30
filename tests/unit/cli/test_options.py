@@ -407,7 +407,9 @@ def test_guard_detects_hand_written_options(tmp_path: Path) -> None:
     assert _shared_flag_hits(tmp_path) == {("sample.py", "--format"), ("sample.py", "--all")}
 
 
-#: The commands that end through ``finish_run`` and accept a known partial result (#1418).
+#: The commands that accept a known partial result (#1418, #1461). Each ends through
+#: ``finish_run`` or ``raise_or_accept``. ``nf cluster exec`` and ``nf cache cluster clear``
+#: do not.
 ALLOW_PARTIAL_COMMANDS = {
     "nf cache cluster refresh",
     "nf cache cluster history diff",
@@ -419,6 +421,14 @@ ALLOW_PARTIAL_COMMANDS = {
     "nf licenses savings",
     "nf reports html",
     "nf reports inventory",
+    "nf reports space-usage",
+    "nf reports locks",
+    "nf events get",
+    "nf events save-azure",
+    "nf licenses check",
+    "nf cache aiqum refresh",
+    "nf cache occm refresh",
+    "nf metrics dump",
 }
 
 
@@ -438,7 +448,7 @@ class TestAllowPartial:
         assert "('allow_partial', True)" in CliRunner().invoke(cmd, ["--allow-partial"]).output
         assert "('allow_partial', False)" in CliRunner().invoke(cmd, []).output
 
-    def test_exactly_the_ten_commands_declare_it(self) -> None:
+    def test_exactly_the_listed_commands_declare_it(self) -> None:
         declared = {
             path
             for path, cmd in _walk_commands(nf, "nf")
@@ -446,3 +456,4 @@ class TestAllowPartial:
         }
         assert declared == ALLOW_PARTIAL_COMMANDS
         assert "nf cache cluster clear" not in declared
+        assert "nf cluster exec" not in declared

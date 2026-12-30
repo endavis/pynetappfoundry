@@ -8,8 +8,8 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import cluster_selector, output_options
-lazy from pynetappfoundry.cli.errors import EXIT_FAILED, CliError
+from pynetappfoundry.cli.options import allow_partial_option, cluster_selector, output_options
+lazy from pynetappfoundry.cli.errors import EXIT_FAILED, CliError, all_failed, raise_or_accept
 lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
 lazy from pynetappfoundry.cli.utils import print_error, print_info
 lazy from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
@@ -66,6 +66,7 @@ def clean_message(log_message: str, event_name: str) -> str:
     help="Maximum number of events to retrieve (default: 50).",
 )
 @output_options("json", "csv", default="csv")
+@allow_partial_option()
 @with_config("Get events failed")
 def get(
     config: Config,
@@ -75,12 +76,17 @@ def get(
     output: OutputSpec,
     sort: str,
     limit: int,
+    allow_partial: bool = False,
 ) -> None:
     """Get events from clusters.
 
     Retrieves EMS events from matching clusters with optional filtering
     and prints them as CSV on stdout, or JSON with --format json.
     --output FILE writes a file; its extension picks the format.
+
+    With --allow-partial, a run in which some clusters could not be read exits 0;
+    the gaps are still named on stderr. A run in which every cluster failed, or in
+    which the output could not be written, still exits 1.
 
     Examples:
         nf events get --all -s error
@@ -115,11 +121,12 @@ def get(
         print_info(f"Total events: {len(all_events)}")
 
     if failed:
-        raise CliError(
+        error = CliError(
             f"Could not retrieve events from {len(failed)} cluster(s): {', '.join(failed)}",
             exit_code=EXIT_FAILED,
             stderr=True,
         )
+        raise_or_accept(error, accept=allow_partial and not all_failed(failed, len(clusters)))
 
 
 def _get_cluster_events(

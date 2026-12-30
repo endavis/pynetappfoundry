@@ -8,8 +8,14 @@ from typing import TYPE_CHECKING, Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import cluster_selector
-lazy from pynetappfoundry.cli.errors import EXIT_FAILED, CliError, incomplete_error
+from pynetappfoundry.cli.options import allow_partial_option, cluster_selector
+lazy from pynetappfoundry.cli.errors import (
+    EXIT_FAILED,
+    CliError,
+    all_failed,
+    incomplete_error,
+    raise_or_accept,
+)
 lazy from pynetappfoundry.cli.utils import print_debug, print_error, print_info, print_success
 lazy from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
 lazy from pynetappfoundry.core.config import Config
@@ -60,15 +66,22 @@ def _lock_row(lock: OntapClientLock) -> list[Any]:
 
 @click.command()
 @cluster_selector()
+@allow_partial_option()
 @with_config("Locks report failed")
 def locks(
     config: Config,
     clusters: dict[str, dict[str, Any]],
+    allow_partial: bool = False,
 ) -> None:
     """Generate client lock reports.
 
     Creates an Excel workbook with all client locks across
     matching clusters.
+
+    With --allow-partial, a report in which some clusters could not be read, or some
+    lock rows were dropped, exits 0; the gaps are still named on stderr. A run in
+    which every cluster failed, or in which the workbook could not be written, still
+    exits 1.
     """
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     filename = config.output_dir / f"locks_{timestamp}.xlsx"
@@ -94,7 +107,8 @@ def locks(
         )
     if problems:
         # One exit-1 error; the workbook (with an Error sheet per failed cluster) is written.
-        raise CliError("; ".join(problems), exit_code=EXIT_FAILED, stderr=True)
+        error = CliError("; ".join(problems), exit_code=EXIT_FAILED, stderr=True)
+        raise_or_accept(error, accept=allow_partial and not all_failed(failed, len(clusters)))
 
 
 def _gather_lock_data(

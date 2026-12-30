@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, ClassVar
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -849,3 +849,91 @@ class TestInvalidLicensingSettings:
             result = CliRunner().invoke(check, ["--all"], obj={})
         assert result.exit_code == 1
         assert "the notification email was not sent" in result.output
+
+
+class TestCheckAllowPartial:
+    """``--allow-partial`` on ``licenses check`` (#1461)."""
+
+    ISSUE: ClassVar[dict[str, Any]] = {
+        "cluster": "c1",
+        "owner": "n1",
+        "days_checked": 5,
+        "serial_number": "S",
+    }
+    BAD: ClassVar[dict[str, Any]] = {"cluster": "c2", "error": "boom", "unreadable": True}
+
+    @staticmethod
+    def _invoke(
+        per_cluster: dict[str, list[dict[str, Any]]],
+        args: list[str],
+        *,
+        email_error: Exception | None = None,
+    ) -> Any:
+        from click.testing import CliRunner
+
+        from pynetappfoundry.cli.commands.licenses.check import check
+
+        config = MagicMock()
+        config.get_clusters.return_value = {name: {"ip": "10.0.0.1"} for name in per_cluster}
+        with (
+            patch("pynetappfoundry.cli.decorators.Config", return_value=config),
+            patch("pynetappfoundry.cli.decorators.setup_logger"),
+            patch(
+                f"{_CHECK}._check_cluster_licenses",
+                side_effect=lambda name, *a, **k: per_cluster[name],
+            ),
+            patch(f"{_CHECK}._send_license_email", side_effect=email_error) as mock_lic,
+            patch(f"{_CHECK}._send_no_issues_email", side_effect=email_error) as mock_none,
+        ):
+            result = CliRunner().invoke(check, ["--all", *args], obj={})
+        result.mock_license_email = mock_lic  # type: ignore[attr-defined]
+        result.mock_no_issues_email = mock_none  # type: ignore[attr-defined]
+        return result
+
+    def test_unreadable_cluster_is_accepted_and_email_still_sent(self) -> None:
+        data = {"c1": [self.ISSUE], "c2": [self.BAD]}
+        without = self._invoke(data, [])
+        with_flag = self._invoke(data, ["--allow-partial"])
+        assert without.exit_code == 1
+        assert with_flag.exit_code == 0, with_flag.output
+        assert without.stdout == with_flag.stdout
+        assert "Found 1 licensing issues" in with_flag.output
+        with_flag.mock_license_email.assert_called_once()
+        with_flag.mock_no_issues_email.assert_not_called()
+        assert "Accepted with --allow-partial" in with_flag.stderr
+        assert "c2" in with_flag.stderr
+
+    def test_no_all_clear_email_when_a_cluster_is_unreadable(self) -> None:
+        result = self._invoke({"c1": [], "c2": [self.BAD]}, ["--allow-partial"])
+        assert result.exit_code == 0, result.output
+        result.mock_no_issues_email.assert_not_called()
+
+    def test_json_stdout_is_unchanged(self) -> None:
+        data = {"c1": [self.ISSUE], "c2": [self.BAD]}
+        args = ["--format", "json", "--no-send-email"]
+        without = self._invoke(data, args)
+        with_flag = self._invoke(data, [*args, "--allow-partial"])
+        assert with_flag.exit_code == 0, with_flag.output
+        assert without.stdout == with_flag.stdout
+        assert isinstance(json.loads(with_flag.stdout), list)
+
+    def test_all_unreadable_still_exits_one(self) -> None:
+        result = self._invoke({"c1": [self.BAD], "c2": [self.BAD]}, ["--allow-partial"])
+        assert result.exit_code == 1, result.output
+        assert "Accepted" not in result.output
+
+    def test_failed_email_exits_one(self) -> None:
+        result = self._invoke(
+            {"c1": [self.ISSUE]}, ["--allow-partial"], email_error=OSError("smtp down")
+        )
+        assert result.exit_code == 1, result.output
+        assert "Accepted" not in result.output
+
+    def test_failed_email_with_unreadable_cluster_exits_one(self) -> None:
+        result = self._invoke(
+            {"c1": [self.ISSUE], "c2": [self.BAD]},
+            ["--allow-partial"],
+            email_error=OSError("smtp down"),
+        )
+        assert result.exit_code == 1, result.output
+        assert "Accepted" not in result.output

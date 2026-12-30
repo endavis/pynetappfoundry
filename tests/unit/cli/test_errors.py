@@ -22,6 +22,7 @@ from pynetappfoundry.cli.errors import (
     EXIT_OK,
     EXIT_USAGE,
     CliError,
+    all_failed,
     finish_run,
     incomplete_error,
     nothing_selected_error,
@@ -310,6 +311,25 @@ class TestFinishRun:
         assert err.message == "Report incomplete: could not read 1 cluster(s): a"
         assert err.exit_code == EXIT_FAILED
         assert err.stderr is True
+
+
+class TestAllFailed:
+    """``all_failed`` is the shared "nothing was read" test (#1461)."""
+
+    @pytest.mark.parametrize(
+        ("failed", "total", "expected"),
+        [
+            ([], 3, False),
+            ([], None, False),
+            (["a"], 3, False),
+            (["a", "b"], 3, False),
+            (["a", "b", "c"], 3, True),
+            (["a"], 1, True),
+            (["a"], None, True),
+        ],
+    )
+    def test_all_failed(self, failed: list[str], total: int | None, expected: bool) -> None:
+        assert all_failed(failed, total) is expected
 
 
 class TestFinishRunAllowPartial:

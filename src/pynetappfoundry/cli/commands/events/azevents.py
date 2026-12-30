@@ -10,8 +10,8 @@ import click
 lazy import requests
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.options import cluster_selector
-lazy from pynetappfoundry.cli.errors import raise_if_incomplete
+from pynetappfoundry.cli.options import allow_partial_option, cluster_selector
+lazy from pynetappfoundry.cli.errors import finish_run
 lazy from pynetappfoundry.cli.utils import (
     print_debug,
     print_error,
@@ -36,15 +36,21 @@ if TYPE_CHECKING:
 
 @click.command("save-azure")
 @cluster_selector()
+@allow_partial_option()
 @with_config("Save Azure events failed")
 def save_azure(
     config: Config,
     clusters: dict[str, dict[str, Any]],
+    allow_partial: bool = False,
 ) -> None:
     """Save Azure maintenance events to database.
 
     Parses EMS event stream to track complete maintenance lifecycle including
     Azure scheduled events, node takeover/giveback for HA clusters.
+
+    With --allow-partial, a run in which some clusters could not be read exits 0;
+    the gaps are still named on stderr. A run in which every cluster failed, or in
+    which the database could not be written, still exits 1.
     """
     db = AzEventsDB(config)
     dt_now = datetime.now()
@@ -74,7 +80,8 @@ def save_azure(
             print_success(
                 f"Azure events saved for {attempted - len(failed)} of {attempted} cluster(s)"
             )
-        raise_if_incomplete("Azure events", failed, total=attempted)
+        finish_run("Azure events", failed=failed, total=attempted, allow_partial=allow_partial)
+        return
     print_success("Azure events saved to database")
 
 

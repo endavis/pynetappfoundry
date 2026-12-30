@@ -187,6 +187,7 @@ nf licenses [OPTIONS] COMMAND [ARGS]...
 | `--send-email / --no-send-email` | Send email notification (default: enabled) |
 | `--format [table\|json\|csv]` | Output format (default: table) |
 | `--output FILE` | Write the data to a file; the format comes from the extension or `--format` |
+| `--allow-partial` | Exit 0 when some clusters or data could not be read; the gaps are still named on stderr. A run in which everything failed still exits 1 |
 
 **`licenses savings` options:**
 
@@ -228,6 +229,8 @@ the ONTAP CLI path per cluster (Azure and GCP always use the CLI path); see [Rep
 `CVO` or `CVO HA` for cloud clusters, `ONTAP Select` or `On-prem FAS`/`AFF`/`ASA` when the node model
 says so (ONTAP Select models start with `FDvM`), and `Unknown` otherwise.
 
+`space-usage` and `locks` accept `--allow-partial`: clusters that could not be read are still named on stderr and the workbook is still written, but the command exits 0. If no cluster could be read, or the workbook cannot be written, it still exits 1.
+
 `space-usage` totals every provider found (Azure and AWS first, then GCP, on-prem and any other).
 `Cluster Type` comes from the node model or serial: `CVO` or `CVO HA` for cloud nodes, `On-prem` or
 `On-prem HA` otherwise. An offline volume's used space is unknown and left blank, not counted as zero.
@@ -262,6 +265,7 @@ nf events [OPTIONS] COMMAND [ARGS]...
 | `--output FILE` | Write to FILE instead of stdout; the extension picks the format |
 | `--sort [time|-time]` | Sort order (default: `time` ascending; `-time` for descending) |
 | `-l, --limit INTEGER` | Maximum number of events to retrieve (default: 50) |
+| `--allow-partial` | Exit 0 when some clusters or data could not be read; the gaps are still named on stderr. A run in which everything failed still exits 1 |
 
 `nf events get` has no console table. It prints CSV on stdout, or JSON with `--format json`; `--output events.csv` writes the file the command wrote before. The CSV includes `cluster`, `node`, `time`, `name`, `severity`, and `message` columns.
 
@@ -272,6 +276,7 @@ nf events [OPTIONS] COMMAND [ARGS]...
 | `-C, --cluster NAME` | Select a cluster by name. Repeat to select several |
 | `-f, --filter TEXT` | JSON cluster filter |
 | `-a, --all` | Select every cluster |
+| `--allow-partial` | Exit 0 when some clusters or data could not be read; the gaps are still named on stderr. A run in which everything failed still exits 1 |
 
 ### cifs
 
@@ -327,10 +332,11 @@ nf metrics [OPTIONS] COMMAND [ARGS]...
 | `-d, --date TEXT` | **Required.** Anchor date in `YYYY-MM-DD` format. The query window is centered on this date in UTC (see `--window-days`) |
 | `--interval TEXT` | Aggregation interval forwarded to DII (default: `60s`; accepts e.g. `5m`, `1h`) |
 | `--window-days INTEGER` | Total UTC days in the query window centered on `--date` (default: `3`, yielding `(date - 1 day)` through `(date + 2 days)`) |
+| `--allow-partial` | Exit 0 when some clusters or data could not be read; the gaps are still named on stderr. A run in which everything failed still exits 1 |
 
 `metrics dump --source dii` writes one SQLite database per cluster per date (`{cluster}_{date}_metrics.db`) and stores each SVM/volume pair in its own table named `m_<svm>_2<volume>`. In each of the two names `_` becomes `__`, `-` becomes `_0`, `.` becomes `_1` and an ASCII uppercase letter `X` becomes `_x`, so the table name is lowercase and different pairs never share a table, even though SQLite compares table names case-insensitively (for example SVM `a-b` volume `C` is `m_a_0b_2_c` and SVM `a` volume `b-C` is `m_a_2b_0_c`). A volume whose table name would exceed 512 characters or contain a character outside letters, digits, `_`, `.` and `-` is skipped and reported as a failure. Tables from older versions (`{vserver_name}-{volume_name}`) stay in existing databases untouched: they are never read, merged, renamed or dropped.
 
-The command processes every selected cluster, then exits 1 if the DII client cannot be created, the window is invalid, or any cluster or volume failed; the message names each failure and how many clusters succeeded. `Metrics saved to database` is printed only when nothing failed. A cluster with no volumes is a warning, not a failure.
+The command processes every selected cluster, then exits 1 if the DII client cannot be created, the window is invalid, or any cluster or volume failed; the message names each failure and how many clusters succeeded. `Metrics saved to database` is printed only when nothing failed. A cluster with no volumes is a warning, not a failure. With `--allow-partial` the command exits 0 when the rows of at least one volume were stored and every database write worked; the failures are still named on stderr. It still exits 1 when nothing was stored, when a database could not be opened or written, when the DII client cannot be created, or when the window is invalid.
 
 ### cache
 
@@ -387,7 +393,7 @@ nf cache cluster history snapshot cluster1 -d 2024-06-01
 
 | Command | Description |
 |---------|-------------|
-| `refresh [--scope NAME]` | Discover the Console agents and refresh the OCCM cache; `--scope` limits it to one configured Console account scope and leaves the other scopes' cache untouched. Exits 1 if any agent, mapping or organization failed, or an organization had an agent item that could not be read (the cache is still written; the agents of such an organization are not pruned) |
+| `refresh [--scope NAME]` | Discover the Console agents and refresh the OCCM cache; `--scope` limits it to one configured Console account scope and leaves the other scopes' cache untouched. Exits 1 if any agent, mapping or organization failed, or an organization had an agent item that could not be read (the cache is still written; the agents of such an organization are not pruned). With `--allow-partial` it exits 0 when at least one agent was collected |
 | `status [--ttl DAYS]` | Per-agent table (`--format table\|json\|csv`, `--output`): discovery status, mappings, records, oldest `cached_at`, age, Fresh, Stale or Not collected, and `Completeness` (`complete`, `incomplete` or `unknown`) |
 | `agents [PUBLIC_ID]` | (`--format table\|json\|csv`, `--output`) The agents that manage a working environment, or every working environment and its agents |
 | `clear [AGENT_ID] [--all] [--force/-y]` | Clear one agent's cached rows, or everything with `--all`; asks for confirmation unless `--force` (`-y`) |
@@ -403,7 +409,7 @@ nf cache occm clear --all -y
 
 | Command | Description |
 |---------|-------------|
-| `refresh` | Collect an AIQUM instance (or `-a, --all` configured instances) into the cache. With `--all` and no configured instance it exits 2 |
+| `refresh` | Collect an AIQUM instance (or `-a, --all` configured instances) into the cache. With `--all` and no configured instance it exits 2. Exits 1 if an instance failed; with `--allow-partial` it exits 0 when at least one instance was refreshed |
 | `status` | Show cached instances and mappings with Fresh, Stale, Not cached or Orphaned status (`-t, --ttl` days, default 30; `--format table\|json\|csv`, `--output`) |
 | `clear` | Clear one instance or `-a, --all` (`-y, --force` skips the prompt) |
 
@@ -632,6 +638,7 @@ A cluster counts as failed when the command exits non-zero, reports no exit stat
 prints a line starting with `Error:` (after any bell, control characters or whitespace), or stops to ask for confirmation (it is never
 answered). One cluster's failure does not stop the others; the summary names the
 clusters that succeeded and those that failed, and the command exits non-zero.
+It has no `--allow-partial` option: it runs commands that may change a cluster, so a failure is not a gap in data that was read.
 Standard error from a command that succeeded is printed under that cluster, prefixed `stderr:`.
 It was `nf utils run-cmd`, which is removed with no alias; see
 [ADR-0044](../decisions/0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md).
@@ -716,7 +723,7 @@ nf reports html -f '{"bu":"Business","env":"Prod"}'
 nf reports locks --all
 # The workbook holds byte_range, share_level, op_lock and delegation locks. Offset and
 # Length are filled for byte_range only. A lock row that cannot be written is named on the
-# console and the command exits 1 after saving the report.
+# console and the command exits 1 after saving the report, unless you add --allow-partial.
 
 # Generate the space-usage Excel workbook
 nf reports space-usage -f '{"env":"Prod"}'
@@ -1116,19 +1123,21 @@ cached or could not be read, an incomplete cache path of a queried model, a rule
 
 Other commands:
 
-- `nf licenses check` exits 1 when a selected cluster cannot be read or the notification email cannot be sent; `nf events get` exits 1 when a selected cluster cannot be read. Both still finish the other clusters (and write the events CSV) first. A real licensing issue alone still exits 0.
-- `nf licenses get` (which also exits 1 when the cached `license_packages` of a cluster are not known to be complete), `nf licenses savings`, `nf events save-azure`, `nf cifs sessions`, `nf reports locks`, `nf reports space-usage`, `nf reports inventory` and `nf reports html`: when a selected cluster cannot be read, the remaining clusters are still processed and their output is written, the failed clusters are named, and the command exits 1. `nf reports space-usage` adds a `Missing clusters` worksheet to the workbook and `nf reports html` a `Missing clusters` section after the tree. `nf reports inventory` and `nf reports html` also add an `Incomplete clusters` sheet or section, only when a cluster's cloud details or cached data are incomplete, and `nf reports inventory` a `Missing clusters` sheet only when a cluster could not be read. When no selected cluster can be read, these commands write no empty file (`nf reports locks` still writes its workbook, which holds an error sheet per cluster) and exit 1 with `... failed: could not read any cluster: <names>`.
-- `nf cache cluster refresh` exits 1 when a cluster failed to refresh, or refreshed with a path that is not known to be complete (it lists them per cluster). A path that only the private CLI refused to this role (for example `storage.svm_web_services`) is named on stderr but does not make it exit 1, with or without `--allow-partial`; the cache still stores that path as `incomplete`. `storage.cloud_targets` refused to the role still exits 1; `nf cache occm refresh` and `nf cache aiqum refresh` exit 1 when an agent, mapping, organization or instance failed. `nf cache cluster clear` clears the cached clusters first and then exits 1 when a selected cluster had no cached data; cancelling the prompt exits 0 when every selected cluster was cached.
+- `nf licenses check` exits 1 when a selected cluster cannot be read or the notification email cannot be sent; `nf events get` exits 1 when a selected cluster cannot be read. Both still finish the other clusters (and write the events CSV) first. A real licensing issue alone still exits 0. With `--allow-partial`, an unreadable cluster is accepted, but an email that was not sent still exits 1.
+- `nf licenses get` (which also exits 1 when the cached `license_packages` of a cluster are not known to be complete), `nf licenses savings`, `nf events save-azure`, `nf cifs sessions`, `nf reports locks`, `nf reports space-usage`, `nf reports inventory` and `nf reports html`: when a selected cluster cannot be read, the remaining clusters are still processed and their output is written, the failed clusters are named, and the command exits 1. `nf reports space-usage` adds a `Missing clusters` worksheet to the workbook and `nf reports html` a `Missing clusters` section after the tree. `nf reports inventory` and `nf reports html` also add an `Incomplete clusters` sheet or section, only when a cluster's cloud details or cached data are incomplete, and `nf reports inventory` a `Missing clusters` sheet only when a cluster could not be read. When no selected cluster can be read, these commands write no empty file (`nf reports locks` still writes its workbook, which holds an error sheet per cluster) and exit 1 with `... failed: could not read any cluster: <names>`. All of them accept `--allow-partial` for the clusters that could not be read.
+- `nf cache cluster refresh` exits 1 when a cluster failed to refresh, or refreshed with a path that is not known to be complete (it lists them per cluster). A path that only the private CLI refused to this role (for example `storage.svm_web_services`) is named on stderr but does not make it exit 1, with or without `--allow-partial`; the cache still stores that path as `incomplete`. `storage.cloud_targets` refused to the role still exits 1; `nf cache occm refresh` and `nf cache aiqum refresh` exit 1 when an agent, mapping, organization or instance failed (both accept `--allow-partial`). `nf cache cluster clear` clears the cached clusters first and then exits 1 when a selected cluster had no cached data; cancelling the prompt exits 0 when every selected cluster was cached.
 - `nf cache cluster history diff` exits 1 only when it shows `unconfirmed` changes.
 - Listing commands (`cache cluster status`, `cache cluster history list`, `cache occm status|agents`, `cache aiqum status`) exit 0.
 
-### Accepting a partial result: `--allow-partial`
+### Accepting a partial result
 
 A scheduled job often cannot fix one cluster that is down. Add `--allow-partial` to accept that:
 the run then exits by the normal rule (0, or 1 for `data find` and `data compliance` when they have
-matches or violations). Ten commands have the option: `cache cluster refresh`,
-`cache cluster history diff`, `cifs sessions`, `data query`, `data find`, `data compliance`,
-`licenses get`, `licenses savings`, `reports html` and `reports inventory`.
+matches or violations). These commands have the option: `cache cluster refresh`,
+`cache cluster history diff`, `cache aiqum refresh`, `cache occm refresh`, `cifs sessions`,
+`data query`, `data find`, `data compliance`, `events get`, `events save-azure`, `licenses check`,
+`licenses get`, `licenses savings`, `metrics dump`, `reports html`, `reports inventory`,
+`reports locks` and `reports space-usage`.
 
 ```bash
 nf data query --all cluster.version.full --format json --allow-partial
@@ -1139,15 +1148,21 @@ With the option:
 
 - The failed clusters and the gaps are still named on stderr. A yellow line that starts with
   `Accepted with --allow-partial` replaces the red error. What goes to stdout does not change.
-- A run in which every cluster failed still exits non-zero.
+- A run in which every cluster failed still exits non-zero. For `cache aiqum refresh` this means
+  every instance, and for `cache occm refresh` it means that no agent was collected. For
+  `metrics dump` it means that no volume had its rows stored.
 - A run in which a cluster could not be written to the cache (a failed refresh write) still exits 1.
+- A failed write of a workbook, an output file or a SQLite database still exits 1. This includes the
+  metrics databases of `metrics dump`.
+- An email that could not be sent (`licenses check`) still exits 1.
 - A broken compliance rule (it could not be loaded, merged or run) still exits 2. Only a rule that
   ran on data that is not known to be complete is accepted.
 - Errors found before any data is read keep their codes: a bad option, no cluster selected,
   `data query` with no results, and a bad `data find` expression.
 
-`cache cluster clear` and the commands not listed above do not have the option. See the follow-up
-issue [#1461](https://github.com/endavis/pynetappfoundry/issues/1461).
+`cluster exec` does not have the option. It runs commands that may change a cluster, so a failure is
+not a gap in data that was read. `cache cluster clear` and the commands not listed above do not have
+it either.
 
 Commands report an error by raising `CliError`, which prints the red message and exits with the code
 above (1 by default, 2 for usage errors and for find/compliance failures). The codes are the

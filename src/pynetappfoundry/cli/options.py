@@ -43,16 +43,19 @@ def filter_option(param_name: str = "filter") -> Callable[[_FC], _FC]:
     return click.option("--filter", "-f", param_name, help=FILTER_HELP)
 
 
-def allow_partial_option() -> Callable[[_FC], _FC]:
+def allow_partial_option(help_text: str = ALLOW_PARTIAL_HELP) -> Callable[[_FC], _FC]:
     """Declare ``--allow-partial``, which accepts a known partial result.
 
     The command function receives ``allow_partial: bool`` and passes it to
-    ``finish_run`` (ADR-0022).
+    ``finish_run`` or ``raise_or_accept`` (ADR-0022).
+
+    Args:
+        help_text: Help text, for a command that does not work on clusters.
 
     Returns:
         A decorator adding the flag.
     """
-    return click.option("--allow-partial", "allow_partial", is_flag=True, help=ALLOW_PARTIAL_HELP)
+    return click.option("--allow-partial", "allow_partial", is_flag=True, help=help_text)
 
 
 def all_option(

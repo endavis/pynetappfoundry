@@ -427,3 +427,68 @@ class TestFormats:
         """`events get` has no table format."""
         result = self._invoke(["--format", "table"])
         assert_cli_exit(result, 2, "'table' is not one of")
+
+
+class TestGetAllowPartial:
+    """``--allow-partial`` on ``events get`` (#1461)."""
+
+    EVENT: ClassVar[dict[str, str]] = {
+        "cluster": "good",
+        "node": "n1",
+        "time": "t",
+        "name": "x",
+        "severity": "error",
+        "message": "m",
+    }
+
+    @staticmethod
+    def _invoke(per_cluster: dict[str, Any], args: list[str], write_error: bool = False) -> Any:
+        from click.testing import CliRunner
+
+        from pynetappfoundry.cli.commands.events.get import get
+
+        config = MagicMock()
+        config.get_clusters.return_value = {name: {"ip": "10.0.0.1"} for name in per_cluster}
+        write_error_effect = OSError("disk full") if write_error else None
+        with (
+            patch("pynetappfoundry.cli.decorators.Config", return_value=config),
+            patch("pynetappfoundry.cli.decorators.setup_logger"),
+            patch(
+                f"{MODULE}._get_cluster_events",
+                side_effect=lambda name, *a, **k: per_cluster[name],
+            ),
+            patch(f"{MODULE}.write_csv", side_effect=write_error_effect) as write_csv,
+        ):
+            if not write_error:
+                from pynetappfoundry.cli.output import write_csv as real_write_csv
+
+                write_csv.side_effect = real_write_csv
+            return CliRunner().invoke(get, args, obj={})
+
+    @pytest.mark.parametrize("fmt", ["csv", "json"])
+    def test_partial_failure_is_accepted_with_same_stdout(self, fmt: str) -> None:
+        import json
+
+        data = {"good": [self.EVENT], "bad": None}
+        args = ["--all", "--format", fmt]
+        without = self._invoke(data, args)
+        with_flag = self._invoke(data, [*args, "--allow-partial"])
+        assert without.exit_code == 1
+        assert with_flag.exit_code == 0, with_flag.output
+        assert without.stdout == with_flag.stdout
+        if fmt == "json":
+            assert json.loads(with_flag.stdout) == [self.EVENT]
+        assert "Accepted with --allow-partial" in with_flag.stderr
+        assert "bad" in with_flag.stderr
+
+    def test_all_failed_still_exits_one(self) -> None:
+        result = self._invoke({"a": None, "b": None}, ["--all", "--allow-partial"])
+        assert_cli_exit(result, 1)
+        assert "Accepted" not in result.output
+
+    def test_failed_output_write_exits_one(self) -> None:
+        result = self._invoke(
+            {"good": [self.EVENT], "bad": None}, ["--all", "--allow-partial"], write_error=True
+        )
+        assert result.exit_code == 1, result.output
+        assert "Accepted" not in result.output
