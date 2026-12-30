@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.5.0 (2026-12-30)
+
+### BREAKING CHANGE
+
+- nf cache cluster refresh now exits 0 instead of 1 when the only gap is private CLI data that the role is refused. A script that used exit 1 to detect this must read stderr, or the stored status with nf cache cluster show CLUSTER collection_status.
+- CachedClusterMetadata.uuid_index and LazyClusterMetadata.uuid_index are removed. To find a cluster across the caches use ClusterResolver (ADR-0032). To look up objects by UUID inside one snapshot, build a dictionary from the list you need, for example {s.uuid: s for s in cached.storage.schedules}.
+- Python 3.15 or later is required. On Python 3.13 or 3.14,
+stay on 0.4.0, or install 3.15 (for example with `uv python install 3.15`).
+
+### Feat
+
+- add --allow-partial to more commands that read data (merges PR #1463, addresses #1461)
+- accept a known partial result with --allow-partial (merges PR #1462, addresses #1418)
+- start nf faster with lazy imports (merges PR #1459, addresses #1454)
+
+### Refactor
+
+- remove the deprecated uuid_index properties (merges PR #1460, addresses #1379)
+
 ## v0.4.0 (2026-12-30)
 
 ### BREAKING CHANGE
