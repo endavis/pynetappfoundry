@@ -61,7 +61,6 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pynetappfoundry.core.config_errors import ConfigurationError
 from pynetappfoundry.core.config_loader import (
     SCOPE_MARKER,
     SCOPE_OVERRIDABLE_SETTINGS,
@@ -78,7 +77,8 @@ from pynetappfoundry.core.config_resolve import (
     ConfigResolveMixin,
     resolve_tls_verify,
 )
-from pynetappfoundry.core.models import ScopeSettings
+lazy from pynetappfoundry.core.config_errors import ConfigurationError
+lazy from pynetappfoundry.core.models import ScopeSettings
 
 __all__ = [
     "SCOPE_MARKER",

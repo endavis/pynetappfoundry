@@ -6,8 +6,8 @@ import base64
 from typing import TYPE_CHECKING, Any
 
 from pynetappfoundry.clients.openapi import APIWrapper
-from pynetappfoundry.clients.trust import FingerprintPinningAdapter
-from pynetappfoundry.core.config import resolve_tls_verify
+lazy from pynetappfoundry.clients.trust import FingerprintPinningAdapter
+lazy from pynetappfoundry.core.config import resolve_tls_verify
 
 if TYPE_CHECKING:
     from pynetappfoundry.core.config import Config

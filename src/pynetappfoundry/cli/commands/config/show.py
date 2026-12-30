@@ -7,13 +7,13 @@ from typing import Any
 
 import click
 from rich.console import Console
-from rich.markup import escape
-from rich.panel import Panel
-from rich.tree import Tree
+lazy from rich.markup import escape
+lazy from rich.panel import Panel
+lazy from rich.tree import Tree
 
-from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.core.config import Config, ConfigurationError
-from pynetappfoundry.core.masking import mask_sensitive
+lazy from pynetappfoundry.cli.errors import CliError
+lazy from pynetappfoundry.core.config import Config, ConfigurationError
+lazy from pynetappfoundry.core.masking import mask_sensitive
 
 console = Console()
 

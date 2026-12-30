@@ -8,14 +8,14 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import EXIT_FAILED, CliError
 from pynetappfoundry.cli.options import cluster_selector, output_options
-from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
-from pynetappfoundry.cli.utils import print_error, print_info
-from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
-from pynetappfoundry.core.config import Config
-from pynetappfoundry.core.models import ClusterConfig
-from pynetappfoundry.query import QuerySet
+lazy from pynetappfoundry.cli.errors import EXIT_FAILED, CliError
+lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
+lazy from pynetappfoundry.cli.utils import print_error, print_info
+lazy from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
+lazy from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.core.models import ClusterConfig
+lazy from pynetappfoundry.query import QuerySet
 
 EVENT_COLUMNS = ("cluster", "node", "time", "name", "severity", "message")
 

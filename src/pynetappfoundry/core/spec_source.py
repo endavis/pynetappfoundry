@@ -15,9 +15,9 @@ from importlib import metadata
 from typing import Any
 from urllib.parse import urlparse
 
-import yaml
+lazy import yaml
 
-from pynetappfoundry.core.config_checks import CONFIGURATION_DOC
+lazy from pynetappfoundry.core.config_checks import CONFIGURATION_DOC
 
 TAG_PREFIX = "v"
 """Release tags are ``v<version>``: ``[tool.commitizen] tag_format`` in pyproject.toml."""

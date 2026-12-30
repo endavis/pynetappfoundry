@@ -15,8 +15,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from pynetappfoundry.core.config_errors import ConfigurationError
-from pynetappfoundry.core.models import ScopeSettings
+lazy from pynetappfoundry.core.config_errors import ConfigurationError
+lazy from pynetappfoundry.core.models import ScopeSettings
 
 if TYPE_CHECKING:
     from pynetappfoundry.core.config import Config

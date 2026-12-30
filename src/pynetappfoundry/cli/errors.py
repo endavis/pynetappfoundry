@@ -9,9 +9,9 @@ from collections.abc import Sequence
 from typing import IO, TYPE_CHECKING, Any
 
 import click
-from rich.markup import escape
+lazy from rich.markup import escape
 
-from pynetappfoundry.cli.utils import (
+lazy from pynetappfoundry.cli.utils import (
     is_debug_mode,
     message_console,
     messages_to_stderr,

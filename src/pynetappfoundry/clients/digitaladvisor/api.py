@@ -29,9 +29,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import requests
+lazy import requests
 
-from pynetappfoundry.clients.digitaladvisor.auth import (
+from pynetappfoundry.core.models import DigitalAdvisorAPISettings, RetryConfig
+lazy from pynetappfoundry.clients.digitaladvisor.auth import (
     DigitalAdvisorAuthError,
     DigitalAdvisorError,
     DigitalAdvisorQueryError,
@@ -41,10 +42,9 @@ from pynetappfoundry.clients.digitaladvisor.auth import (
     TokenPersistError,
     TokenProvider,
 )
-from pynetappfoundry.core.models import DigitalAdvisorAPISettings, RetryConfig
-from pynetappfoundry.core.settings_files import find_setting_file, write_toml_values
-from pynetappfoundry.utils.file_lock import FileLock
-from pynetappfoundry.utils.sops import (
+lazy from pynetappfoundry.core.settings_files import find_setting_file, write_toml_values
+lazy from pynetappfoundry.utils.file_lock import FileLock
+lazy from pynetappfoundry.utils.sops import (
     decrypt_value,
     encrypt_value,
     get_age_key_path,

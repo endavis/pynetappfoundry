@@ -26,27 +26,27 @@ from pathlib import Path
 
 import click
 from rich.console import Console
-from rich.markup import escape
-from rich.table import Table
+lazy from rich.markup import escape
+lazy from rich.table import Table
 
-from pynetappfoundry.cache import ClusterMetadataDB
-from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
-from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
 from pynetappfoundry.cli.options import cluster_selector, output_options
-from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_text
-from pynetappfoundry.cli.utils import print_warning
-from pynetappfoundry.compliance.config import (
+lazy from pynetappfoundry.cache import ClusterMetadataDB
+lazy from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
+lazy from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
+lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_text
+lazy from pynetappfoundry.cli.utils import print_warning
+lazy from pynetappfoundry.compliance.config import (
     get_cluster_overrides,
     load_global_compliance_rules,
     merge_rules,
 )
-from pynetappfoundry.compliance.engine import run_compliance_checks
-from pynetappfoundry.compliance.models import (
+lazy from pynetappfoundry.compliance.engine import run_compliance_checks
+lazy from pynetappfoundry.compliance.models import (
     ComplianceResult,
     ComplianceRule,
     ComplianceRuleError,
 )
-from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.core.config import Config
 
 console = Console()
 err_console = Console(stderr=True)

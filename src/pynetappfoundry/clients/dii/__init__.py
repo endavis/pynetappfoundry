@@ -1,5 +1,5 @@
 """Data Infrastructure Insights (DII) client modules."""
 
-from pynetappfoundry.clients.dii.api import DIIAPIClient, DIIWriteTokenMissingError
+lazy from pynetappfoundry.clients.dii.api import DIIAPIClient, DIIWriteTokenMissingError
 
 __all__ = ["DIIAPIClient", "DIIWriteTokenMissingError"]

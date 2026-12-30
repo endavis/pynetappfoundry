@@ -6,22 +6,22 @@ import logging
 from pathlib import Path
 
 import click
-from pydantic import BaseModel
 from rich.console import Console
-from rich.markup import escape
-from rich.panel import Panel
-from rich.tree import Tree
+lazy from pydantic import BaseModel
+lazy from rich.markup import escape
+lazy from rich.panel import Panel
+lazy from rich.tree import Tree
 
-from pynetappfoundry.cache import ClusterMetadataDB
-from pynetappfoundry.cache.db import realtime_attrs
-from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.options import output_options
-from pynetappfoundry.cli.output import OutputSpec, write_json
-from pynetappfoundry.cli.utils import (
+lazy from pynetappfoundry.cache import ClusterMetadataDB
+lazy from pynetappfoundry.cache.db import realtime_attrs
+lazy from pynetappfoundry.cli.errors import CliError
+lazy from pynetappfoundry.cli.output import OutputSpec, write_json
+lazy from pynetappfoundry.cli.utils import (
     format_value_markup,
     print_warning,
 )
-from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.core.config import Config
 
 logger = logging.getLogger(__name__)
 

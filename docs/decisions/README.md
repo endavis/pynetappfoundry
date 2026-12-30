@@ -172,3 +172,4 @@ The Issue contains the full discussion; the ADR summarizes the outcome.
 | [0043](0043-shared-format-and-output-options-for-commands-that-print-data.md) | Shared --format and --output options for commands that print data | Accepted |
 | [0044](0044-cli-commands-are-noun-groups-with-verb-subcommands-named-for-what-they-do.md) | CLI commands are noun groups with verb subcommands named for what they do | Accepted |
 | [0045](0045-report-data-building-lives-in-a-library-reports-package-with-one-cache-backed-cluster-platform-answer.md) | Report data-building lives in a library reports package with one cache-backed cluster platform answer | Accepted |
+| [0046](0046-import-heavy-modules-lazily-with-explicit-lazy-keywords.md) | Import heavy modules lazily with explicit lazy keywords | Accepted |

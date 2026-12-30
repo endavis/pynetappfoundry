@@ -7,24 +7,24 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import click
-import requests
+lazy import requests
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import raise_if_incomplete
 from pynetappfoundry.cli.options import cluster_selector
-from pynetappfoundry.cli.utils import (
+lazy from pynetappfoundry.cli.errors import raise_if_incomplete
+lazy from pynetappfoundry.cli.utils import (
     print_debug,
     print_error,
     print_info,
     print_success,
     print_warning,
 )
-from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
-from pynetappfoundry.core.cluster_platform import cluster_platform
-from pynetappfoundry.core.models import ClusterConfig
-from pynetappfoundry.db.azevents import AzEventsDB
-from pynetappfoundry.db.ems import EmsEventsDB
-from pynetappfoundry.query import QuerySet
+lazy from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
+lazy from pynetappfoundry.core.cluster_platform import cluster_platform
+lazy from pynetappfoundry.core.models import ClusterConfig
+lazy from pynetappfoundry.db.azevents import AzEventsDB
+lazy from pynetappfoundry.db.ems import EmsEventsDB
+lazy from pynetappfoundry.query import QuerySet
 
 if TYPE_CHECKING:
     from pynetappfoundry.core.config import Config

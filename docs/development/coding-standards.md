@@ -103,6 +103,21 @@ def process_data(
 - **Public APIs**: Re-export public APIs via `__init__.py` for clean imports
 - **Private modules**: Prefix internal modules with `_` (e.g., `_internal.py`)
 
+### Lazy imports
+
+The package uses the Python 3.15 `lazy` keyword so `nf --help` does not load heavy modules. See [ADR-0046](../decisions/0046-import-heavy-modules-lazily-with-explicit-lazy-keywords.md).
+
+- **Use it** for a module-level import of a heavy third-party or first-party module that is used only inside functions: `lazy from pynetappfoundry.clients.openapi import APIWrapper`.
+- **Do not use it** for:
+  - `pynetappfoundry._perf_patches`, which must stay the first import in `src/pynetappfoundry/__init__.py`.
+  - An import whose name equals a submodule name in a package `__init__`, such as all of `src/pynetappfoundry/cli/commands/__init__.py`. Importing the submodule replaces the lazy name.
+  - Click groups and commands passed to `add_command`.
+  - Names used while the module is imported: decorators, base classes, default arguments, module constants and pydantic field annotations.
+  - Standard library imports and `_version`.
+- **Syntax limits**: `lazy` works at module level only, not inside `try`, functions or classes.
+- **Tests**: patch a name where it is used, not where it is defined. A patch on the source module can leave a mock in a consumer whose lazy name is first used while the patch is active.
+- **No global switch**: do not call `sys.set_lazy_imports*` in the package.
+
 **Example `__init__.py`:**
 ```python
 """Public API for myproject."""

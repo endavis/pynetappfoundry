@@ -8,17 +8,17 @@ from pathlib import Path
 
 import click
 from rich.console import Console
-from rich.markup import escape
-from rich.panel import Panel
-from rich.table import Table
+lazy from rich.markup import escape
+lazy from rich.panel import Panel
+lazy from rich.table import Table
 
-from pynetappfoundry.cache import CacheHistoryDB, is_schema_compatible
-from pynetappfoundry.cli.cluster_selection import USAGE_EXIT_CODE
-from pynetappfoundry.cli.errors import CliError, finish_run
 from pynetappfoundry.cli.options import output_options
-from pynetappfoundry.cli.output import OutputSpec, write_json
-from pynetappfoundry.cli.utils import print_warning
-from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.cache import CacheHistoryDB, is_schema_compatible
+lazy from pynetappfoundry.cli.cluster_selection import USAGE_EXIT_CODE
+lazy from pynetappfoundry.cli.errors import CliError, finish_run
+lazy from pynetappfoundry.cli.output import OutputSpec, write_json
+lazy from pynetappfoundry.cli.utils import print_warning
+lazy from pynetappfoundry.core.config import Config
 
 logger = logging.getLogger(__name__)
 console = Console()

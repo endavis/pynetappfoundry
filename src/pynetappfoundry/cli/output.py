@@ -22,11 +22,11 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-import click
+lazy import click
 
-from pynetappfoundry.cli.cluster_selection import USAGE_EXIT_CODE
-from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.utils import MESSAGES_TO_STDERR_META, print_success
+lazy from pynetappfoundry.cli.cluster_selection import USAGE_EXIT_CODE
+lazy from pynetappfoundry.cli.errors import CliError
+lazy from pynetappfoundry.cli.utils import MESSAGES_TO_STDERR_META, print_success
 
 
 class OutputFormat(StrEnum):

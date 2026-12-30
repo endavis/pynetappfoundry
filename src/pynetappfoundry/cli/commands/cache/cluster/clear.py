@@ -6,14 +6,14 @@ from pathlib import Path
 
 import click
 from rich.console import Console
-from rich.markup import escape
+lazy from rich.markup import escape
 
-from pynetappfoundry.cache import ClusterMetadataDB
-from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
-from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
 from pynetappfoundry.cli.options import cluster_selector
-from pynetappfoundry.cli.utils import print_success, print_warning
-from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.cache import ClusterMetadataDB
+lazy from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
+lazy from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
+lazy from pynetappfoundry.cli.utils import print_success, print_warning
+lazy from pynetappfoundry.core.config import Config
 
 console = Console()
 

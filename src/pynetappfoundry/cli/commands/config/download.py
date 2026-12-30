@@ -7,16 +7,16 @@ from pathlib import Path
 from typing import Any
 
 import click
-import requests
-from rich.markup import escape
+lazy import requests
+lazy from rich.markup import escape
 
 from pynetappfoundry._version import __version__
-from pynetappfoundry.cli.commands.config.credentials import _load_config
-from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.utils import print_info, print_success, print_warning
 from pynetappfoundry.core.config_checks import SPEC_FILES, configured_apis
-from pynetappfoundry.core.settings_files import atomic_write_text
-from pynetappfoundry.core.spec_source import (
+lazy from pynetappfoundry.cli.commands.config.credentials import _load_config
+lazy from pynetappfoundry.cli.errors import CliError
+lazy from pynetappfoundry.cli.utils import print_info, print_success, print_warning
+lazy from pynetappfoundry.core.settings_files import atomic_write_text
+lazy from pynetappfoundry.core.spec_source import (
     SpecSourceError,
     installed_repository,
     parse_spec,

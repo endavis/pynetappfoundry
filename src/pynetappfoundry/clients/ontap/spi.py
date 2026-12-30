@@ -25,11 +25,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote, unquote, urlsplit
 
-import requests
+lazy import requests
 
-from pynetappfoundry.clients.trust import FingerprintPinningAdapter
-from pynetappfoundry.core.config import resolve_tls_verify
-from pynetappfoundry.core.models import ClusterConfig
+lazy from pynetappfoundry.clients.trust import FingerprintPinningAdapter
+lazy from pynetappfoundry.core.config import resolve_tls_verify
+lazy from pynetappfoundry.core.models import ClusterConfig
 
 if TYPE_CHECKING:
     from typing import Any

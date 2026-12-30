@@ -9,10 +9,8 @@ from typing import Any
 
 import click
 from rich.console import Console
-from rich.markup import escape
+lazy from rich.markup import escape
 
-from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.utils import print_success, print_warning
 from pynetappfoundry.core.config import (
     SCOPE_OVERRIDABLE_SETTINGS,
     SOPS_SETTING_TARGETS,
@@ -21,7 +19,9 @@ from pynetappfoundry.core.config import (
     ConfigurationError,
 )
 from pynetappfoundry.core.settings_files import find_setting_file, write_toml_values
-from pynetappfoundry.utils.sops import (
+lazy from pynetappfoundry.cli.errors import CliError
+lazy from pynetappfoundry.cli.utils import print_success, print_warning
+lazy from pynetappfoundry.utils.sops import (
     SOPSError,
     SOPSNotInstalledError,
     encrypt_value,

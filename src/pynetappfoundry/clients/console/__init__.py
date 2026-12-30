@@ -1,12 +1,12 @@
 """Console SaaS client modules."""
 
-from pynetappfoundry.clients.console.agent import ConsoleAgentClient
-from pynetappfoundry.clients.console.api import (
+lazy from pynetappfoundry.clients.console.agent import ConsoleAgentClient
+lazy from pynetappfoundry.clients.console.api import (
     ConsoleAPIClient,
     ConsoleServiceTokenMissingError,
     ConsoleUserTokenMissingError,
 )
-from pynetappfoundry.clients.console.auth import (
+lazy from pynetappfoundry.clients.console.auth import (
     ClientCredentialsTokenProvider,
     ConsoleAuthError,
     RefreshTokenProvider,

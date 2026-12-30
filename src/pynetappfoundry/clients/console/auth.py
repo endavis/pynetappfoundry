@@ -18,8 +18,8 @@ import time
 from collections.abc import Callable
 from typing import Any, Protocol
 
-import requests
-from pydantic import SecretStr
+lazy import requests
+lazy from pydantic import SecretStr
 
 
 class ConsoleAuthError(RuntimeError):

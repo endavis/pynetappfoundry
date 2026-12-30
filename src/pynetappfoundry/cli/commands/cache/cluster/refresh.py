@@ -17,26 +17,26 @@ from typing import TYPE_CHECKING
 
 import click
 from rich.console import Console
-from rich.markup import escape
-from rich.progress import Progress, SpinnerColumn, TaskID, TextColumn
+lazy from rich.markup import escape
+lazy from rich.progress import Progress, SpinnerColumn, TaskID, TextColumn
 
-from pynetappfoundry.cache import (
+from pynetappfoundry.cli.options import cluster_selector
+lazy from pynetappfoundry.cache import (
     CacheHistoryDB,
     ClusterMetadataDB,
     CollectionPhase,
     ProgressInfo,
 )
-from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
-from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
-from pynetappfoundry.cli.options import cluster_selector
-from pynetappfoundry.cli.utils import (
+lazy from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
+lazy from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
+lazy from pynetappfoundry.cli.utils import (
     print_error,
     print_exception,
     print_success,
     print_warning,
 )
-from pynetappfoundry.core.config import Config
-from pynetappfoundry.core.logging import setup_logger
+lazy from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.core.logging import setup_logger
 
 if TYPE_CHECKING:
     from pynetappfoundry.cache.refresher import (

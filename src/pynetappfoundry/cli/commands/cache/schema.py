@@ -5,12 +5,12 @@ from __future__ import annotations
 from typing import Any, TypeGuard, get_args, get_origin
 
 import click
-from pydantic import BaseModel
 from rich.console import Console
-from rich.tree import Tree
+lazy from pydantic import BaseModel
+lazy from rich.tree import Tree
 
 from pynetappfoundry.cli.options import output_options
-from pynetappfoundry.cli.output import OutputSpec, write_json
+lazy from pynetappfoundry.cli.output import OutputSpec, write_json
 
 console = Console()
 

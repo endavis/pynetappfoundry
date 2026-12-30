@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 import click
-from rich.markup import escape
+lazy from rich.markup import escape
 
 from pynetappfoundry._version import __version__
 from pynetappfoundry.cli.commands.cache import cache
@@ -20,19 +20,19 @@ from pynetappfoundry.cli.commands.licenses import licenses
 from pynetappfoundry.cli.commands.metrics import metrics
 from pynetappfoundry.cli.commands.reports import reports
 from pynetappfoundry.cli.commands.utils import utils
-from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.utils import (
+lazy from pynetappfoundry.cli.errors import CliError
+lazy from pynetappfoundry.cli.utils import (
     console,
     is_debug_mode,
     message_console,
     print_error,
     print_exception,
 )
-from pynetappfoundry.clients.digitaladvisor.auth import (
+lazy from pynetappfoundry.clients.digitaladvisor.auth import (
     clear_persist_failures,
     take_persist_failures,
 )
-from pynetappfoundry.db.base import SchemaUpgradeError
+lazy from pynetappfoundry.db.base import SchemaUpgradeError
 
 _SET_REFRESH_COMMAND = "nf config set-credential --setting digitaladvisorapi.refresh_token"
 

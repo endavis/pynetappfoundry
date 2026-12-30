@@ -11,10 +11,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urljoin, urlsplit
 
-import requests
-import yaml
-from requests.adapters import HTTPAdapter
-from tenacity import (
+lazy import requests
+lazy import yaml
+lazy from requests.adapters import HTTPAdapter
+lazy from tenacity import (
     RetryCallState,
     retry,
     retry_if_exception,
@@ -22,10 +22,10 @@ from tenacity import (
     stop_after_attempt,
     wait_exponential,
 )
-from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
+lazy from urllib3.exceptions import ConnectTimeoutError, NewConnectionError
 
-from pynetappfoundry.core.logging import verbose_logging
-from pynetappfoundry.core.models import PaginationConfig, RetryConfig, ValidationConfig
+lazy from pynetappfoundry.core.logging import verbose_logging
+lazy from pynetappfoundry.core.models import PaginationConfig, RetryConfig, ValidationConfig
 
 NextPageExtractor = Callable[[dict[str, Any]], str | None]
 """Callable that receives a JSON response dict and returns the next page URL or None."""

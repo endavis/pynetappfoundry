@@ -6,9 +6,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
-from pynetappfoundry.core.config import Config
-from pynetappfoundry.core.models import ClusterConfig
+lazy from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
+lazy from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.core.models import ClusterConfig
 
 
 @dataclass(frozen=True)

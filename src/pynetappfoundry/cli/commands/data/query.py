@@ -12,23 +12,23 @@ from typing import TYPE_CHECKING, Any
 
 import click
 from rich.console import Console
-from rich.markup import escape
+lazy from rich.markup import escape
 
-from pynetappfoundry.cache import ClusterMetadataDB
-from pynetappfoundry.cache._registry import model_registry
-from pynetappfoundry.cache.completeness import paths_for_field
-from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
-from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
 from pynetappfoundry.cli.options import ALL_HELP, cluster_selector, output_options
-from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_text
-from pynetappfoundry.cli.utils import (
+lazy from pynetappfoundry.cache import ClusterMetadataDB
+lazy from pynetappfoundry.cache._registry import model_registry
+lazy from pynetappfoundry.cache.completeness import paths_for_field
+lazy from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_cached_clusters
+lazy from pynetappfoundry.cli.errors import CliError, finish_run, nothing_selected_error
+lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_text
+lazy from pynetappfoundry.cli.utils import (
     format_value_markup,
     print_warning,
 )
-from pynetappfoundry.core.config import Config
-from pynetappfoundry.core.error_summary import summarize_error
-from pynetappfoundry.data.source import DataSource
-from pynetappfoundry.utils.dict_path import (
+lazy from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.core.error_summary import summarize_error
+lazy from pynetappfoundry.data.source import DataSource
+lazy from pynetappfoundry.utils.dict_path import (
     DEFAULT_IDENTIFIER_KEYS,
     PathNotFoundError,
     get_nested_value,

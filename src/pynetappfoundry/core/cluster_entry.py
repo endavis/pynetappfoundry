@@ -21,8 +21,8 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pynetappfoundry.cache._lazy import LazyClusterMetadata
-from pynetappfoundry.core.masking import mask_sensitive
+lazy from pynetappfoundry.cache._lazy import LazyClusterMetadata
+lazy from pynetappfoundry.core.masking import mask_sensitive
 
 if TYPE_CHECKING:
     from pynetappfoundry.cache.collector import MetadataCollector

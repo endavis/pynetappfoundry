@@ -16,11 +16,11 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from rich.markup import escape
+lazy from rich.markup import escape
 
 from pynetappfoundry.cli.errors import EXIT_USAGE, CliError
-from pynetappfoundry.cli.utils import print_warning
-from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.cli.utils import print_warning
+lazy from pynetappfoundry.core.config import Config
 
 USAGE_EXIT_CODE = EXIT_USAGE  # alias kept for importers
 

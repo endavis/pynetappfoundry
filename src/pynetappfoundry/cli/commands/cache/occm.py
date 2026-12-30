@@ -9,15 +9,15 @@ from typing import Any
 
 import click
 from rich.console import Console
-from rich.markup import escape
-from rich.table import Table
+lazy from rich.markup import escape
+lazy from rich.table import Table
 
-from pynetappfoundry.cache import OccmCacheDB, refresh_occm_cache
-from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.options import all_option, output_options
-from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
-from pynetappfoundry.cli.utils import message_console, print_success, print_warning
-from pynetappfoundry.core.config import Config, ConfigurationError
+lazy from pynetappfoundry.cache import OccmCacheDB, refresh_occm_cache
+lazy from pynetappfoundry.cli.errors import CliError
+lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
+lazy from pynetappfoundry.cli.utils import message_console, print_success, print_warning
+lazy from pynetappfoundry.core.config import Config, ConfigurationError
 
 console = Console()
 

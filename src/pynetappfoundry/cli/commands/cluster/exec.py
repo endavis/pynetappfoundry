@@ -5,14 +5,14 @@ from __future__ import annotations
 from typing import Any
 
 import click
-from rich.markup import escape
+lazy from rich.markup import escape
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import EXIT_FAILED, CliError
 from pynetappfoundry.cli.options import cluster_selector
-from pynetappfoundry.cli.utils import console, print_exception, print_info
-from pynetappfoundry.clients.ontap.cli import ONTAPCLI
-from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.cli.errors import EXIT_FAILED, CliError
+lazy from pynetappfoundry.cli.utils import console, print_exception, print_info
+lazy from pynetappfoundry.clients.ontap.cli import ONTAPCLI
+lazy from pynetappfoundry.core.config import Config
 
 
 @click.command("exec")

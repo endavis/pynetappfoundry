@@ -8,22 +8,22 @@ from typing import Any
 
 import click
 from rich.console import Console
-from rich.markup import escape
-from rich.panel import Panel
-from rich.tree import Tree
+lazy from rich.markup import escape
+lazy from rich.panel import Panel
+lazy from rich.tree import Tree
 
-from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
-from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.options import cluster_option, filter_option, output_options
-from pynetappfoundry.cli.output import OutputSpec, write_json
-from pynetappfoundry.core.config import Config, ConfigurationError
 from pynetappfoundry.core.config_checks import (
     CheckResult,
     CheckSection,
     CheckStatus,
     run_static_checks,
 )
-from pynetappfoundry.doctor import API_NAMES
+lazy from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
+lazy from pynetappfoundry.cli.errors import CliError
+lazy from pynetappfoundry.cli.output import OutputSpec, write_json
+lazy from pynetappfoundry.core.config import Config, ConfigurationError
+lazy from pynetappfoundry.doctor import API_NAMES
 
 console = Console()
 

@@ -7,7 +7,7 @@ the exception type and, for a validation error, the field paths.
 
 from __future__ import annotations
 
-from pydantic import ValidationError
+lazy from pydantic import ValidationError
 
 
 def summarize_error(exc: BaseException) -> str:

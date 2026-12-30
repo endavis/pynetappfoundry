@@ -5,19 +5,19 @@ from __future__ import annotations
 from typing import Any
 
 import click
-from rich.markup import escape
-from rich.table import Table
+lazy from rich.markup import escape
+lazy from rich.table import Table
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import finish_run, incomplete_error
 from pynetappfoundry.cli.options import cluster_selector, output_options
-from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
-from pynetappfoundry.cli.utils import console, print_error, print_info
-from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
-from pynetappfoundry.core.cluster_platform import license_type as _license_type
-from pynetappfoundry.core.config import Config
-from pynetappfoundry.core.models import ClusterConfig
-from pynetappfoundry.query import QuerySet
+lazy from pynetappfoundry.cli.errors import finish_run, incomplete_error
+lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
+lazy from pynetappfoundry.cli.utils import console, print_error, print_info
+lazy from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
+lazy from pynetappfoundry.core.cluster_platform import license_type as _license_type
+lazy from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.core.models import ClusterConfig
+lazy from pynetappfoundry.query import QuerySet
 
 SAVINGS_COLUMNS = ("Cluster", "Package", "License Type", "Used Capacity", "Entitled Capacity")
 
