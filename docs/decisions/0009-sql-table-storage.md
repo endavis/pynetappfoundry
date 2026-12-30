@@ -44,8 +44,8 @@ model field definitions:
   `extra="allow"` fields from newer ONTAP versions.
 - **`_uuid_index` table**: ~~Cross-model UUID lookup, populated on `set()`.~~
   Removed in schema v3 — never queried in production. UUID resolution uses
-  the in-memory `CachedClusterMetadata.uuid_index` property, now deprecated
-  (#1351; removal tracked in #1379). [ADR-0005](0005-uuid-index-for-cache-cross-references.md)
+  the in-memory `CachedClusterMetadata.uuid_index` property, which was
+  deprecated in #1351 and removed in #1379. [ADR-0005](0005-uuid-index-for-cache-cross-references.md)
   is superseded by [ADR-0032](0032-cross-cache-cluster-resolution-is-uuid-first-with-a-name-fallback-over-one-linking-table.md).
 - **v1 → v2 migration**: Rebuilds the envelope table without `metadata_json`. It used to decompose the JSON blobs into the new tables; that parse failed on a real v1 file and the data was discarded by v4 anyway, so since #1355 the per-model tables are created by the schema reconciliation (ADR-0018) and the blobs are not read.
 
