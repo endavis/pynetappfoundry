@@ -2582,6 +2582,63 @@ class TestTriageRetryCallback:
             "[api] Retry attempt 2 after status code: 503"
         ]
 
+    def test_first_retry_is_logged(
+        self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """before_sleep first fires with attempt_number 1; that retry must be logged."""
+        caplog.set_level(logging.DEBUG)
+        resp = requests.Response()
+        resp.status_code = 503
+        fut: Future[Any] = Future()
+        fut.set_result(resp)
+        api_wrapper._create_retry_callback(RetryConfig())(self._state(fut, attempt=1))
+        assert _messages(caplog, logging.WARNING) == [
+            "[api] Retry attempt 1 after status code: 503"
+        ]
+
+    @staticmethod
+    def _response(status: int) -> MagicMock:
+        resp = MagicMock()
+        resp.status_code = status
+        resp.json.return_value = {"users": []}
+        return resp
+
+    def test_single_retry_logged_end_to_end(
+        self, spec_file: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        wrapper = APIWrapper(
+            api_json_file=str(spec_file),
+            base_url="https://api.example.com",
+            retry_config=RetryConfig(max_attempts=2, initial_wait=0.1, max_wait=1.0),
+        )
+        with (
+            patch("tenacity.nap.time.sleep"),
+            patch.object(
+                wrapper.session,
+                "request",
+                side_effect=[self._response(503), self._response(200)],
+            ) as mock_request,
+        ):
+            wrapper.call_endpoint("/users", "GET")
+        assert mock_request.call_count == 2
+        retry_logs = [m for m in _messages(caplog, logging.WARNING) if "Retry attempt" in m]
+        assert len(retry_logs) == 1
+        assert "Retry attempt 1 after status code: 503" in retry_logs[0]
+
+    def test_no_retry_logged_when_first_attempt_succeeds(
+        self, spec_file: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.DEBUG)
+        wrapper = APIWrapper(
+            api_json_file=str(spec_file),
+            base_url="https://api.example.com",
+            retry_config=RetryConfig(max_attempts=2, initial_wait=0.1, max_wait=1.0),
+        )
+        with patch.object(wrapper.session, "request", return_value=self._response(200)):
+            wrapper.call_endpoint("/users", "GET")
+        assert [m for m in _messages(caplog, logging.WARNING) if "Retry attempt" in m] == []
+
     def test_result_without_status_code_logs_nothing(
         self, api_wrapper: APIWrapper, caplog: pytest.LogCaptureFixture
     ) -> None:

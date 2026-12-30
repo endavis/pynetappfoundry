@@ -750,21 +750,20 @@ class APIWrapper:
         """
 
         def log_retry(retry_state: RetryCallState) -> None:
-            if retry_state.attempt_number > 1:
-                outcome = retry_state.outcome
-                if outcome is not None:
-                    exception = outcome.exception()
-                    result = outcome.result() if exception is None else None
-                    if exception:
-                        logging.warning(
-                            f"{self.log_prefix} Retry attempt {retry_state.attempt_number} "
-                            f"after exception: {exception}"
-                        )
-                    elif result is not None and hasattr(result, "status_code"):
-                        logging.warning(
-                            f"{self.log_prefix} Retry attempt {retry_state.attempt_number} "
-                            f"after status code: {result.status_code}"
-                        )
+            outcome = retry_state.outcome
+            if outcome is not None:
+                exception = outcome.exception()
+                result = outcome.result() if exception is None else None
+                if exception:
+                    logging.warning(
+                        f"{self.log_prefix} Retry attempt {retry_state.attempt_number} "
+                        f"after exception: {exception}"
+                    )
+                elif result is not None and hasattr(result, "status_code"):
+                    logging.warning(
+                        f"{self.log_prefix} Retry attempt {retry_state.attempt_number} "
+                        f"after status code: {result.status_code}"
+                    )
 
         return log_retry
 
