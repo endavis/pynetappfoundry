@@ -12,20 +12,20 @@ import ipaddress
 from typing import TYPE_CHECKING, Any
 
 import click
-from rich.markup import escape
-from rich.table import Table
+lazy from rich.markup import escape
+lazy from rich.table import Table
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import finish_run
 from pynetappfoundry.cli.options import cluster_selector, output_options
-from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
-from pynetappfoundry.cli.utils import (
+lazy from pynetappfoundry.cli.errors import finish_run
+lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
+lazy from pynetappfoundry.cli.utils import (
     console,
     print_exception,
     print_info,
     print_warning,
 )
-from pynetappfoundry.data.source import DataSource
+lazy from pynetappfoundry.data.source import DataSource
 
 if TYPE_CHECKING:
     from pynetappfoundry.core.config import Config

@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from pynetappfoundry.utils.sops import is_encrypted
+lazy from pynetappfoundry.utils.sops import is_encrypted
 
 _SENSITIVE_KEY_PARTS = (
     "password",

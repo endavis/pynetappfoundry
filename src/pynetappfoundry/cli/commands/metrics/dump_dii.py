@@ -33,9 +33,9 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import EXIT_FAILED, CliError
 from pynetappfoundry.cli.options import cluster_selector
-from pynetappfoundry.cli.utils import (
+lazy from pynetappfoundry.cli.errors import EXIT_FAILED, CliError
+lazy from pynetappfoundry.cli.utils import (
     print_debug,
     print_error,
     print_exception,
@@ -43,12 +43,12 @@ from pynetappfoundry.cli.utils import (
     print_success,
     print_warning,
 )
-from pynetappfoundry.clients.dii.api import DIIAPIClient
-from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
-from pynetappfoundry.core.config import Config
-from pynetappfoundry.core.models import ClusterConfig
-from pynetappfoundry.db.metrics import _TABLE_NAME_PATTERN, MetricDB
-from pynetappfoundry.query import Query, QuerySet
+lazy from pynetappfoundry.clients.dii.api import DIIAPIClient
+lazy from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
+lazy from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.core.models import ClusterConfig
+lazy from pynetappfoundry.db.metrics import _TABLE_NAME_PATTERN, MetricDB
+lazy from pynetappfoundry.query import Query, QuerySet
 
 logger = logging.getLogger(__name__)
 

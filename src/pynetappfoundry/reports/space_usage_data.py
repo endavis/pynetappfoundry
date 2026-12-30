@@ -14,12 +14,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
-from pynetappfoundry.core.cluster_platform import cluster_platform
-from pynetappfoundry.core.config import Config
-from pynetappfoundry.core.models import ClusterConfig
 from pynetappfoundry.query import QuerySet
-from pynetappfoundry.reports._hierarchy import location, nest
-from pynetappfoundry.utils.size import approximate_size_specific
+lazy from pynetappfoundry.core.cluster_platform import cluster_platform
+lazy from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.core.models import ClusterConfig
+lazy from pynetappfoundry.reports._hierarchy import location, nest
+lazy from pynetappfoundry.utils.size import approximate_size_specific
 
 CLUSTER_TYPES: tuple[str, ...] = ("CVO", "CVO HA", "On-prem", "On-prem HA")
 

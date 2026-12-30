@@ -7,12 +7,12 @@ from collections.abc import Callable
 from functools import wraps
 from typing import Any, TypeVar
 
-import click
+lazy import click
 
-from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
-from pynetappfoundry.cli.errors import nothing_selected_error
-from pynetappfoundry.core.config import Config
-from pynetappfoundry.core.logging import set_verbose_logging, setup_logger
+lazy from pynetappfoundry.cli.cluster_selection import ClusterSelection, resolve_clusters
+lazy from pynetappfoundry.cli.errors import nothing_selected_error
+lazy from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.core.logging import set_verbose_logging, setup_logger
 
 F = TypeVar("F", bound=Callable[..., Any])
 

@@ -1,8 +1,8 @@
 """Core infrastructure modules."""
 
-from pynetappfoundry.core.config import Config, ConfigurationError
-from pynetappfoundry.core.logging import setup_logger
-from pynetappfoundry.core.models import (
+lazy from pynetappfoundry.core.config import Config, ConfigurationError
+lazy from pynetappfoundry.core.logging import setup_logger
+lazy from pynetappfoundry.core.models import (
     AIQUMAPISettings,
     AIQUMConfig,
     AzureConfig,

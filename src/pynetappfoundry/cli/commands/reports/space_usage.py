@@ -13,18 +13,18 @@ from datetime import datetime
 from typing import Any
 
 import click
-import xlsxwriter
-import xlsxwriter.utility
+lazy import xlsxwriter
+lazy import xlsxwriter.utility
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import CliError, incomplete_error, raise_if_incomplete
 from pynetappfoundry.cli.options import cluster_selector
-from pynetappfoundry.cli.utils import print_error, print_info, print_success
-from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
-from pynetappfoundry.core.config import Config
-from pynetappfoundry.core.fs import ensure_parent
-from pynetappfoundry.query import QuerySet
-from pynetappfoundry.reports.space_usage_data import (
+lazy from pynetappfoundry.cli.errors import CliError, incomplete_error, raise_if_incomplete
+lazy from pynetappfoundry.cli.utils import print_error, print_info, print_success
+lazy from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
+lazy from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.core.fs import ensure_parent
+lazy from pynetappfoundry.query import QuerySet
+lazy from pynetappfoundry.reports.space_usage_data import (
     gather_space_usage,
     new_divisions,
     totals_cluster_types,

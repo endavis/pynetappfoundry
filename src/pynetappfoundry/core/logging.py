@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from pynetappfoundry.core.fs import ensure_parent
+lazy from pynetappfoundry.core.fs import ensure_parent
 
 REDACTED = "***REDACTED***"
 _KEEP_LOGS = 20

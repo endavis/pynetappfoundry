@@ -1,5 +1,8 @@
 """CLI command groups."""
 
+# These imports stay eager. Each name is also the name of a submodule, and
+# importing the submodule sets the package attribute to the module. A lazy name
+# would then be replaced by the module instead of the click group. See ADR-0046.
 from pynetappfoundry.cli.commands.cifs import cifs
 from pynetappfoundry.cli.commands.cluster import cluster
 from pynetappfoundry.cli.commands.events import events

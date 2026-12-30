@@ -1,12 +1,12 @@
 """API client modules for ONTAP, AIQUM, Data Infrastructure Insights and Digital Advisor."""
 
-from pynetappfoundry.clients.aiqum.api import AIQUMAPIClient
-from pynetappfoundry.clients.console.agent import ConsoleAgentClient
-from pynetappfoundry.clients.digitaladvisor.api import DigitalAdvisorAPIClient
-from pynetappfoundry.clients.dii.api import DIIAPIClient, DIIWriteTokenMissingError
-from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
-from pynetappfoundry.clients.ontap.cli import ONTAPCLI, CLICommandError, CLITimeoutError
-from pynetappfoundry.clients.openapi import (
+lazy from pynetappfoundry.clients.aiqum.api import AIQUMAPIClient
+lazy from pynetappfoundry.clients.console.agent import ConsoleAgentClient
+lazy from pynetappfoundry.clients.digitaladvisor.api import DigitalAdvisorAPIClient
+lazy from pynetappfoundry.clients.dii.api import DIIAPIClient, DIIWriteTokenMissingError
+lazy from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
+lazy from pynetappfoundry.clients.ontap.cli import ONTAPCLI, CLICommandError, CLITimeoutError
+lazy from pynetappfoundry.clients.openapi import (
     APIWrapper,
     NextPageExtractor,
     PaginationLimitError,

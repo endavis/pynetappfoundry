@@ -6,8 +6,8 @@ import sqlite3
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from pynetappfoundry.core.fs import ensure_parent
 from pynetappfoundry.db.base import SQLiteDB, adapt_datetime
+lazy from pynetappfoundry.core.fs import ensure_parent
 
 if TYPE_CHECKING:
     from pynetappfoundry.core.config import Config

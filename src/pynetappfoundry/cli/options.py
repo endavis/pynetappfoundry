@@ -13,9 +13,9 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, TypeVar
 
-import click
+lazy import click
 
-from pynetappfoundry.cli.output import resolve_output
+lazy from pynetappfoundry.cli.output import resolve_output
 
 _FC = TypeVar("_FC", bound="Callable[..., Any] | click.Command")
 

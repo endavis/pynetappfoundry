@@ -13,14 +13,14 @@ import re
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
-from pynetappfoundry.core.cluster_platform import cluster_platform
-from pynetappfoundry.core.error_summary import summarize_error
 from pynetappfoundry.data.source import DataSource
-from pynetappfoundry.reports.cloud_source import CloudDetails, cli_cloud_gaps
 from pynetappfoundry.utils.console_links import (
     CONSOLE_UI_BASE_URL,
     build_console_agent_edit_link,
 )
+lazy from pynetappfoundry.core.cluster_platform import cluster_platform
+lazy from pynetappfoundry.core.error_summary import summarize_error
+lazy from pynetappfoundry.reports.cloud_source import CloudDetails, cli_cloud_gaps
 
 if TYPE_CHECKING:
     from pynetappfoundry.cache.occm_cloud_metadata import ConsoleWorkingEnvironmentLinks

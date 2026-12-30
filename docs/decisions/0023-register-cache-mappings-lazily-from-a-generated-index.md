@@ -54,6 +54,7 @@ Decision 3's "hand-written mapping sub-packages stay imported explicitly" no lon
 - Issue #903: perf: lazy model registration and lazy jsonschema import to cut CLI startup
 - Issue #959: the DII overlays were never applied (fixed)
 - Issue #960: lazy-load the `models.ontap` import chain (cache package exports and CLI modules)
+- Issue #1454: the `lazy` keyword for module-level imports, see [ADR-0046](0046-import-heavy-modules-lazily-with-explicit-lazy-keywords.md). The cache decisions above still stand.
 
 ## Related Documentation
 

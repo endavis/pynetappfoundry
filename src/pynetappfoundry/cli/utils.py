@@ -5,10 +5,10 @@ from __future__ import annotations
 import logging
 import traceback
 
-import click
 from rich.console import Console
-from rich.markup import escape
-from rich.table import Table
+lazy import click
+lazy from rich.markup import escape
+lazy from rich.table import Table
 
 logger = logging.getLogger(__name__)
 console = Console()

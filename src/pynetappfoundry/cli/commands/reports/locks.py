@@ -8,14 +8,14 @@ from typing import TYPE_CHECKING, Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import EXIT_FAILED, CliError, incomplete_error
 from pynetappfoundry.cli.options import cluster_selector
-from pynetappfoundry.cli.utils import print_debug, print_error, print_info, print_success
-from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
-from pynetappfoundry.core.config import Config
-from pynetappfoundry.core.models import ClusterConfig
-from pynetappfoundry.query import QuerySet
-from pynetappfoundry.utils.excel import ExcelWorkbook
+lazy from pynetappfoundry.cli.errors import EXIT_FAILED, CliError, incomplete_error
+lazy from pynetappfoundry.cli.utils import print_debug, print_error, print_info, print_success
+lazy from pynetappfoundry.clients.ontap.api import ONTAPAPIClient
+lazy from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.core.models import ClusterConfig
+lazy from pynetappfoundry.query import QuerySet
+lazy from pynetappfoundry.utils.excel import ExcelWorkbook
 
 if TYPE_CHECKING:
     from pynetappfoundry.models.ontap.protocols.locks.model import OntapClientLock

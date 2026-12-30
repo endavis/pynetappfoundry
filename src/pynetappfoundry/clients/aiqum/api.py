@@ -6,9 +6,9 @@ import base64
 from typing import TYPE_CHECKING, Any
 
 from pynetappfoundry.clients.openapi import APIWrapper
-from pynetappfoundry.clients.trust import FingerprintPinningAdapter
-from pynetappfoundry.core.config import ConfigurationError, resolve_tls_verify
-from pynetappfoundry.core.models import AIQUMConfig
+lazy from pynetappfoundry.clients.trust import FingerprintPinningAdapter
+lazy from pynetappfoundry.core.config import ConfigurationError, resolve_tls_verify
+lazy from pynetappfoundry.core.models import AIQUMConfig
 
 if TYPE_CHECKING:
     from pynetappfoundry.core.config import Config

@@ -7,11 +7,11 @@ from pathlib import Path
 
 import click
 from rich.console import Console
-from rich.markup import escape
+lazy from rich.markup import escape
 
-from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.utils import print_error, print_success, print_warning
-from pynetappfoundry.utils.sops import (
+lazy from pynetappfoundry.cli.errors import CliError
+lazy from pynetappfoundry.cli.utils import print_error, print_success, print_warning
+lazy from pynetappfoundry.utils.sops import (
     AgeNotInstalledError,
     SOPSError,
     generate_age_keypair,

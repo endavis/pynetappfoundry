@@ -5,19 +5,19 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-import requests
-from pydantic import ValidationError
+lazy import requests
+lazy from pydantic import ValidationError
 
-from pynetappfoundry.clients.console._ops_support import TokenType
-from pynetappfoundry.clients.console.auth import (
+lazy from pynetappfoundry.clients.console._ops_support import TokenType
+lazy from pynetappfoundry.clients.console.auth import (
     ClientCredentialsTokenProvider,
     RefreshTokenProvider,
     TokenProvider,
 )
-from pynetappfoundry.clients.console.generated import ConsoleTenancyOps
-from pynetappfoundry.clients.openapi import APIWrapper
-from pynetappfoundry.core.error_summary import summarize_error
-from pynetappfoundry.models.console_types import (
+lazy from pynetappfoundry.clients.console.generated import ConsoleTenancyOps
+lazy from pynetappfoundry.clients.openapi import APIWrapper
+lazy from pynetappfoundry.core.error_summary import summarize_error
+lazy from pynetappfoundry.models.console_types import (
     AccountSubscription,
     ConsoleAgentInfo,
     Folder,

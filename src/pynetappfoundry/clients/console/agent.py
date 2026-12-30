@@ -5,18 +5,18 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-from pydantic import SecretStr, ValidationError
+lazy from pydantic import SecretStr, ValidationError
 
-from pynetappfoundry.clients.console._ops_support import TokenType
-from pynetappfoundry.clients.console.api import call_with_token
-from pynetappfoundry.clients.console.auth import (
+lazy from pynetappfoundry.clients.console._ops_support import TokenType
+lazy from pynetappfoundry.clients.console.api import call_with_token
+lazy from pynetappfoundry.clients.console.auth import (
     ClientCredentialsTokenProvider,
     RefreshTokenProvider,
     TokenProvider,
 )
-from pynetappfoundry.clients.console.generated import ConsoleAgentOps
-from pynetappfoundry.clients.openapi import APIWrapper
-from pynetappfoundry.models.console_types import Connector, MarketplaceSubscription
+lazy from pynetappfoundry.clients.console.generated import ConsoleAgentOps
+lazy from pynetappfoundry.clients.openapi import APIWrapper
+lazy from pynetappfoundry.models.console_types import Connector, MarketplaceSubscription
 
 if TYPE_CHECKING:
     import requests

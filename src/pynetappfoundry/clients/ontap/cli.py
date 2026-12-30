@@ -11,11 +11,11 @@ import time
 import warnings
 from typing import Any, NamedTuple
 
-import paramiko
-from netapp_ontap import HostConnection
-from netapp_ontap.resources import CLI
+lazy import paramiko
+lazy from netapp_ontap import HostConnection
+lazy from netapp_ontap.resources import CLI
 
-from pynetappfoundry.clients.trust import (
+lazy from pynetappfoundry.clients.trust import (
     FingerprintPinningAdapter,
     HostIdentityChangedError,
     HostTrustStore,

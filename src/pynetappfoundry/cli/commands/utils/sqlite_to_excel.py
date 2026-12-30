@@ -7,8 +7,8 @@ from pathlib import Path
 
 import click
 
-from pynetappfoundry.cli.utils import print_error, print_exception, print_info, print_success
-from pynetappfoundry.utils.excel import ExcelWorkbook
+lazy from pynetappfoundry.cli.utils import print_error, print_exception, print_info, print_success
+lazy from pynetappfoundry.utils.excel import ExcelWorkbook
 
 
 def _quote_identifier(name: str) -> str:

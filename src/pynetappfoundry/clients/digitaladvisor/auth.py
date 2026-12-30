@@ -24,9 +24,9 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager, ExitStack
 from typing import Any, Protocol
 
-import requests
+lazy import requests
 
-from pynetappfoundry.utils.file_lock import FileLockTimeoutError
+lazy from pynetappfoundry.utils.file_lock import FileLockTimeoutError
 
 logger = logging.getLogger(__name__)
 

@@ -15,8 +15,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
-from pynetappfoundry.core.config_errors import ConfigurationError
-from pynetappfoundry.core.models import (
+lazy from pynetappfoundry.core.config_errors import ConfigurationError
+lazy from pynetappfoundry.core.models import (
     AIQUMAPISettings,
     ConsoleAPISettings,
     DigitalAdvisorAPISettings,

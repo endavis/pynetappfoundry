@@ -11,20 +11,20 @@ from typing import Any
 
 import click
 from rich.console import Console
-from rich.markup import escape
-from rich.tree import Tree
+lazy from rich.markup import escape
+lazy from rich.tree import Tree
 
-from pynetappfoundry.cache import ClusterMetadataDB
-from pynetappfoundry.cache.field_mapping import TypeMapping
-from pynetappfoundry.cli.errors import CliError
-from pynetappfoundry.cli.utils import (
+lazy from pynetappfoundry.cache import ClusterMetadataDB
+lazy from pynetappfoundry.cache.field_mapping import TypeMapping
+lazy from pynetappfoundry.cli.errors import CliError
+lazy from pynetappfoundry.cli.utils import (
     format_value_markup,
     print_exception,
     print_warning,
 )
-from pynetappfoundry.clients.ontap import ONTAPCLI, ONTAPAPIClient
-from pynetappfoundry.core.config import Config
-from pynetappfoundry.utils.dict_path import get_dotted_attr
+lazy from pynetappfoundry.clients.ontap import ONTAPCLI, ONTAPAPIClient
+lazy from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.utils.dict_path import get_dotted_attr
 
 logger = logging.getLogger(__name__)
 console = Console()

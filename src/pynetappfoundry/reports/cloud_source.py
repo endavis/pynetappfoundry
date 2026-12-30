@@ -18,18 +18,18 @@ from typing import TYPE_CHECKING, Any, Literal, Self
 
 from pydantic import ValidationError
 
-from pynetappfoundry.cache.cluster_resolver import ClusterResolver
-from pynetappfoundry.cache.completeness import Completeness, paths_for_field
-from pynetappfoundry.cache.db import ClusterMetadataDB
-from pynetappfoundry.cache.occm_cloud_metadata import (
+from pynetappfoundry.utils.console_links import CONSOLE_UI_BASE_URL
+lazy from pynetappfoundry.cache.cluster_resolver import ClusterResolver
+lazy from pynetappfoundry.cache.completeness import Completeness, paths_for_field
+lazy from pynetappfoundry.cache.db import ClusterMetadataDB
+lazy from pynetappfoundry.cache.occm_cloud_metadata import (
     CLOUD_MAPPING_PROVIDER,
     ConsoleWorkingEnvironmentLinks,
     console_links,
     occm_cloud_metadata,
     pick_occm_data,
 )
-from pynetappfoundry.cache.occm_db import OccmCacheDB
-from pynetappfoundry.utils.console_links import CONSOLE_UI_BASE_URL
+lazy from pynetappfoundry.cache.occm_db import OccmCacheDB
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

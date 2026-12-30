@@ -12,10 +12,10 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from pynetappfoundry.core.cluster_platform import cluster_platform
 from pynetappfoundry.data.source import DataSource
-from pynetappfoundry.reports._hierarchy import location, nest
-from pynetappfoundry.reports.cloud_source import cli_cloud_gaps
+lazy from pynetappfoundry.core.cluster_platform import cluster_platform
+lazy from pynetappfoundry.reports._hierarchy import location, nest
+lazy from pynetappfoundry.reports.cloud_source import cli_cloud_gaps
 
 if TYPE_CHECKING:
     from pynetappfoundry.cache.occm_cloud_metadata import ConsoleWorkingEnvironmentLinks

@@ -10,22 +10,22 @@ from pathlib import Path
 from typing import Any
 
 import click
-import requests
-from rich.markup import escape
+lazy import requests
+lazy from rich.markup import escape
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import CliError
 from pynetappfoundry.cli.options import cluster_selector, output_options
-from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_json
-from pynetappfoundry.cli.utils import print_success, print_table
-from pynetappfoundry.clients.ontap.spi import (
+lazy from pynetappfoundry.cli.errors import CliError
+lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_json
+lazy from pynetappfoundry.cli.utils import print_success, print_table
+lazy from pynetappfoundry.clients.ontap.spi import (
     SpiClient,
     SpiError,
     SpiHTTPError,
     SpiPathError,
 )
-from pynetappfoundry.clients.trust import HostIdentityChangedError
-from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.clients.trust import HostIdentityChangedError
+lazy from pynetappfoundry.core.config import Config
 
 USAGE_EXIT_CODE = 2
 

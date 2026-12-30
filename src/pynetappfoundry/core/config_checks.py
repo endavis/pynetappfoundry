@@ -14,11 +14,11 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, ValidationError
+lazy from pydantic import BaseModel, ValidationError
 
 from pynetappfoundry._version import __version__
-from pynetappfoundry.core.config import Config, ConfigurationError
-from pynetappfoundry.core.models import (
+lazy from pynetappfoundry.core.config import Config, ConfigurationError
+lazy from pynetappfoundry.core.models import (
     AIQUMConfig,
     CloudInsightsConfig,
     ClusterConfig,

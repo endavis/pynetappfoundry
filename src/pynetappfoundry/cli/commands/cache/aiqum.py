@@ -6,16 +6,16 @@ from pathlib import Path
 
 import click
 from rich.console import Console
-from rich.markup import escape
-from rich.table import Table
+lazy from rich.markup import escape
+lazy from rich.table import Table
 
-from pynetappfoundry.cache import AiqumCacheDB, refresh_aiqum_cache
-from pynetappfoundry.cli.cluster_selection import USAGE_EXIT_CODE
-from pynetappfoundry.cli.errors import CliError, nothing_selected_error
 from pynetappfoundry.cli.options import all_option, output_options
-from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
-from pynetappfoundry.cli.utils import print_error, print_success, print_warning
-from pynetappfoundry.core.config import Config, ConfigurationError
+lazy from pynetappfoundry.cache import AiqumCacheDB, refresh_aiqum_cache
+lazy from pynetappfoundry.cli.cluster_selection import USAGE_EXIT_CODE
+lazy from pynetappfoundry.cli.errors import CliError, nothing_selected_error
+lazy from pynetappfoundry.cli.output import OutputFormat, OutputSpec, write_csv, write_json
+lazy from pynetappfoundry.cli.utils import print_error, print_success, print_warning
+lazy from pynetappfoundry.core.config import Config, ConfigurationError
 
 console = Console()
 

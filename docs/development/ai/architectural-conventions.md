@@ -24,6 +24,7 @@ This page is the imperative-form rulebook AI agents must follow when generating 
 - DO expose the application's user-facing command-line interface as a console script declared in `[project.scripts]` in `pyproject.toml`, backed by a module under `src/pynetappfoundry/`.
 - DO keep `[project] dependencies` minimal. Every entry ships to every end user of the package.
 - DO use `doit <task>` for development workflows (test, lint, type-check, build, release, issue and PR creation).
+- DO use the `lazy` keyword for module-level imports of heavy modules that are used only inside functions. See [Coding Standards: Lazy imports](../coding-standards.md#lazy-imports).
 - DO add heavy libraries used only by tests or tooling to `[project.optional-dependencies] dev`, not `[project] dependencies`.
 
 **DO NOT:**
@@ -31,6 +32,7 @@ This page is the imperative-form rulebook AI agents must follow when generating 
 - DO NOT import from `tools/` or `dodo.py` in any module under `src/pynetappfoundry/`. Runtime code must be installable and runnable without any dev tooling present.
 - DO NOT use `doit` tasks to expose application functionality to end users. `doit` is a dev surface, not a runtime surface.
 - DO NOT add any dependency without asking the user first: a runtime dependency, an entry in the `dev` or `security` extra, or a type stub. See the "Ask First" policy in [CONTRIBUTING.md — Dependencies](../../../.github/CONTRIBUTING.md#dependencies).
+- DO NOT make `_perf_patches` or an import whose name matches a submodule lazy, and DO NOT call `sys.set_lazy_imports*`.
 - DO NOT conflate the development CLI (`doit`) with the application's runtime CLI (console script) in code, PR descriptions, or docs.
 
 ## Common failure modes

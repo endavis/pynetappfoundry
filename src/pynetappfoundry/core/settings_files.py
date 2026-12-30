@@ -16,9 +16,9 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-import tomlkit
+lazy import tomlkit
 
-from pynetappfoundry.core.config import SCOPE_MARKER, ensure_unique_setting_file
+lazy from pynetappfoundry.core.config import SCOPE_MARKER, ensure_unique_setting_file
 
 # Root API settings file stem -> its directory name under ``<config>/apis/``.
 API_DIRS = {

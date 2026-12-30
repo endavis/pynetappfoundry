@@ -15,19 +15,19 @@ from typing import Any
 import click
 
 from pynetappfoundry.cli.decorators import with_config
-from pynetappfoundry.cli.errors import finish_run, incomplete_error
 from pynetappfoundry.cli.options import cluster_selector
-from pynetappfoundry.cli.utils import print_info, print_success
-from pynetappfoundry.core.config import Config
-from pynetappfoundry.data.source import DataSource
-from pynetappfoundry.reports.cloud_source import ReportCloudSource
-from pynetappfoundry.reports.inventory_data import (
+lazy from pynetappfoundry.cli.errors import finish_run, incomplete_error
+lazy from pynetappfoundry.cli.utils import print_info, print_success
+lazy from pynetappfoundry.core.config import Config
+lazy from pynetappfoundry.data.source import DataSource
+lazy from pynetappfoundry.reports.cloud_source import ReportCloudSource
+lazy from pynetappfoundry.reports.inventory_data import (
     HEADERS,
     build_inventory_rows,
     extra_node_headers,
 )
-from pynetappfoundry.utils.console_links import CONSOLE_UI_BASE_URL
-from pynetappfoundry.utils.excel import ExcelWorkbook
+lazy from pynetappfoundry.utils.console_links import CONSOLE_UI_BASE_URL
+lazy from pynetappfoundry.utils.excel import ExcelWorkbook
 
 # 0-based columns whose text wraps (Contacts, Notes, and the trailing free-text columns).
 _WRAP_COLS = frozenset({4, 5, 28, 29, 30, 31})

@@ -11,9 +11,9 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-import xlsxwriter
+lazy import xlsxwriter
 
-from pynetappfoundry.core.fs import ensure_parent
+lazy from pynetappfoundry.core.fs import ensure_parent
 
 MAX_SHEET_NAME_LEN = 31
 _FORBIDDEN_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")

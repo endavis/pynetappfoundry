@@ -34,8 +34,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import paramiko
-import requests
 from requests.adapters import HTTPAdapter
+lazy import requests
 
 if sys.platform == "win32":  # pragma: no cover - exercised on Windows only
     import msvcrt
