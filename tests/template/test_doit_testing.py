@@ -249,3 +249,29 @@ class TestXdistWorkersArg:
         monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", "2")
         monkeypatch.setattr(testing, "count_live_xdist_runs", boom)
         assert testing._xdist_workers_arg() == "auto"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [(None, "4096"), ("", "4096"), ("0", "0"), ("8192", "8192")]
+)
+def test_code_mutate_sets_the_projects_memory_limit(
+    monkeypatch: pytest.MonkeyPatch, value: str | None, expected: str
+) -> None:
+    """A run gets the project's limit, and a value set by the caller wins (#1465)."""
+    if value is None:
+        monkeypatch.delenv("MUTATION_MEMORY_LIMIT_MB", raising=False)
+    else:
+        monkeypatch.setenv("MUTATION_MEMORY_LIMIT_MB", value)
+
+    run = testing.task_code_mutate()["actions"][0]
+
+    assert run.action == "uv run mutmut run"
+    assert run.pkwargs["env"]["MUTATION_MEMORY_LIMIT_MB"] == expected
+
+
+@pytest.mark.parametrize("workflow", ["mutation.yml", "mutation-start.yml"])
+def test_the_mutation_workflows_use_the_same_memory_limit(workflow: str) -> None:
+    text = (Path(__file__).parents[2] / ".github" / "workflows" / workflow).read_text(
+        encoding="utf-8"
+    )
+    assert f'MUTATION_MEMORY_LIMIT_MB: "{testing.MUTATION_MEMORY_LIMIT_MB}"' in text
