@@ -240,6 +240,16 @@ updates, and `doit repo_settings_check` compares it. A key you leave out is not 
 syncing `tools/doit/repo_settings_file.py` and `tools/doit/repo_sync.py`, set the key in your own
 file or leave it out.
 
+### `[actions]` gains `fork_pr_approval`
+
+`.github/repo-settings.toml` accepts an `[actions]` table with `fork_pr_approval` (#1578), which
+says which fork pull request authors need approval before their workflows run. The template's file
+sets `"all_external_contributors"`, so adopting it applies that stricter policy on the next
+`doit repo_settings_sync` or `manage.py repo`. To opt out, remove the key: the live value is left as
+it is, and no earlier value is restored. Sync `tools/doit/repo_settings_file.py` and
+`tools/doit/repo_sync.py` together with the TOML file, because the old reader rejects `[actions]` as
+an unknown table. `pull_request_target` workflows are not covered by this setting.
+
 ### The dangerous-command hook is now an entry file plus a `command_hook/` directory
 
 **Who.** Every project that copies `tools/hooks/ai/block-dangerous-commands.py`.
@@ -505,6 +515,14 @@ copy, replace the `mypy` hook's `entry` with `uv run doit code_type_check`.
 
 ## Behaviour you will notice
 
+### The mutation start filter test wants a glob for a selected directory
+
+**Who.** Projects that keep `tests/test_mutation_start_workflow.py` and select directories in `pytest_add_cli_args_test_selection`.
+
+**What changed.** The test wants a selected directory under `paths:` as `<dir>/**`; before, it wanted the entry as written (#1570). It also ignores options and `::` node ids, and accepts an entry that a broader `<dir>/**` covers, unless the filter has a `!` pattern.
+
+**What to do.** In `.github/workflows/mutation-start.yml`, change a bare directory under `paths:` to `<dir>/**`.
+
 ### A mutation run limits the memory of each test process
 
 **Who.** Projects that run `doit code_mutate` or the weekly `mutation.yml`, and that merge `tests/conftest.py` by hand.
@@ -519,7 +537,7 @@ copy, replace the `mypy` hook's `entry` with `uv run doit code_type_check`.
 
 **What changed.** mutmut runs every selected test on its rewritten copy of the package before it checks a mutant, and one test that fails there stops the weekly run, after the merge. Tests that assert a call stack or the caller's frame, the file a warning is attributed to, or the public names of a module do this while the package is correct. `.github/workflows/mutation-start.yml` now runs `tools/mutation_start_check.py` on a pull request that changes `src/`, the selected tests, `pyproject.toml` or `uv.lock` (#1547). The script uses only the mutmut command line, so it needs no package name. It fails when a selected test fails on the rewritten code, and skips when the project has no mutants to test. It is not a required status check. [CI/CD and Testing](../development/ci-cd-testing.md#tests-that-fail-under-mutmut) lists the kinds of test and how to allow for the wrapper.
 
-**What to do.** Take `.github/workflows/mutation-start.yml`, `tools/mutation_start_check.py` and `tests/test_mutation_start_check.py` and `tests/test_mutation_start_workflow.py` together. In the workflow, replace the test paths under `paths:` with your `pytest_add_cli_args_test_selection` entries and add your `also_copy` paths; the workflow test fails when one is missing. Fix a test the check reports, or leave it out of the selection. Run `uv run python tools/mutation_start_check.py` to try it locally; remove a `mutants/` directory first.
+**What to do.** Take `.github/workflows/mutation-start.yml`, `tools/mutation_start_check.py` and `tests/test_mutation_start_check.py` and `tests/test_mutation_start_workflow.py` together. In the workflow, replace the test paths under `paths:` with your `pytest_add_cli_args_test_selection` entries (a directory as `<dir>/**`) and add your `also_copy` paths; the workflow test fails when one is missing. Fix a test the check reports, or leave it out of the selection. Run `uv run python tools/mutation_start_check.py` to try it locally; remove a `mutants/` directory first.
 
 ### Every workflow job has a time limit
 
