@@ -113,6 +113,9 @@ def query(ctx, cluster, fields, filter, query_all, output_json, raw):
 ### 3. `src/pynetappfoundry/cache/__init__.py`
 
 Add import and register command:
+
+<!-- doc-check: hypothetical -->
+
 ```python
 from pynetappfoundry.cli.commands.cache.query import query
 cache.add_command(query)

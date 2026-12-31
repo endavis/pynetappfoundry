@@ -85,6 +85,9 @@ exclude = [
     # (basic_usage.py, cli_usage.py, an api/ scaffold). Not applicable
     # to a NetApp-domain library.
     "examples/**",
+    # Runs every script under examples/. Listed so the doc-path test skips it
+    # where the template docs name it (#1465).
+    "tests/test_examples.py",
 
     # ── Top-level template tests ──────────────────────────────────────
     # Named one by one (#828) rather than by a tests/test_*.py glob, so a

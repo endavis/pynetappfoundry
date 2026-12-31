@@ -7,7 +7,14 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+from doit.action import CmdAction
 from doit.tools import title_with_actions
+
+# Megabytes. Project-sized (#1465): with the 2048 of tests/conftest.py, a selected test
+# that imports the whole rewritten package fails with MemoryError. Keep it equal to the
+# value in mutation.yml and mutation-start.yml.
+MUTATION_MEMORY_LIMIT_ENV = "MUTATION_MEMORY_LIMIT_MB"
+MUTATION_MEMORY_LIMIT_MB = "4096"
 
 
 def _positive_int(value: object) -> int | None:
@@ -186,12 +193,18 @@ def task_code_test() -> dict[str, Any]:
 
 
 def task_code_coverage() -> dict[str, Any]:
-    """Run pytest with coverage (note: parallel execution disabled for accurate coverage)."""
+    """Run pytest with coverage (note: parallel execution disabled for accurate coverage).
+
+    Then checks the package alone against ``[tool.package_coverage] fail_under`` (#1527), from
+    the data the run left behind. The combined gate is ``fail_under`` under
+    ``[tool.coverage.report]``.
+    """
     return {
         "actions": [
             "uv run pytest "
             "--cov --cov-report=term-missing "
-            "--cov-report=html:tmp/htmlcov --cov-report=xml:tmp/coverage.xml -v"
+            "--cov-report=html:tmp/htmlcov --cov-report=xml:tmp/coverage.xml -v",
+            "uv run python tools/package_coverage.py",
         ],
         "title": title_with_actions,
     }
@@ -199,9 +212,11 @@ def task_code_coverage() -> dict[str, Any]:
 
 def task_code_mutate() -> dict[str, Any]:
     """Run mutation testing with mutmut."""
+    limit = os.environ.get(MUTATION_MEMORY_LIMIT_ENV) or MUTATION_MEMORY_LIMIT_MB
+    env = {**os.environ, MUTATION_MEMORY_LIMIT_ENV: limit}
     return {
         "actions": [
-            "uv run mutmut run",
+            CmdAction("uv run mutmut run", env=env),
             "uv run mutmut results",
         ],
         "title": title_with_actions,
